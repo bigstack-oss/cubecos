@@ -259,13 +259,23 @@ function tagval(line, tag,   s, rest, g, e) {
     if (e == 0) return ""
     return unent(substr(rest, 1, e - 1))
 }
-function attrval(line, attr,   s, rest, e) {
-    s = index(line, attr "=\"")
+# Either quote: nova writes its metadata with double quotes, libvirt the rest with single.
+function attrval(line, attr,   s, q, rest, e) {
+    s = index(line, " " attr "=")
     if (s == 0) return ""
     rest = substr(line, s + length(attr) + 2)
-    e = index(rest, "\"")
+    q = substr(rest, 1, 1)
+    rest = substr(rest, 2)
+    e = index(rest, q)
     if (e == 0) return ""
     return unent(substr(rest, 1, e - 1))
+}
+# The Cinder volume a disk is: nova writes the volume id as its <serial>, and the backend
+# names the rbd image or file volume-<id>. Empty for an ephemeral or config-drive disk.
+function volid(serial, src) {
+    if (length(serial) == 36 && serial ~ /^[0-9a-f-]+$/) return serial
+    if (match(src, /volume-[0-9a-f-]+/) && RLENGTH == 43) return substr(src, RSTART + 7, 36)
+    return ""
 }
 function emit(metric, extra, value) {
     if (value == "") return
@@ -292,8 +302,9 @@ function rate(key, cur) {
 }
 function reset() {
     uuid = ""; domname = ""; name = ""; project = ""; project_name = ""; vcpus = ""
-    in_meta = 0
+    in_meta = 0 ; in_disk = 0
     delete st
+    delete vol
 }
 function flush(   i, cnt, dev, extra, avail, unused, usable, tags, dtags, pct, r, vt) {
     if (uuid == "") return
@@ -340,10 +351,15 @@ function flush(   i, cnt, dev, extra, avail, unused, usable, tags, dtags, pct, r
         dev = st["block." i ".name"]
         if (dev == "") continue
         extra = sprintf(",device=\"%s\"", esc(dev))
+        if (vol[dev] != "") extra = extra sprintf(",volume=\"%s\"", esc(vol[dev]))
         emit("ceilometer_disk_device_read_bytes", extra, st["block." i ".rd.bytes"])
         emit("ceilometer_disk_device_write_bytes", extra, st["block." i ".wr.bytes"])
         emit("ceilometer_disk_device_read_requests", extra, st["block." i ".rd.reqs"])
         emit("ceilometer_disk_device_write_requests", extra, st["block." i ".wr.reqs"])
+        emit("ceilometer_disk_device_read_latency", extra, st["block." i ".rd.times"])
+        emit("ceilometer_disk_device_write_latency", extra, st["block." i ".wr.times"])
+        emit("cube_instance_disk_flush_requests", extra, st["block." i ".fl.reqs"])
+        emit("cube_instance_disk_flush_time", extra, st["block." i ".fl.times"])
     }
 
     cnt = st["net.count"] + 0
@@ -457,6 +473,14 @@ BEGIN {
     print "# TYPE ceilometer_disk_device_read_requests counter" > OUT
     print "# HELP ceilometer_disk_device_write_requests Cumulative write requests to a virtual disk." > OUT
     print "# TYPE ceilometer_disk_device_write_requests counter" > OUT
+    print "# HELP ceilometer_disk_device_read_latency Cumulative time spent on reads from a virtual disk in nanoseconds." > OUT
+    print "# TYPE ceilometer_disk_device_read_latency counter" > OUT
+    print "# HELP ceilometer_disk_device_write_latency Cumulative time spent on writes to a virtual disk in nanoseconds." > OUT
+    print "# TYPE ceilometer_disk_device_write_latency counter" > OUT
+    print "# HELP cube_instance_disk_flush_requests Cumulative flush requests to a virtual disk." > OUT
+    print "# TYPE cube_instance_disk_flush_requests counter" > OUT
+    print "# HELP cube_instance_disk_flush_time Cumulative time spent on flushes of a virtual disk in nanoseconds." > OUT
+    print "# TYPE cube_instance_disk_flush_time counter" > OUT
     print "# HELP ceilometer_network_incoming_bytes Cumulative bytes received on a virtual interface." > OUT
     print "# TYPE ceilometer_network_incoming_bytes counter" > OUT
     print "# HELP ceilometer_network_outgoing_bytes Cumulative bytes sent on a virtual interface." > OUT
@@ -485,6 +509,11 @@ section == "stats" {
 in_meta && /<nova:name>/    { name = tagval($0, "nova:name") }
 in_meta && /<nova:vcpus>/   { vcpus = tagval($0, "nova:vcpus") }
 in_meta && /<nova:project / { project = attrval($0, "uuid") ; project_name = tagval($0, "nova:project") }
+/<disk /                    { in_disk = 1 ; dserial = "" ; dsrc = "" ; dtarget = "" }
+in_disk && /<serial>/       { dserial = tagval($0, "serial") }
+in_disk && /<source / && dsrc == "" { dsrc = attrval($0, "name") attrval($0, "file") attrval($0, "dev") }
+in_disk && /<target /       { dtarget = attrval($0, "dev") }
+in_disk && /<\/disk>/       { if (dtarget != "") vol[dtarget] = volid(dserial, dsrc) ; in_disk = 0 }
 END {
     printf "@ %s\n", NOW > STATE
     for (k in newst)
