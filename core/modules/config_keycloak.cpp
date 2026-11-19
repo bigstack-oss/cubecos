@@ -532,6 +532,52 @@ readWantedKeycloakImageTag()
 }
 
 /**
+ * Read the image the keycloakx statefulset deploys; empty when there is no statefulset.
+ *
+ * @return false when kubectl failed.
+ */
+static bool
+readRunningKeycloakImage(std::string& image)
+{
+    // --ignore-not-found so a missing statefulset is an empty success rather than an exit
+    // status shared with "the api server did not answer" -- the two need opposite
+    // responses, and only one of them is safe to carry on from
+    const ExecSyncResult r = ExecBashSync(
+        0,
+        true,
+        false,
+        {},
+        "/usr/local/bin/k3s kubectl get " + APP + " -n " + APP_NAMESPACE
+            + " --ignore-not-found "
+            + "-o jsonpath='{.spec.template.spec.containers[?(@.name==\"keycloak\")].image}'");
+    if (r.exitCode != 0) {
+        return false;
+    }
+
+    image = trimOutput(r.stdoutOutput);
+    return true;
+}
+
+/**
+ * Report whether the image is tagged with the requested tag.
+ */
+static bool
+isImageOnTag(const std::string& image, const std::string& tag)
+{
+    // the tag is what follows the last colon, and only when that colon comes after the
+    // last slash -- otherwise it is the registry port in localhost:5080. An image pinned
+    // by digest has no tag at all; the chart only emits that shape when image.digest is
+    // set, which chart-values.yaml does not do.
+    const size_t at = image.find('@');
+    const size_t colon = image.find_last_of(':');
+    const size_t slash = image.find_last_of('/');
+    const bool tagged = (at == std::string::npos)
+        && (colon != std::string::npos)
+        && (slash == std::string::npos || colon > slash);
+    return tagged && image.substr(colon + 1) == tag;
+}
+
+/**
  * Take the running Keycloak down before an upgrade that changes its version.
  *
  * Keycloak migrates its schema when the first pod of a new version starts, and upstream
@@ -564,40 +610,20 @@ takeKeycloakDownForVersionChange()
         return false;
     }
 
-    // --ignore-not-found so a missing statefulset is an empty success rather than an exit
-    // status shared with "the api server did not answer" -- the two need opposite
-    // responses, and only one of them is safe to carry on from
-    const ExecSyncResult r = ExecBashSync(
-        0,
-        true,
-        false,
-        {},
-        "/usr/local/bin/k3s kubectl get " + APP + " -n " + APP_NAMESPACE
-            + " --ignore-not-found "
-            + "-o jsonpath='{.spec.template.spec.containers[?(@.name==\"keycloak\")].image}'");
-    if (r.exitCode != 0) {
+    std::string running;
+    if (!readRunningKeycloakImage(running)) {
         HexLogError("failed to read the image the running keycloak statefulset deploys");
         return false;
     }
 
-    const std::string running = trimOutput(r.stdoutOutput);
     if (running.empty()) {
         // nothing is deployed yet, so there is no schema anybody could be holding
         return true;
     }
 
-    // the tag is what follows the last colon, and only when that colon comes after the
-    // last slash -- otherwise it is the registry port in localhost:5080. An image pinned
-    // by digest has no tag at all; the chart only emits that shape when image.digest is
-    // set, which chart-values.yaml does not do, and an unreadable version is treated as a
-    // changed one because taking the pods down is the harmless direction to be wrong in.
-    const size_t at = running.find('@');
-    const size_t colon = running.find_last_of(':');
-    const size_t slash = running.find_last_of('/');
-    const bool tagged = (at == std::string::npos)
-        && (colon != std::string::npos)
-        && (slash == std::string::npos || colon > slash);
-    if (tagged && running.substr(colon + 1) == wanted) {
+    // an image whose version cannot be read is treated as a changed one because taking
+    // the pods down is the harmless direction to be wrong in
+    if (isImageOnTag(running, wanted)) {
         // same version: let helm roll the pods the way it does on every other commit
         return true;
     }
@@ -642,6 +668,30 @@ takeKeycloakDownForVersionChange()
         "refusing to upgrade onto a schema the old version can still reach",
         KEYCLOAK_DOWN_ATTEMPTS * KEYCLOAK_DOWN_INTERVAL_SECS);
     return false;
+}
+
+/**
+ * Report whether keycloakx runs an image other than the tag chart-values.yaml asks for;
+ * one pinned by digest counts. No tag in chart-values.yaml, a kubectl failure or no
+ * statefulset at all counts as not behind, so a node never starts a version change it
+ * cannot see.
+ */
+static bool
+isKeycloakBehindChart()
+{
+    const std::string wanted = readWantedKeycloakImageTag();
+    if (wanted.empty()) {
+        return false;
+    }
+
+    std::string running;
+    if (!readRunningKeycloakImage(running) || running.empty() || isImageOnTag(running, wanted)) {
+        return false;
+    }
+
+    HexLogInfo("keycloak runs %s but %s asks for tag %s",
+        running.c_str(), KEYCLOAK_CHART_VALUES, wanted.c_str());
+    return true;
 }
 
 /**
@@ -1229,8 +1279,20 @@ Commit(bool modified, int dryLevel)
     const std::string publicHost = G(PUBLIC_HOST);
     bool isKeycloakUpdated = false;
     // a cluster still on the WildFly statefulset passes checkKeycloak() but needs the handover
-    if ((s_bApplianceModified || !checkKeycloak() || hasLegacyKeycloak() || !isKeycloakOnHost(publicHost))
-        && isUpdateKeycloakPossible(s_ha, s_hostname, s_ctrlHosts)) {
+    bool isUpdateDue = (s_bApplianceModified || !checkKeycloak() || hasLegacyKeycloak()
+                        || !isKeycloakOnHost(publicHost))
+        && isUpdateKeycloakPossible(s_ha, s_hostname, s_ctrlHosts);
+    // a roll replaces chart-values.yaml but nothing above re-applies it, so keycloakx keeps
+    // the image of the release that deployed it (#2199). Moving it migrates the schema: on
+    // HA wait for one firmware, as for the WildFly handover, not for the last listed node.
+    if (!isUpdateDue && isKeycloakBehindChart()) {
+        if (s_ha && HexSystemF(0, HEX_SDK " firmware_version_uniform") != 0) {
+            HexLogInfo("skipped moving keycloak to the chart's tag, reason: control nodes on mixed firmware");
+        } else {
+            isUpdateDue = true;
+        }
+    }
+    if (isUpdateDue) {
         // scale keycloak to one pod per control host + roll out
         HexLogInfo("update keycloak");
         if (updateKeycloak()) {
