@@ -14,56 +14,56 @@ const (
 	CsiFs                   = "fs"
 	DefaultFsSubVolumeGroup = "cephfs_default_sub_volume_group"
 
-	CsiRbdRemoteTgz    = "https://ceph.github.io/csi-charts/rbd/ceph-csi-rbd-3.13.1.tgz"
+	CsiRbdRemoteTgz    = "https://ceph.github.io/csi-charts/rbd/ceph-csi-rbd-3.16.3.tgz"
 	CsiRbdNamespace    = "ceph-csi-rbd"
 	CsiRbdStorageClass = "ceph-rbd"
 	CsiRbdRelease      = "ceph-csi-rbd"
-	CsiRbdImageTag     = "v3.13.1"
+	CsiRbdImageTag     = "v3.16.3"
 
-	CsiFsRemoteTgz = "https://ceph.github.io/csi-charts/cephfs/ceph-csi-cephfs-3.13.1.tgz"
+	CsiFsRemoteTgz = "https://ceph.github.io/csi-charts/cephfs/ceph-csi-cephfs-3.16.3.tgz"
 	CsiFsNamespace = "ceph-csi-cephfs"
 	CsiFsRelease   = "ceph-csi-cephfs"
-	CsiFsImageTag  = "v3.13.1"
+	CsiFsImageTag  = "v3.16.3"
 )
 
 var (
-	CsiRbdLocalTgz = fmt.Sprintf("%s/ceph-csi-rbd-3.13.1.tgz", CsiLocalStore)
-	CsiFsLocalTgz  = fmt.Sprintf("%s/ceph-csi-cephfs-3.13.1.tgz", CsiLocalStore)
+	CsiRbdLocalTgz = fmt.Sprintf("%s/ceph-csi-rbd-3.16.3.tgz", CsiLocalStore)
+	CsiFsLocalTgz  = fmt.Sprintf("%s/ceph-csi-cephfs-3.16.3.tgz", CsiLocalStore)
 	CsiImages      = []docker.Image{
 		{
 			Registry: "quay.io",
 			Name:     "cephcsi/cephcsi",
-			Tag:      "v3.13.1",
+			Tag:      "v3.16.3",
 			LocalTar: fmt.Sprintf("%s/ceph-csi.tar", CsiLocalStore),
 		},
 		{
 			Registry: "registry.k8s.io",
 			Name:     "sig-storage/csi-snapshotter",
-			Tag:      "v8.2.0",
+			Tag:      "v8.4.0",
 			LocalTar: fmt.Sprintf("%s/ceph-csi-snapshotter.tar", CsiLocalStore),
 		},
 		{
 			Registry: "registry.k8s.io",
 			Name:     "sig-storage/csi-resizer",
-			Tag:      "v1.11.1",
+			Tag:      "v2.0.0",
 			LocalTar: fmt.Sprintf("%s/ceph-csi-resizer.tar", CsiLocalStore),
 		},
 		{
 			Registry: "registry.k8s.io",
 			Name:     "sig-storage/csi-provisioner",
-			Tag:      "v5.0.1",
+			Tag:      "v6.0.0",
 			LocalTar: fmt.Sprintf("%s/ceph-csi-provisioner.tar", CsiLocalStore),
 		},
 		{
 			Registry: "registry.k8s.io",
 			Name:     "sig-storage/csi-attacher",
-			Tag:      "v4.6.1",
+			Tag:      "v4.10.0",
 			LocalTar: fmt.Sprintf("%s/ceph-csi-attacher.tar", CsiLocalStore),
 		},
 		{
 			Registry: "registry.k8s.io",
 			Name:     "sig-storage/csi-node-driver-registrar",
-			Tag:      "v2.11.1",
+			Tag:      "v2.15.0",
 			LocalTar: fmt.Sprintf("%s/ceph-csi-node-driver-registrar.tar", CsiLocalStore),
 		},
 	}
