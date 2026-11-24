@@ -22,6 +22,7 @@ import (
 	"helm.sh/helm/v3/pkg/cli/values"
 	"helm.sh/helm/v3/pkg/getter"
 	"helm.sh/helm/v3/pkg/release"
+	"helm.sh/helm/v3/pkg/storage/driver"
 )
 
 const (
@@ -178,6 +179,33 @@ func (h *Helper) LoadLocalChartTgz(path string) error {
 func (h *Helper) SetNamespace(namespace string) {
 	h.InstallClientPtr.Namespace = namespace
 	h.EnvConfig.SetNamespace(namespace)
+}
+
+// RenderUpgradeManifest requires InitApplyOperator, like Apply.
+func (h *Helper) RenderUpgradeManifest(releaseName, namespace string) (string, error) {
+	h.SetNamespace(namespace)
+	rel, err := h.GetClient.Run(releaseName)
+	if errors.Is(err, driver.ErrReleaseNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", errors.Wrapf(err, "Failed to get release: %s", releaseName)
+	}
+	if rel.Name != releaseName {
+		return "", nil
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	upgrade := action.NewUpgrade(h.ActConfig)
+	upgrade.Namespace = namespace
+	upgrade.DryRun = true
+	upgrade.DryRunOption = "client"
+	rendered, err := upgrade.RunWithContext(ctx, releaseName, h.Chart, h.Values)
+	if err != nil {
+		return "", errors.Wrapf(err, "Failed to render upgrade for release: %s", releaseName)
+	}
+	return rendered.Manifest, nil
 }
 
 func (h *Helper) Apply(release, namespace string) error {

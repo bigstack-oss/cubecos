@@ -395,6 +395,10 @@ func commitK3sLast() error {
 
 	err := applyCephCsiDrivers()
 	if err != nil {
+		// ceph-rbd may already be recreated by the failed apply, without its default mark.
+		if syncErr := syncDefaultStorageClass(); syncErr != nil {
+			zap.S().Warnf("default storage class not restored: %+v", syncErr)
+		}
 		return errors.WithStack(err)
 	}
 
