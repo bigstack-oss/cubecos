@@ -38,11 +38,11 @@ func TestCubeRegistryUnreachable(t *testing.T) {
 
 func TestExistsInCubeRegistry(t *testing.T) {
 	withRegistry(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodHead || r.URL.Path != "/v2/cephcsi/cephcsi/manifests/v3.13.1" {
+		if r.Method != http.MethodHead || r.URL.Path != "/v2/cephcsi/cephcsi/manifests/v3.16.3" {
 			w.WriteHeader(http.StatusNotFound)
 		}
 	})
-	if !ExistsInCubeRegistry(Image{Name: "cephcsi/cephcsi", Tag: "v3.13.1"}) {
+	if !ExistsInCubeRegistry(Image{Name: "cephcsi/cephcsi", Tag: "v3.16.3"}) {
 		t.Fatal("want present image found")
 	}
 	if ExistsInCubeRegistry(Image{Name: "cephcsi/cephcsi", Tag: "v0"}) {
