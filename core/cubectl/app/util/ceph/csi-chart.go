@@ -264,6 +264,11 @@ func ApplyCsiCharts(charts ...*Chart) error {
 			return errors.Wrapf(err, "Failed to init %s applier", c.Release)
 		}
 
+		err = prepareCsiUpgrade(h, c.Release, c.Namespace)
+		if err != nil {
+			return errors.Wrapf(err, "Failed to prepare %s upgrade", c.Release)
+		}
+
 		err = h.Apply(c.Release, c.Namespace)
 		if err != nil {
 			return errors.Wrapf(err, "Failed to apply %s chart", c.Release)

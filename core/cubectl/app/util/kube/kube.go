@@ -129,9 +129,15 @@ type SvcClient interface {
 }
 
 type StorageClassClient interface {
+	Delete(context.Context, string, metav1.DeleteOptions) error
 	List(context.Context, metav1.ListOptions) (*storagev1.StorageClassList, error)
 	Get(context.Context, string, metav1.GetOptions) (*storagev1.StorageClass, error)
 	Patch(context.Context, string, types.PatchType, []byte, metav1.PatchOptions, ...string) (*storagev1.StorageClass, error)
+}
+
+type CSIDriverClient interface {
+	Get(context.Context, string, metav1.GetOptions) (*storagev1.CSIDriver, error)
+	Delete(context.Context, string, metav1.DeleteOptions) error
 }
 
 type ServiceAccountClient interface {
@@ -193,6 +199,7 @@ type Helper struct {
 	NodeClient
 	SvcClient
 	StorageClassClient
+	CSIDriverClient
 	ServiceAccountClient
 	SecretClient
 	RoleClient
@@ -264,6 +271,10 @@ func (h *Helper) SetNamespaceClient() {
 
 func (h *Helper) SetNodeClient() {
 	h.NodeClient = h.clientset.CoreV1().Nodes()
+}
+
+func (h *Helper) SetCSIDriverClient() {
+	h.CSIDriverClient = h.clientset.StorageV1().CSIDrivers()
 }
 
 func (h *Helper) SetStorageClassClient() {
@@ -818,6 +829,24 @@ func (h *Helper) GetStorageClass(name string) (*storagev1.StorageClass, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second*10)
 	defer cancel()
 	return h.StorageClassClient.Get(ctx, name, metav1.GetOptions{})
+}
+
+func (h *Helper) GetCSIDriver(name string) (*storagev1.CSIDriver, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second*10)
+	defer cancel()
+	return h.CSIDriverClient.Get(ctx, name, metav1.GetOptions{})
+}
+
+func (h *Helper) DeleteStorageClass(name string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second*10)
+	defer cancel()
+	return h.StorageClassClient.Delete(ctx, name, metav1.DeleteOptions{})
+}
+
+func (h *Helper) DeleteCSIDriver(name string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second*10)
+	defer cancel()
+	return h.CSIDriverClient.Delete(ctx, name, metav1.DeleteOptions{})
 }
 
 func (h *Helper) DisableCurrentDefaultStorageClasses() error {
