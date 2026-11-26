@@ -3493,6 +3493,35 @@ _health_named_rndc()
     return 1
 }
 
+# Run on a control: the forwarders in /etc/named.conf and the nameservers in net.dns, each sorted,
+# as "<forwarders>|<net.dns>". config_designate renders the first from the second, so they differ
+# only when named.conf was edited or not rendered again. Nothing is looked up: what a name resolves
+# to depends on zones and upstreams the user controls. #2394.
+health_named_forwarders()
+{
+    local fwd dns
+    fwd=$(sed -e 's|//.*||' -e 's|#.*||' /etc/named.conf | tr '\n' ' ' \
+          | grep -oE 'forwarders[[:space:]]*\{[^}]*\}' | head -n 1 \
+          | sed -e 's/.*{//' -e 's/}//' | tr ';' '\n' | awk 'NF{print $1}' | sort | paste -sd' ' -)
+    dns=$(source /usr/sbin/hex_tuning /etc/settings.txt net.dns 2>/dev/null
+          printf '%s\n' "${T_net_dns_primary:-}" "${T_net_dns_secondary:-}" "${T_net_dns_tertiary:-}" \
+          | awk 'NF' | sort | paste -sd' ' -)
+    echo "$fwd|$dns"
+}
+
+# Fails, printing both lists, when named on <node> forwards to other servers than net.dns names.
+# A node where this cannot run (ssh, a hex_sdk without it) is not a fault.
+_health_named_forward()
+{
+    local res fwd dns
+    res=$(timeout $((SRVSTO + 10)) ssh -n root@$1 $HEX_SDK health_named_forwarders 2>/dev/null) || return 0
+    [[ "$res" == *"|"* ]] || return 0
+    fwd=${res%%|*} dns=${res#*|}
+    [ "$fwd" = "$dns" ] && return 0
+    echo "named forwards to ${fwd:-none}, net.dns is ${dns:-none}"
+    return 1
+}
+
 health_designate_check()
 {
     stale_api_check_repair designate-api 9001 designate-api python3
@@ -3548,6 +3577,10 @@ health_designate_check()
                 ERR_CODE=14
                 ERR_LOG="journalctl -n $ERR_LOGSIZE -u named"
                 ERR_MSG+="$node named refuses rndc: $res\n"
+            elif ! res=$(_health_named_forward $node) ; then
+                ERR_CODE=15
+                ERR_LOG="journalctl -n $ERR_LOGSIZE -u named"
+                ERR_MSG+="$node named forwarders differ from net.dns: $res\n"
             fi
         done
     fi
