@@ -75,6 +75,7 @@ fake_openstack() {
             for id in "$@" ; do
                 if grep -qxF "$id" "$IN_USE" && [ "$IN_USE_DELETE" = refuse ]; then
                     echo "Image $id is in use" >&2
+                    # openstackclient 7.5.1 deletes the rest and exits 1 (seen with a protected image)
                     rc=1
                 elif grep -qxF "$id" "$IN_USE"; then
                     # glance moves it to the RBD trash and reports it deleted
@@ -106,6 +107,8 @@ fake_openstack() {
                 return 2
             fi
             id=$1
+            # openstackclient 7.5.1: image set exits 1 when it fails
+            [ "$action" != set ] || [ "$id" != "$SET_FAIL_ID" ] || return 1
             [ -f "$TABLE/$id" ] || return 1
             IFS='|' read -r name tags < "$TABLE/$id"
             [ -z "$new_name" ] || name=$new_name
@@ -142,7 +145,7 @@ reset() {
     : > "$CALLS"
     : > "$IN_USE"
     : > "$TMP/trashed"
-    NEXT=0 NEW='' IMPORT_FAIL=0 SERVER_LIST_FAIL=0 IN_USE_DELETE=refuse
+    NEXT=0 NEW='' IMPORT_FAIL=0 SERVER_LIST_FAIL=0 IN_USE_DELETE=refuse SET_FAIL_ID=''
 }
 run_import() {
     : > "$CALLS"
@@ -268,6 +271,21 @@ run_import
 check_current '11 server list fails'
 check_retired '11 kept and retired'
 check '11 no delete call' "$(grep -c '^image delete' "$CALLS")" 0
+
+# 12. Tagging the new image must report failure.
+reset
+SET_FAIL_ID=aabbccdd-1234-4abc-8def-000000000001
+run_import
+if [ "$RC" != 0 ]; then ok; else bad '12 new image tag must fail'; fi
+
+# 13. A later retirement must not hide an earlier survivor's failure.
+reset
+add_image "$OTHER" "$ACTIVE" "$ACTIVE"
+add_image "$OLD" "$ACTIVE" "$ACTIVE"
+printf '%s\n' "$OTHER" "$OLD" > "$IN_USE"
+SET_FAIL_ID=$OTHER
+run_import
+if [ "$RC" != 0 ]; then ok; else bad '13 survivor retirement must fail'; fi
 
 if [ "$fail" = 0 ]; then
     echo "PASS ($pass checks)"
