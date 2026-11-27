@@ -1,0 +1,15 @@
+--- mgr_modules.py
++++ mgr_modules.py
+@@ -68,7 +68,11 @@
+         :return: The values of the module options.
+         :rtype: dict
+         """
+-        assert self._is_module_managed(module_name)
++        # CubeCOS: ceph-mgr-cephadm is not installed, but the overview reads cephadm's
++        # hw_monitoring option on every load. Answer a module that is not installed
++        # with no options instead of failing the assert with a 500.
++        if not self._is_module_managed(module_name):
++            return {}
+         options = self._get_module_options(module_name)
+         result = {}
+         for name, option in options.items():

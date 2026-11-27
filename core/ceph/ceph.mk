@@ -269,3 +269,19 @@ BLKLST_DNF += python3-requests-oauthlib python3-oauthlib python3-google-auth pyt
 # goes, with conmon, netavark and aardvark-dns, which only it needs. containers-common, crun and
 # the rest stay for skopeo and docker.
 BLKLST_DNF += podman conmon netavark aardvark-dns
+
+# Carried mgr module changes: <rel>.py.patch is applied to /usr/share/ceph/mgr/<rel>.py.
+# dashboard/controllers/mgr_modules.py.patch: the tentacle overview reads cephadm's
+#   hw_monitoring option on every load (GET /api/mgr/module/cephadm), and the controller
+#   asserts the module is installed, so with ceph-mgr-cephadm removed above every load
+#   showed a 500. A module that is not installed now gets no options, and the overview
+#   leaves its hardware card off. Upstream main still asserts.
+CEPH_MGR_DIR := $(ROOTDIR)/usr/share/ceph/mgr
+CEPH_MGR_PATCHDIR := $(COREDIR)/ceph/tentacle_patch
+rootfs_install::
+	$(Q)set -e; for p in $$(find $(CEPH_MGR_PATCHDIR) -name '*.py.patch' | sort); do \
+		rel=$${p#$(CEPH_MGR_PATCHDIR)/}; tgt=$(CEPH_MGR_DIR)/$${rel%.patch}; \
+		echo "  PATCH $${rel%.patch}"; \
+		patch --forward --no-backup-if-mismatch -r - "$$tgt" < "$$p" \
+			|| { echo "ceph: failed to apply $$p to $$tgt" >&2; exit 1; }; \
+	done
