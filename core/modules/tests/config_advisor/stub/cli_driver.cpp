@@ -110,6 +110,19 @@ CliPrintf(const char *format, ...)
     printf("\n");
 }
 
+void
+CliPrint(const char *line)
+{
+    printf("%s\n", line);
+}
+
+// Unenroll's prompt; no command under test here reaches it.
+bool
+CliReadConfirmation()
+{
+    return false;
+}
+
 // Not exercised by any command under test here (only EnrollMain reads a
 // prompt), so a fixed "no input" answer is enough to let the file link.
 bool
