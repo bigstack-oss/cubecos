@@ -268,10 +268,17 @@ _ovn_metadata_classify()   # <hosts>
     done
 }
 
+# Hosts of the Alive=False metadata agents in `network agent list -f value -c Binary -c Alive -c Host`
+# lines. The client prints the columns in the command's own order, Host Alive Binary, not in -c order.
+_ovn_metadata_down_hosts()   # <agent list lines>
+{
+    echo "$1" | awk '$3 == "neutron-ovn-metadata-agent" && tolower($2) == "false" {print $1}'
+}
+
 # Alive=False metadata agents that are stuck (frozen sb-cfg); records them in OVN_META_STUCK.
 _ovn_metadata_stuck_hosts()   # <service_stats>
 {
-    local hosts=$(echo "$1" | grep neutron-ovn-metadata-agent | grep -i False | awk '{print $3}')
+    local hosts=$(_ovn_metadata_down_hosts "$1")
     _ovn_metadata_classify "$hosts"
     [ -n "$OVN_META_STUCK" ]
 }
@@ -282,8 +289,7 @@ _ovn_metadata_stuck_hosts()   # <service_stats>
 _ovn_metadata_wait_caught_up()   # <timeout-secs, default 120>
 {
     local timeout=${1:-120} deadline hosts
-    hosts=$($OPENSTACK network agent list -f value -c Binary -c Alive -c Host 2>/dev/null \
-            | grep neutron-ovn-metadata-agent | grep -i False | awk '{print $3}')
+    hosts=$(_ovn_metadata_down_hosts "$($OPENSTACK network agent list -f value -c Binary -c Alive -c Host 2>/dev/null)")
     [ -n "$hosts" ] || return 0
     deadline=$(( $(date +%s) + timeout ))
     while [ "$(date +%s)" -lt "$deadline" ] ; do
