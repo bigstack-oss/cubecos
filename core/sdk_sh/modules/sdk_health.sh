@@ -2866,6 +2866,20 @@ health_neutron_report()
     _health_report ${FUNCNAME[0]}
 }
 
+# "<host> <binary>" for each agent a compute runs (config_neutron.cpp enables these three on
+# IsCompute) that has no row in `network agent list -f value -c Binary -c Alive -c Host`.
+# Deleting an OVN agent drops its host's whole Chassis; only running agents register again.
+_health_neutron_missing_agents()   # <agent list lines> <compute hosts...>
+{
+    local stats=$1 h b
+    shift
+    for h in "$@" ; do
+        for b in neutron-ovn-metadata-agent neutron-ovn-vpn-agent ovn-controller ; do
+            echo "$stats" | awk -v h="$h" -v b="$b" '$1 == h && $3 == b {f=1} END {exit !f}' || echo "$h $b"
+        done
+    done
+}
+
 health_neutron_check()
 {
     stale_api_check_repair neutron-server 9696 neutron-server server
@@ -2878,18 +2892,28 @@ health_neutron_check()
     local control_up=$(echo "$service_stats" | grep ovn-controller | grep -i True | wc -l )
     local control_down=$(echo "$service_stats" | grep ovn-controller | grep -i False | wc -l )
 
+    # A deleted agent has no row, so the counts above can't see it
+    NEUTRON_AGENT_MISSING=""
+    [ -z "$service_stats" ] || NEUTRON_AGENT_MISSING=$(_health_neutron_missing_agents "$service_stats" "${CUBE_NODE_COMPUTE_HOSTNAMES[@]}")
+    # hosts with no metadata row: no sb-cfg to wait on, so restarted without the catching-up grace
+    NEUTRON_META_MISSING=$(echo "$NEUTRON_AGENT_MISSING" | awk '$2 == "neutron-ovn-metadata-agent" {print $1}')
+    # "<host> <binary>" of the vpn / ovn-controller agents to restart: down rows plus missing ones
+    NEUTRON_AGENT_RESTART=$( { echo "$service_stats" | awk 'tolower($2) == "false" && $3 != "neutron-ovn-metadata-agent" {print $1, $3}'
+                               echo "$NEUTRON_AGENT_MISSING" | grep -v " neutron-ovn-metadata-agent$" ; } | sed '/^$/d' | sort -u )
+
     ERR_MSG+="`$OPENSTACK network agent list`\n"
+    [ -z "$NEUTRON_AGENT_MISSING" ] || ERR_MSG+="$(echo "$NEUTRON_AGENT_MISSING" | awk '{print $2 " on " $1 " has no agent row"}')\n"
     ERR_LOG="journalctl -n $ERR_LOGSIZE -u neutron-server"
     if echo $(VERBOSE=1 influx_event_health vip 1) | grep -q "vip changed" ; then
         ERR_CODE=1
     elif [ -z "$service_stats" ] ; then
         ERR_CODE=2
-    elif _ovn_metadata_stuck_hosts "$service_stats" ; then
-        # only stuck agents; catching-up ones self-heal (hosts in OVN_META_STUCK)
+    elif _ovn_metadata_stuck_hosts "$service_stats" || [ -n "$NEUTRON_META_MISSING" ] ; then
+        # only stuck or missing agents; catching-up ones self-heal (hosts in OVN_META_STUCK)
         ERR_CODE=3
-    elif [ "$vpn_up" == "0" -o "$vpn_down" != "0" ] ; then
+    elif [ "$vpn_up" == "0" -o "$vpn_down" != "0" ] || echo "$NEUTRON_AGENT_MISSING" | grep -q " neutron-ovn-vpn-agent$" ; then
         ERR_CODE=4
-    elif [ "$control_up" == "0" -o "$control_down" != "0" ] ; then
+    elif [ "$control_up" == "0" -o "$control_down" != "0" ] || echo "$NEUTRON_AGENT_MISSING" | grep -q " ovn-controller$" ; then
         ERR_CODE=5
     fi
 
@@ -2947,9 +2971,11 @@ _health_neutron_auto_repair()
         elif [ $ERR_CODE -eq 6 ] ; then
             Quiet -n cmd -c -- $HEX_SDK os_neutron_worker_scale
         elif [ $ERR_CODE -eq 3 ] ; then
-            # restart only stuck agents; catching-up ones self-heal (no db_sync -- the
-            # agent re-syncs nb_cfg itself; a resource resync is irrelevant here).
-            for host in $OVN_META_STUCK ; do
+            # restart only stuck and missing agents; catching-up ones self-heal (no db_sync --
+            # the agent re-syncs nb_cfg itself; a resource resync is irrelevant here).
+            for host in $OVN_META_STUCK $NEUTRON_META_MISSING ; do
+                # unreachable is a power/network fault; remote_systemd_restart would exit the loop
+                is_sshable $host || continue
                 remote_systemd_restart $host neutron-ovn-metadata-agent
             done
         elif [ $ERR_CODE -eq 7 ] ; then
@@ -2970,15 +2996,14 @@ _health_neutron_auto_repair()
             fi
         else
             $HEX_SDK ovn_neutron_db_sync
-            readarray entry_array <<<"$(echo -n "$ERR_MSG" | awk '/False/{print $1" "$3}' | sort)"
-            declare -p entry_array > /dev/null
-            for entry in "${entry_array[@]}" ; do
-                local srv=$(echo $entry | awk '{print $2}')
-                local host=$(echo $entry | awk '{print $1}')
-                if [ -n "$host" ] ; then
-                    remote_systemd_restart $host $srv
-                fi
-            done
+            # vpn / ovn-controller agents the check found down or missing. The list is on
+            # fd 3: ssh in the loop would read the rest of it from stdin.
+            local host srv
+            while read -r host srv <&3 ; do
+                [ -n "$host" ] || continue
+                is_sshable $host || continue
+                remote_systemd_restart $host $srv
+            done 3<<< "$NEUTRON_AGENT_RESTART"
         fi
     fi
 }
@@ -2992,8 +3017,9 @@ health_neutron_repair()
 
     # A full neutron bootstrap is expensive (~75s) and set_ready invokes this
     # twice; only re-bootstrap when the OVN/neutron agents aren't already healthy.
-    local agent_alive="$($OPENSTACK network agent list -f value -c Alive 2>/dev/null)"
-    if [ -z "$agent_alive" ] || echo "$agent_alive" | grep -qi False ; then
+    local agents="$($OPENSTACK network agent list -f value -c Binary -c Alive -c Host 2>/dev/null)"
+    if [ -z "$agents" ] || echo "$agents" | awk 'tolower($2) == "false" {f=1} END {exit !f}' \
+       || [ -n "$(_health_neutron_missing_agents "$agents" "${CUBE_NODE_COMPUTE_HOSTNAMES[@]}")" ] ; then
         cmd $HEX_CFG bootstrap neutron
     fi
 
