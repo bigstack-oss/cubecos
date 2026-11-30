@@ -9,8 +9,8 @@ include ../../build.mk
 ##################################################################################
 
 # Product Release Version Numbers
-RELEASE_VERSION := 3.2.0
-PRE_RELEASE_VERSION := 3.1.20
+RELEASE_VERSION := 3.3.0
+PRE_RELEASE_VERSION := 3.2.0
 
 ##################################################################################
 #
