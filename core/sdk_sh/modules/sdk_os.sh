@@ -2120,8 +2120,14 @@ os_octavia_amp_image_release_check()
     [ -n "$want" ] || return 0
     local id=$($OPENSTACK image list --tag amphora --sort created_at:desc -f value -c ID 2>/dev/null | head -1)
     [ -n "$id" ] || return 0
-    local vers=$($OPENSTACK image show $id -f json -c properties 2>/dev/null | jq -r '.properties.os_vers // empty')
-    [ -n "$vers" ] || return 0
+    local props=$($OPENSTACK image show $id -f json -c properties 2>/dev/null)
+    [ -n "$props" ] || return 0
+    # os_image_import writes os_version; images imported before it was renamed carry os_vers
+    local vers=$(echo "$props" | jq -r '.properties.os_version // .properties.os_vers // empty')
+    if [ -z "$vers" ] ; then
+        echo "amphora image release is unknown (image $id has no os_version), controller is $want: import the extpack and fail over load balancers"
+        return 0
+    fi
     case "$vers" in
         *$want*) ;;
         *) echo "amphora image is $vers, controller is $want: import the extpack and fail over load balancers" ;;
