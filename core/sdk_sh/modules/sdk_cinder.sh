@@ -3893,7 +3893,8 @@ _cinder_preflight_json()
 }
 
 _pf_volume()      { $OPENSTACK volume show "$1" -f json 2>/dev/null; }
-_pf_snapshots()   { $OPENSTACK volume snapshot list --volume "$1" -f value -c ID 2>/dev/null; }
+# --all-projects: admin otherwise lists only its own project's snapshots, so a tenant volume looks clean
+_pf_snapshots()   { $OPENSTACK volume snapshot list --all-projects --volume "$1" -f value -c ID 2>/dev/null; }
 _pf_type_exists() { $OPENSTACK volume type list -f value -c Name 2>/dev/null | grep -qx "$1"; }
 _pf_vm_state()    { $OPENSTACK server show "$1" -f value -c status 2>/dev/null; }
 
