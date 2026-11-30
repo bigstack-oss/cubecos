@@ -4982,7 +4982,6 @@ _ceph_osd_list()
         power_on=$(hdsentinel -dev $parent_dev | grep -i "power on time" | cut -d":" -f2 | cut -d "," -f1 | head -1 | xargs)
         use=$(ceph osd df tree osd.$osd_id -f json 2>/dev/null | jq -r .summary.average_utilization)
         if [ "x$FORMAT" = "xjson" ] ; then
-            [ $cnt -ge ${#osd_list_pids[@]} ] || printf ","
             printf "{ "
             printf "\"osd\": \"%s\"," $osd_id
             printf "\"state\": \"%s\"," $state
@@ -5024,6 +5023,8 @@ ceph_osd_list()
         wait ${osd_list_pids[$osdid]}
     done
     for osdid in ${!osd_list_pids[@]} ; do
+        # separate here: the outputs are read in id order, not in the order the jobs started
+        [ "x$FORMAT" != "xjson" ] || [ $cnt -eq 0 ] || printf ","
         cat ${logpth}/osd_${osdid}.${FUNCNAME[0]}
         ((cnt++))
     done
