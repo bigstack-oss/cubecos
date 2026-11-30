@@ -30,6 +30,36 @@ static const char* LABEL_SITE_SECRET = "Enter remote secret (required): ";
 
 const std::string BUILTIN_BACKPOOL = "cinder-volumes";
 
+// Is <value> made only of letters, digits and the characters in <extra>, without a
+// leading '-'? Group, node and OSD values reach hex_sdk functions that run them
+// through Quiet, which evals its arguments, so quoting them for the first shell does
+// not keep them one literal word. These names never need any other character.
+static bool
+CephNameArgOk(const char* what, const std::string& value, const char* extra)
+{
+    if (value.empty() || value[0] == '-') {
+        CliPrintf("Invalid %s '%s'.", what, value.c_str());
+        return false;
+    }
+
+    for (std::size_t i = 0; i < value.length(); i++) {
+        const char c = value[i];
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+                || strchr(extra, c) != NULL)) {
+            CliPrintf("Invalid %s '%s': use only letters, digits and '%s'.", what, value.c_str(), extra);
+            return false;
+        }
+    }
+
+    return true;
+}
+
+static bool
+CephGroupArgOk(const std::string& group)
+{
+    return CephNameArgOk("group name", group, "-_");
+}
+
 static int CephListOsdMain(int argc, const char** argv)
 {
     if (argc > 2 /* [0]="list_osd" [1]="[<osd_id>]" */) {
@@ -39,7 +69,11 @@ static int CephListOsdMain(int argc, const char** argv)
     std::string osdId;
     if (argc == 2) {
         osdId = argv[1];
-        HexSystemF(0, "hex_sdk cmd -v \"hex_sdk -v ceph_osd_list %s\" | cut -d'|' -f3", osdId.c_str());
+        // an OSD id (osd.N or N) or a device path
+        if (!CephNameArgOk("OSD id or device", osdId, "./_-"))
+            return CLI_INVALID_ARGS;
+        // hex_sdk cmd runs this through the remote shell, so quote twice.
+        HexSystemF(0, "hex_sdk cmd -v %s | cut -d'|' -f3", HexBuildShellArg("hex_sdk -v ceph_osd_list " + HexBuildShellArg(osdId)).c_str());
     } else {
         printf(LIST_OSD_FMT, "OSD", "STATE", "HOST", "DEV", "SERIAL", "POWER_ON", "USE", "REMARK");
         HexSystemF(0, "hex_sdk cmd -v hex_sdk ceph_osd_list | cut -d'|' -f3 | sort -k3");
@@ -68,27 +102,27 @@ static int CephShowCache(int argc, const char** argv)
     }
 
     // handle one liner case when backPool does not exist. ex: status nosuchpool
-    std::string validBackPool = HexUtilPOpen(HEX_SDK " ceph_get_pool_in_cacheable_backpool %s", backPool.c_str());
+    std::string validBackPool = HexUtilPOpen(HEX_SDK " ceph_get_pool_in_cacheable_backpool %s", HexBuildShellArg(backPool).c_str());
     if (validBackPool.empty()) {
         CliPrintf("Pool %s either does not support cache tiering or does not exist", backPool.c_str());
         return CLI_UNEXPECTED_ERROR;
     }
 
-    std::string cachePool = HexUtilPOpen(HEX_SDK " ceph_get_cache_by_backpool %s", backPool.c_str());
+    std::string cachePool = HexUtilPOpen(HEX_SDK " ceph_get_cache_by_backpool %s", HexBuildShellArg(backPool).c_str());
     if (cachePool.empty()) {
         CliPrintf("Failed to find cache associated with backpool: %s", backPool.c_str());
     } else {
         CliPrintf("%s/%s", backPool.c_str(), cachePool.c_str());
 
-        std::string onOffMsgs = HexUtilPOpen(HEX_SDK " ceph_osd_test_cache %s", backPool.c_str());
+        std::string onOffMsgs = HexUtilPOpen(HEX_SDK " ceph_osd_test_cache %s", HexBuildShellArg(backPool).c_str());
         CliPrintf("Status: %s", onOffMsgs.c_str());
 
-        std::string profile = HexUtilPOpen(HEX_SDK " ceph_osd_cache_profile_get %s", backPool.c_str());
+        std::string profile = HexUtilPOpen(HEX_SDK " ceph_osd_cache_profile_get %s", HexBuildShellArg(backPool).c_str());
         CliPrintf("Profile: %s", profile.c_str());
         // when cache is off, return directly
         if (onOffMsgs == "off")
             return CLI_SUCCESS;
-        std::string statMsgs = HexUtilPOpen("timeout 10 ceph df | grep %s | awk {'print $7 $8\"\t\"$10 $11'}", cachePool.c_str());
+        std::string statMsgs = HexUtilPOpen("timeout 10 ceph df | grep %s | awk {'print $7 $8\"\t\"$10 $11'}", HexBuildShellArg(cachePool).c_str());
         size_t len = statMsgs.size();
         if (len > 0 && statMsgs[len - 1] == '\n')
             statMsgs[len - 1] = '\0';
@@ -125,21 +159,21 @@ static int CephSwitchCache(int argc, const char** argv)
     }
 
     // handle one liner case when backPool does not exist. ex: switch nosuchpool on
-    std::string validBackPool = HexUtilPOpen(HEX_SDK " ceph_get_pool_in_cacheable_backpool %s", backPool.c_str());
+    std::string validBackPool = HexUtilPOpen(HEX_SDK " ceph_get_pool_in_cacheable_backpool %s", HexBuildShellArg(backPool).c_str());
     if (validBackPool.empty()) {
         CliPrintf("Pool %s either does not support cache tiering or does not exist", backPool.c_str());
         return CLI_UNEXPECTED_ERROR;
     }
 
-    std::string cachePool = HexUtilPOpen(HEX_SDK " ceph_get_cache_by_backpool %s", backPool.c_str());
+    std::string cachePool = HexUtilPOpen(HEX_SDK " ceph_get_cache_by_backpool %s", HexBuildShellArg(backPool).c_str());
     if (cachePool.empty()) {
         CliPrintf("Create a new cachepool for backpool: %s", backPool.c_str());
         if (!CliReadConfirmation())
             return CLI_SUCCESS;
 
-        cachePool = HexUtilPOpen(HEX_SDK " ceph_create_cachepool %s", backPool.c_str());
+        cachePool = HexUtilPOpen(HEX_SDK " ceph_create_cachepool %s", HexBuildShellArg(backPool).c_str());
     }
-    std::string onOffMsgs = HexUtilPOpen(HEX_SDK " ceph_osd_test_cache %s", backPool.c_str());
+    std::string onOffMsgs = HexUtilPOpen(HEX_SDK " ceph_osd_test_cache %s", HexBuildShellArg(backPool).c_str());
     if (input.empty()) {
         CliPrintf("Current %s/%s status: %s", backPool.c_str(), cachePool.c_str(), onOffMsgs.c_str());
         CliReadLine("Turn cache (on/off): ", input);
@@ -149,11 +183,11 @@ static int CephSwitchCache(int argc, const char** argv)
     if (onOffMsgs == input) {
         CliPrintf("No operation performed because cache is already %s.", input.c_str());
     } else if (input == "on") {
-        if ((ret = HexUtilSystemF(0, 0, HEX_SDK " ceph_osd_create_cache %s", backPool.c_str()))) {
+        if ((ret = HexUtilSystemF(0, 0, HEX_SDK " ceph_osd_create_cache %s", HexBuildShellArg(backPool).c_str()))) {
             CliPrintf("Failed to switch on cache for backpool: %s", backPool.c_str());
         }
     } else if (input == "off") {
-        if ((ret = HexUtilSystemF(0, 0, HEX_SDK " ceph_osd_disable_cache %s", backPool.c_str()))) {
+        if ((ret = HexUtilSystemF(0, 0, HEX_SDK " ceph_osd_disable_cache %s", HexBuildShellArg(backPool).c_str()))) {
             CliPrintf("Failed to switch off cache for backpool: %s", backPool.c_str());
         }
     } else {
@@ -187,13 +221,13 @@ static int CephCacheProfileSet(int argc, const char** argv)
     }
 
     // handle one liner case when backPool does not exist. ex: set_profile nosuchpool high-burst
-    std::string validBackPool = HexUtilPOpen(HEX_SDK " ceph_get_pool_in_cacheable_backpool %s", backPool.c_str());
+    std::string validBackPool = HexUtilPOpen(HEX_SDK " ceph_get_pool_in_cacheable_backpool %s", HexBuildShellArg(backPool).c_str());
     if (validBackPool.empty()) {
         CliPrintf("Pool %s either does not support cache tiering or does not exist", backPool.c_str());
         return CLI_UNEXPECTED_ERROR;
     }
 
-    std::string cachePool = HexUtilPOpen(HEX_SDK " ceph_get_cache_by_backpool %s", backPool.c_str());
+    std::string cachePool = HexUtilPOpen(HEX_SDK " ceph_get_cache_by_backpool %s", HexBuildShellArg(backPool).c_str());
     if (cachePool.empty()) {
         CliPrintf("Failed to find cache associated with backpool: %s", backPool.c_str());
     } else if (profile.empty()) {
@@ -338,17 +372,17 @@ static int CephCacheFlush(int argc, const char** argv)
     }
 
     // handle one liner case when backPool does not exist. ex: flush nosuchpool
-    std::string validBackPool = HexUtilPOpen(HEX_SDK " ceph_get_pool_in_cacheable_backpool %s", backPool.c_str());
+    std::string validBackPool = HexUtilPOpen(HEX_SDK " ceph_get_pool_in_cacheable_backpool %s", HexBuildShellArg(backPool).c_str());
     if (validBackPool.empty()) {
         CliPrintf("Pool %s either does not support cache tiering or does not exist", backPool.c_str());
         return CLI_UNEXPECTED_ERROR;
     }
 
-    std::string cachePool = HexUtilPOpen(HEX_SDK " ceph_get_cache_by_backpool %s", backPool.c_str());
+    std::string cachePool = HexUtilPOpen(HEX_SDK " ceph_get_cache_by_backpool %s", HexBuildShellArg(backPool).c_str());
     if (cachePool.empty()) {
         CliPrintf("Failed to find cache associated with backpool: %s.", backPool.c_str());
     } else {
-        std::string onOffMsgs = HexUtilPOpen(HEX_SDK " ceph_osd_test_cache %s", backPool.c_str());
+        std::string onOffMsgs = HexUtilPOpen(HEX_SDK " ceph_osd_test_cache %s", HexBuildShellArg(backPool).c_str());
         if (onOffMsgs == "off") {
             CliPrintf("Cache tiering of %s/%s is off.", backPool.c_str(), cachePool.c_str());
         } else {
@@ -516,10 +550,10 @@ CephAddAvailDisksMain(int argc, const char** argv)
             false,
             false,
             {},
-            HEX_SDK " storage_is_das '" + d + "'");
+            HEX_SDK " storage_is_das " + HexBuildShellArg(d));
         if (ir.exitCode == 0) {
             // handle direct-attached storage
-            if (HexSystemF(0, HEX_SDK " ceph_osd_add_disk_%s %s", mode.c_str(), d.c_str()) != 0) {
+            if (HexSystemF(0, HEX_SDK " %s %s", HexBuildShellArg("ceph_osd_add_disk_" + mode).c_str(), HexBuildShellArg(d).c_str()) != 0) {
                 CliPrintf("Failed to add disk(%s) %s.", mode.c_str(), d.c_str());
             } else {
                 CliPrintf("Added disk(%s) %s.", mode.c_str(), d.c_str());
@@ -631,10 +665,10 @@ CephAddDiskMain(int argc, const char** argv)
         false,
         false,
         {},
-        HEX_SDK " storage_is_das '" + device + "'");
+        HEX_SDK " storage_is_das " + HexBuildShellArg(device));
     if (ir.exitCode == 0) {
         // handle direct-attached storage
-        if (HexSystemF(0, HEX_SDK " ceph_osd_add_disk_%s %s", mode.c_str(), device.c_str()) != 0) {
+        if (HexSystemF(0, HEX_SDK " %s %s", HexBuildShellArg("ceph_osd_add_disk_" + mode).c_str(), HexBuildShellArg(device).c_str()) != 0) {
             CliPrintf("Failed to add disk(%s) %s.", mode.c_str(), device.c_str());
         } else {
             CliPrintf("Added disk(%s) %s.", mode.c_str(), device.c_str());
@@ -716,7 +750,7 @@ CephRemoveDiskMain(int argc, const char** argv)
     }
 
     // 3. remove this disk
-    if (HexSystemF(0, HEX_SDK " ceph_osd_remove_disk %s %s", device.c_str(), mode.c_str()) != 0)
+    if (HexSystemF(0, HEX_SDK " ceph_osd_remove_disk %s %s", HexBuildShellArg(device).c_str(), HexBuildShellArg(mode).c_str()) != 0)
         CliPrintf("Failed to remove disk %s with %s mode.", device.c_str(), mode.c_str());
     else
         CliPrintf("Job to remove disk %s is scheduled.", device.c_str());
@@ -782,7 +816,7 @@ CephRemoveExistMain(int argc, const char** argv)
         if (d.length() == 0)
             continue;
 
-        if (HexSystemF(0, HEX_SDK " ceph_osd_remove_disk %s %s", d.c_str(), mode.c_str()) != 0) {
+        if (HexSystemF(0, HEX_SDK " ceph_osd_remove_disk %s %s", HexBuildShellArg(d).c_str(), HexBuildShellArg(mode).c_str()) != 0) {
             CliPrintf("Failed to remove disk %s with %s mode for storage cannot become healthy without it.", d.c_str(), mode.c_str());
             break;
         } else {
@@ -938,15 +972,22 @@ static int CephCreateNodeGroup(int argc, const char** argv)
     }
 
     std::string group = argv[1];
+    if (!CephGroupArgOk(group))
+        return CLI_INVALID_ARGS;
+    for (int i = 2; i < argc; i++) {
+        if (!CephNameArgOk("node name", argv[i], "-."))
+            return CLI_INVALID_ARGS;
+    }
+
     std::string nodes;
     for (int i = 1; i < argc; i++) {
-        nodes.append(argv[i]);
+        nodes.append(HexBuildShellArg(argv[i]));
         if (i < (argc - 1))
             nodes.append(" ");
     }
 
     int ret = 0;
-    if ((ret = HexUtilSystemF(0, 0, HEX_SDK " ceph_create_node_group %s %s", group.c_str(), nodes.c_str()))) {
+    if ((ret = HexUtilSystemF(0, 0, HEX_SDK " ceph_create_node_group %s %s", HexBuildShellArg(group).c_str(), nodes.c_str()))) {
         HexLogError("Failed to add a ceph group (%s), containing nodes (%s)", group.c_str(), nodes.c_str());
         CliPrintf("\n--\nFailed to add node group.");
     }
@@ -961,6 +1002,9 @@ static int CephRemoveNodeGroup(int argc, const char** argv)
         return CLI_INVALID_ARGS;
     }
 
+    if (!CephGroupArgOk(argv[1]))
+        return CLI_INVALID_ARGS;
+
     if (strcmp(argv[1], "default") == 0) {
         // default bucket cannot be removed
         HexLogError("default is a must-have bucket by system.");
@@ -973,11 +1017,11 @@ static int CephRemoveNodeGroup(int argc, const char** argv)
         if (CliReadConfirmation()) {
             int ret = 0;
             // Disable cache before removing group
-            if ((ret = HexUtilSystemF(0, 0, HEX_SDK " ceph_osd_disable_cache %s", backPool.c_str()))) {
+            if ((ret = HexUtilSystemF(0, 0, HEX_SDK " ceph_osd_disable_cache %s", HexBuildShellArg(backPool).c_str()))) {
                 HexLogError("Failed to disable %s cache(err=%d)", backPool.c_str(), ret);
             }
 
-            if ((ret = HexUtilSystemF(0, 0, HEX_SDK " ceph_remove_node_group %s", group.c_str()))) {
+            if ((ret = HexUtilSystemF(0, 0, HEX_SDK " ceph_remove_node_group %s", HexBuildShellArg(group).c_str()))) {
                 HexLogError("Failed to add a ceph group (%s)", group.c_str());
                 CliPrintf("\n--\nFailed to remove node group.");
             }
@@ -1005,9 +1049,11 @@ static int CephCreateSsdPool(int argc, const char** argv)
     }
 
     std::string group = (argc == 2) ? argv[1] : "default";
+    if (!CephGroupArgOk(group))
+        return CLI_INVALID_ARGS;
 
     int ret = 0;
-    if ((ret = HexUtilSystemF(0, 0, HEX_SDK " ceph_create_group_ssdpool %s", group.c_str()))) {
+    if ((ret = HexUtilSystemF(0, 0, HEX_SDK " ceph_create_group_ssdpool %s", HexBuildShellArg(group).c_str()))) {
         HexLogError("Failed to add SSD pool (%s)", group.c_str());
         CliPrintf("\n--\nFailed to add SSD pool.");
     }
@@ -1022,13 +1068,15 @@ static int CephRemoveSsdPool(int argc, const char** argv)
     }
 
     std::string group = (argc == 2) ? argv[1] : "default";
+    if (!CephGroupArgOk(group))
+        return CLI_INVALID_ARGS;
 
     // confirm the decision to remove SSD pool
     CliPrintf("\nWarning: ALL DATA IN SSDPOOL OF SPECIFIED GROUP WILL BE LOST!");
     if (CliReadConfirmation()) {
         int ret = 0;
         // Disable cache before removing group
-        if ((ret = HexUtilSystemF(0, 0, HEX_SDK " ceph_remove_group_ssdpool %s", group.c_str()))) {
+        if ((ret = HexUtilSystemF(0, 0, HEX_SDK " ceph_remove_group_ssdpool %s", HexBuildShellArg(group).c_str()))) {
             HexLogError("Failed to remove ssdpool in %s group (err=%d)", group.c_str(), ret);
             CliPrintf("\n--\nFailed to remove group ssdpool.");
         }
