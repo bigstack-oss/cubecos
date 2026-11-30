@@ -30,6 +30,36 @@ static const char* LABEL_SITE_SECRET = "Enter remote secret (required): ";
 
 const std::string BUILTIN_BACKPOOL = "cinder-volumes";
 
+// Is <value> made only of letters, digits and the characters in <extra>, without a
+// leading '-'? Group, node and OSD values reach hex_sdk functions that run them
+// through Quiet, which evals its arguments, so quoting them for the first shell does
+// not keep them one literal word. These names never need any other character.
+static bool
+CephNameArgOk(const char* what, const std::string& value, const char* extra)
+{
+    if (value.empty() || value[0] == '-') {
+        CliPrintf("Invalid %s '%s'.", what, value.c_str());
+        return false;
+    }
+
+    for (std::size_t i = 0; i < value.length(); i++) {
+        const char c = value[i];
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+                || strchr(extra, c) != NULL)) {
+            CliPrintf("Invalid %s '%s': use only letters, digits and '%s'.", what, value.c_str(), extra);
+            return false;
+        }
+    }
+
+    return true;
+}
+
+static bool
+CephGroupArgOk(const std::string& group)
+{
+    return CephNameArgOk("group name", group, "-_");
+}
+
 static int CephListOsdMain(int argc, const char** argv)
 {
     if (argc > 2 /* [0]="list_osd" [1]="[<osd_id>]" */) {
@@ -39,6 +69,9 @@ static int CephListOsdMain(int argc, const char** argv)
     std::string osdId;
     if (argc == 2) {
         osdId = argv[1];
+        // an OSD id (osd.N or N) or a device path
+        if (!CephNameArgOk("OSD id or device", osdId, "./_-"))
+            return CLI_INVALID_ARGS;
         // hex_sdk cmd runs this through the remote shell, so quote twice.
         HexSystemF(0, "hex_sdk cmd -v %s | cut -d'|' -f3", HexBuildShellArg("hex_sdk -v ceph_osd_list " + HexBuildShellArg(osdId)).c_str());
     } else {
@@ -939,6 +972,13 @@ static int CephCreateNodeGroup(int argc, const char** argv)
     }
 
     std::string group = argv[1];
+    if (!CephGroupArgOk(group))
+        return CLI_INVALID_ARGS;
+    for (int i = 2; i < argc; i++) {
+        if (!CephNameArgOk("node name", argv[i], "-."))
+            return CLI_INVALID_ARGS;
+    }
+
     std::string nodes;
     for (int i = 1; i < argc; i++) {
         nodes.append(HexBuildShellArg(argv[i]));
@@ -961,6 +1001,9 @@ static int CephRemoveNodeGroup(int argc, const char** argv)
         HexSpawn(0, HEX_SDK, " ceph_node_group_list", NULL, NULL);
         return CLI_INVALID_ARGS;
     }
+
+    if (!CephGroupArgOk(argv[1]))
+        return CLI_INVALID_ARGS;
 
     if (strcmp(argv[1], "default") == 0) {
         // default bucket cannot be removed
@@ -1006,6 +1049,8 @@ static int CephCreateSsdPool(int argc, const char** argv)
     }
 
     std::string group = (argc == 2) ? argv[1] : "default";
+    if (!CephGroupArgOk(group))
+        return CLI_INVALID_ARGS;
 
     int ret = 0;
     if ((ret = HexUtilSystemF(0, 0, HEX_SDK " ceph_create_group_ssdpool %s", HexBuildShellArg(group).c_str()))) {
@@ -1023,6 +1068,8 @@ static int CephRemoveSsdPool(int argc, const char** argv)
     }
 
     std::string group = (argc == 2) ? argv[1] : "default";
+    if (!CephGroupArgOk(group))
+        return CLI_INVALID_ARGS;
 
     // confirm the decision to remove SSD pool
     CliPrintf("\nWarning: ALL DATA IN SSDPOOL OF SPECIFIED GROUP WILL BE LOST!");
