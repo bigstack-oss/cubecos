@@ -43,7 +43,9 @@ options {
         forward only;
 };
 
+// the management address only: each control's designate-worker drives every named over rndc
+// at its management address (pools.yaml rndc_host), and so does health_designate's probe
 controls {
-        inet 0.0.0.0 port 953
+        inet @MGMT_ADDR@ port 953
         allow { @RNDC_ALLOW@} keys { "designate"; };
 };

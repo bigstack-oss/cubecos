@@ -219,14 +219,14 @@ RndcAllow(const std::string& myip)
 
 static bool
 WriteNamedConfTemplates(const std::string& dns1, const std::string& dns2, const std::string& dns3,
-                        const std::string& rndcAllow)
+                        const std::string& myip, const std::string& rndcAllow)
 {
     std::string dns1cfg = dns1.length() ? dns1 + ";" : "";
     std::string dns2cfg = dns2.length() ? dns2 + ";" : "";
     std::string dns3cfg = dns3.length() ? dns3 + ";" : "";
 
-    if (HexUtilSystemF(0, 0, "sed -e \"s/@DNS1@/%s/\" -e \"s/@DNS2@/%s/\" -e \"s/@DNS3@/%s/\" -e \"s/@RNDC_ALLOW@/%s/\" %s > %s",
-                      dns1cfg.c_str(), dns2cfg.c_str(), dns3cfg.c_str(), rndcAllow.c_str(),
+    if (HexUtilSystemF(0, 0, "sed -e \"s/@DNS1@/%s/\" -e \"s/@DNS2@/%s/\" -e \"s/@DNS3@/%s/\" -e \"s/@MGMT_ADDR@/%s/\" -e \"s/@RNDC_ALLOW@/%s/\" %s > %s",
+                      dns1cfg.c_str(), dns2cfg.c_str(), dns3cfg.c_str(), myip.c_str(), rndcAllow.c_str(),
                       NAMED_CONF_IN, NAMED_CONF) != 0) {
         HexLogError("failed to update %s", NAMED_CONF);
         return false;
@@ -370,6 +370,9 @@ UpdateMyIp(std::string myip)
     if(IsControl(s_eCubeRole)) {
         cfg["service:api"]["listen"] = myip + ":9001";
         cfg["service:api"]["api_base_uri"] = "http://" + myip + ":9001/";
+        // every control's named transfers zones from each control's mdns at its
+        // management address (pools.yaml masters)
+        cfg["service:mdns"]["listen"] = myip + ":5354";
     }
 
     return true;
@@ -561,7 +564,7 @@ CommitDns(bool modified, int dryLevel)
     std::string sharedId = G(SHARED_ID);
 
     if (s_bNamedCfgChanged) {
-        WriteNamedConfTemplates(s_dns1, s_dns2, s_dns3, RndcAllow(myip));
+        WriteNamedConfTemplates(s_dns1, s_dns2, s_dns3, myip, RndcAllow(myip));
         WriteDNSConf(sharedId);
     }
 
