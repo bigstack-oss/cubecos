@@ -27,6 +27,10 @@ MemoryAccounting=true
 TasksAccounting=true
 
 Environment=LOG_DIR=/var/log/kafka
+# kafka-run-class.sh turns on the JMX agent when KAFKA_JMX_OPTS is empty, and its local
+# connector listens on a random port on every address. Nothing reads JMX here (jcmd and
+# jstack use the attach API), so give it a value that leaves the agent off.
+Environment=KAFKA_JMX_OPTS=-Dcom.sun.management.jmxremote.local.only=true
 
 [Install]
 WantedBy=multi-user.target
