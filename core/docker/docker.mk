@@ -25,10 +25,10 @@ GPGKEY_DNF += $(COREDIR)/docker/RPM-GPG-KEY-docker 060A61C51B558A7F742B77AAC52FE
 # stops the build when one has moved past the version rebuilt here, rather than put an older binary
 # under a newer package: bump the version below to the package's.
 DOCKER_GO_GET := golang.org/x/crypto@v0.58.0 golang.org/x/net@v0.62.0 golang.org/x/text@v0.43.0 \
-	github.com/go-jose/go-jose/v4@v4.1.6 github.com/klauspost/compress@v1.20.3
+	github.com/go-jose/go-jose/v4@v4.1.6 github.com/klauspost/compress@v1.20.5
 CONTAINERD_VER := 2.4.2
 RUNC_VER := 1.5.3
-COMPOSE_VER := 5.8.0
+COMPOSE_VER := 5.8.1
 BUILDX_VER := 0.39.1
 SKOPEO_VER := 1.22.2
 DOCKER_GO_DIR := $(ARCS_DIR)/docker-go
