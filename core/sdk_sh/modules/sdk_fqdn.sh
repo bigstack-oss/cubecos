@@ -259,18 +259,36 @@ fqdn_cert_install()
     fi
     mv "$new" "$FQDN_CERT_DIR"
 
-    # over ssh, as the appliance's own certificate is: the private key does not cross the
-    # management network in an HTTP body
-    if is_control_node && [ ${#CUBE_NODE_CONTROL_HOSTNAMES[@]} -gt 1 ] ; then
-        if ! cubectl node rsync -r control $FQDN_CERT_DIR >/dev/null 2>&1 ; then
-            _fqdn_err "the certificate was installed here but could not be copied to every control node"
-            rm -rf "$work"
-            return 1
-        fi
+    if ! fqdn_cert_sync ; then
+        rm -rf "$work"
+        return 1
     fi
 
     _fqdn_cert_json "$work/leaf.pem"
     rm -rf "$work"
+    return 0
+}
+
+# fqdn_cert_sync
+#
+# Copy the installed certificate to every control node: after an install, and before a set,
+# since a control that joined after the install has none (a join copies only the appliance's
+# own certificate). Over ssh, as the appliance's own certificate is: the private key does not
+# cross the management network in an HTTP body.
+fqdn_cert_sync()
+{
+    if [ ! -s "$FQDN_CERT_DIR/server.cert" ] ; then
+        _fqdn_err "no certificate is installed"
+        return 1
+    fi
+
+    if is_control_node && [ ${#CUBE_NODE_CONTROL_HOSTNAMES[@]} -gt 1 ] ; then
+        if ! cubectl node rsync -r control $FQDN_CERT_DIR >/dev/null 2>&1 ; then
+            _fqdn_err "the certificate is installed here but could not be copied to every control node"
+            return 1
+        fi
+    fi
+
     return 0
 }
 
