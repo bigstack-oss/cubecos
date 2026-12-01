@@ -41,6 +41,11 @@ static const char OVN_RUNDIR[] = "/var/run/ovn";
 
 #define OVN_NORTHD_CONF     "/etc/sysconfig/ovn-northd"
 
+// The OVS database's TCP manager. Only this node's own agents (ovn metadata, ovn vpn and
+// nova's os-vif, whose default is tcp:127.0.0.1:6640) connect, so loopback is enough;
+// ovn-controller and ovs-vsctl use the unix socket.
+#define OVS_MANAGER         "ptcp:6640:127.0.0.1"
+
 static const char SRV_NAME[] = "neutron-server";
 static const char MD_NAME[] = "networking-ovn-metadata-agent";
 static const char VPN_NAME[] = "neutron-ovn-vpn-agent";
@@ -289,7 +294,8 @@ SetupOvn(std::string hostname, std::string overlayAddr, std::string ovnRemote, s
 
     if (IsControl(s_eCubeRole) || IsCompute(s_eCubeRole)) {
         HexUtilSystemF(0, 0, "ovs-vsctl set open_vswitch . external-ids:hostname='%s'", hostname.c_str());
-        HexUtilSystemF(0, 0, "ovs-vsctl set-manager ptcp:6640");
+        // set-manager replaces every manager row, so an upgraded node drops the old wildcard
+        HexUtilSystemF(0, 0, "ovs-vsctl set-manager " OVS_MANAGER);
     }
 
     if (IsCompute(s_eCubeRole)) {
@@ -411,11 +417,6 @@ UpdateMyIp(std::string myIp)
 {
     if (IsControl(s_eCubeRole)) {
         cfg["DEFAULT"]["bind_host"] = myIp;
-    }
-
-    if (IsCompute(s_eCubeRole)) {
-        mdCfg["ovs"]["ovsdb_connection"] = "tcp:" + myIp + ":6640";
-        vpnAgtCfg["ovs"]["ovsdb_connection"] = "tcp:" + myIp + ":6640";
     }
 
     return true;
@@ -574,6 +575,10 @@ UpdateCfg(std::string domain, std::string region, std::string password,
         mdCfg["agent"]["root_helper"] = "sudo /usr/bin/neutron-rootwrap /etc/neutron/rootwrap.conf";
         mdCfg["agent"]["root_helper_daemon"] = "sudo /usr/bin/neutron-rootwrap-daemon /etc/neutron/rootwrap.conf";
         mdCfg["ovs"]["ovsdb_timeout"] = "30";
+        // Both agents talk to this node's own ovsdb-server, which SetupOvn binds to
+        // loopback only (OVS_MANAGER)
+        mdCfg["ovs"]["ovsdb_connection"] = "tcp:127.0.0.1:6640";
+        vpnAgtCfg["ovs"]["ovsdb_connection"] = "tcp:127.0.0.1:6640";
         vpnAgtCfg["DEFAULT"]["interface_driver"] = "neutron.agent.linux.interface.OVSInterfaceDriver";
         vpnAgtCfg["ipsec"]["enable_detailed_logging"] = "true";
         vpnAgtCfg["vpnagent"]["vpn_device_driver"] = "neutron_vpnaas.services.vpn.device_drivers.ovn_ipsec.OvnLibreSwanDriver";
