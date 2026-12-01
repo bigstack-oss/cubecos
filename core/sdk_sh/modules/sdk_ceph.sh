@@ -4065,7 +4065,9 @@ ceph_dashboard_idp_config()
 
     while [ $i -lt $timeout ] ; do
         if ! curl -k $sp/metadata 2>/dev/null | grep -qF "entityID=\"$sp/metadata\"" ; then
-            $CEPH dashboard sso setup saml2 \
+            # Quiet: on success the command prints its whole SAML settings, the SP's private key
+            # included; a failure still shows ceph's error
+            Quiet $CEPH dashboard sso setup saml2 \
                   https://$shared_id \
                   /etc/keycloak/saml-metadata.xml \
                   username \
