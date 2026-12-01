@@ -119,10 +119,16 @@ func rancherCliLogin() error {
 	}
 
 	// The CLI dropped --skip-verify at v2.11.10 (rancher/cli#527) and now only trusts a CA it
-	// is given. Rancher's ingress presents the cluster certificate, the same one its tls-ca
-	// secret holds, and every node has it.
-	if _, outErr, err := util.ExecShf("sudo %s login https://localhost:%d --token=%s --cacert %s <<< 1",
-		rancherCliBin, k3sIngressHttpsPort, token, certFile,
+	// is given. Rancher's ingress presents the browser certificate, the same one its tls-ca
+	// secret holds: the appliance's, which covers localhost, or once cubesys.fqdn is set the
+	// operator's, which covers only the FQDN. Every node resolves that to the VIP itself
+	// (/etc/hosts, config_cube_scan.cpp).
+	host := "localhost"
+	if usePublicCert() {
+		host = cubeSettings.GetFqdn()
+	}
+	if _, outErr, err := util.ExecShf("sudo %s login https://%s:%d --token=%s --cacert %s <<< 1",
+		rancherCliBin, host, k3sIngressHttpsPort, token, browserCa(),
 	); err != nil {
 		return errors.Wrap(err, outErr)
 	}
@@ -828,6 +834,12 @@ var cmdRancherAddNode = &cobra.Command{
 		// 	return errors.Wrap(err, outErr)
 		// }
 
+		// a login made by an earlier commit can name the other certificate: an FQDN switch
+		// or reset replaces the ingress certificate after every node has committed
+		if err := rancherCliLogin(); err != nil {
+			return errors.WithStack(err)
+		}
+
 		var dockerCmd string
 		if out, outErr, err := util.ExecCmd("sudo", rancherCliBin, "cluster", "add-node", clusterName,
 			"--quiet",
@@ -961,6 +973,11 @@ parameters:
 
 		cephStorageClassYaml := fmt.Sprintf(cephStorageClassFmt, cephKeyringAdmin, cephKeyringK8s, strings.Join(cephMonitors, ","))
 		if err := ioutil.WriteFile(rancherTmpDir+"/ceph-storageclass.yaml", []byte(cephStorageClassYaml), 0644); err != nil {
+			return errors.WithStack(err)
+		}
+
+		// fresh for the same reason as add-node's
+		if err := rancherCliLogin(); err != nil {
 			return errors.WithStack(err)
 		}
 
