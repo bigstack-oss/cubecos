@@ -2037,10 +2037,12 @@ health_ceph_mgr_check()
     elif [ ${MEM:-1} -gt 10 ] ; then
         ERR_CODE=6
     else
+        # the dashboard listens on the active mgr's management address only (ceph_dashboard_bind)
+        local addr=$(echo "$CUBE_NODE_CONTROL_JSON" | jq -r --arg h "$active" '.[] | select(.hostname == $h) | .ip.management')
         if grep -q "ha = false" $SETTINGS_TXT ; then
-            timeout 5 curl -I -k https://${active}:7443/ceph/ 2>/dev/null | grep -q "200 OK" || ERR_CODE=5
+            timeout 5 curl -I -k https://${addr}:7443/ceph/ 2>/dev/null | grep -q "200 OK" || ERR_CODE=5
         else
-            timeout 5 curl -I -k https://${active}:7442/ceph/ 2>/dev/null | grep -q "200 OK" || ERR_CODE=5
+            timeout 5 curl -I -k https://${addr}:7442/ceph/ 2>/dev/null | grep -q "200 OK" || ERR_CODE=5
         fi
     fi
 

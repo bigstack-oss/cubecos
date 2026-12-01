@@ -171,7 +171,8 @@ WriteLocalConfig(bool ha, const std::string& myip, const std::string& sharedId,
     if (ha) {
         fprintf(fout, "  server localhost %s:7443 check ssl verify none\n", sharedId.c_str());
     } else {
-        fprintf(fout, "  server localhost 127.0.0.1:7443 check ssl verify none\n");
+        // the mgr's dashboard binds the management address (ceph_dashboard_bind)
+        fprintf(fout, "  server localhost %s:7443 check ssl verify none\n", myip.c_str());
     }
     fprintf(fout, "  \n");
 

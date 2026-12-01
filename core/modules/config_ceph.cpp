@@ -1521,16 +1521,22 @@ EnableMgrPrometheus(const std::string& myIp, const std::string& hostname)
     return true;
 }
 
+// Each mgr's dashboard binds its own management address, as restful and prometheus do:
+// browsers reach it only through haproxy, /ceph/ on every control and haproxy-ha's VIP:7443
+// in HA, and both forward to that address. The bind goes before the enable, so a fresh
+// install comes up on it; the rest stays one-time.
 static bool
-EnableMgrDashboard(const std::string& sharedId)
+EnableMgrDashboard(const std::string& myIp, const std::string& hostname)
 {
     struct stat ms;
 
-    if (!IsControl(s_eCubeRole) || stat(MAKRER_DASHBOARD, &ms) == 0)
+    if (!IsControl(s_eCubeRole))
         return true;
 
+    HexUtilSystemF(0, 0, HEX_SDK " ceph_dashboard_bind %s %s %s",
+                   myIp.c_str(), hostname.c_str(), s_ha ? DASHBOARD_HA_PORT : DASHBOARD_PORT);
+
     if (stat(MAKRER_DASHBOARD, &ms) != 0) {
-        HexSystemF(0, "timeout 10 ceph config set mgr mgr/dashboard/server_addr 0.0.0.0 2>/dev/null");
         HexSystemF(0, "timeout 10 ceph config set mgr mgr/dashboard/ssl_server_port %s 2>/dev/null", s_ha ? DASHBOARD_HA_PORT : DASHBOARD_PORT);
         HexSystemF(0, "timeout 10 ceph config set mgr mgr/dashboard/ssl true 2>/dev/null");
         HexSystemF(0, "timeout 10 ceph config set mgr mgr/dashboard/url_prefix ceph 2>/dev/null");
@@ -2066,7 +2072,7 @@ Commit(bool modified, int dryLevel)
         // CommitISCSI();
 
         EnableMgrRestful(G(MGMT_ADDR), s_hostname.c_str());
-        EnableMgrDashboard(sharedId);
+        EnableMgrDashboard(G(MGMT_ADDR), s_hostname.c_str());
         EnableMgrPrometheus(G(MGMT_ADDR), s_hostname.c_str());
         // EnabledDashbaordISCSIGateway(myIp, gwApiPass);
         // pg_autoscaler is always on module since pacific

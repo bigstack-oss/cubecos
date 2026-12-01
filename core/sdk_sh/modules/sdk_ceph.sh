@@ -3924,6 +3924,27 @@ ceph_restful_bind()
     fi
 }
 
+# Pin this mgr's dashboard listener to its own address, the way ceph_restful_bind does restful.
+# Browsers reach the dashboard only through haproxy (/ceph/ on every control, and haproxy-ha's
+# VIP:7443 in HA), which forwards to that address. The module rebinds only when it restarts,
+# and only the active mgr listens, so it restarts only when this node is listening somewhere
+# else; the dashboard has no restart command, so it is disabled and enabled.
+ceph_dashboard_bind()
+{
+    local addr=$1
+    local host=$2
+    local port=$3
+
+    $CEPH config set mgr.$host mgr/dashboard/server_addr $addr || return 1
+    Quiet -n $CEPH config rm mgr mgr/dashboard/server_addr
+
+    local cur=$(ss -Htln "sport = :$port" | awk '{print $4}' | head -1)
+    if [ -n "$cur" ] && [ "$cur" != "$addr:$port" ] ; then
+        $CEPH mgr module disable dashboard
+        $CEPH mgr module enable dashboard
+    fi
+}
+
 ceph_mgr_module_enable()
 {
     local module=$1

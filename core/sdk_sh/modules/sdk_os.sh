@@ -349,7 +349,9 @@ os_instance_ha_helper()
     # Fail over Ceph dashboard which doesn't work automatically with new active ceph-mgr
     # SDK auto repair cannot help because when inst-ha takes place, not all nodes complete bootstrap
     local active=$($CEPH mgr stat -f json | jq -r .active_name)
-    if ! timeout $SRVSTO curl -I -k https://${active}:7442/ceph/ 2>/dev/null | grep -q "200 OK" ; then
+    # the dashboard listens on the active mgr's management address only (ceph_dashboard_bind)
+    local addr=$(echo "$CUBE_NODE_CONTROL_JSON" | jq -r --arg h "$active" '.[] | select(.hostname == $h) | .ip.management')
+    if ! timeout $SRVSTO curl -I -k https://${addr}:7442/ceph/ 2>/dev/null | grep -q "200 OK" ; then
         $CEPH mgr module disable dashboard
         $CEPH mgr module enable dashboard
     fi
