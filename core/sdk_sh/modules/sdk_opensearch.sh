@@ -176,7 +176,10 @@ opensearch_ops_reqid_url()
     local message="req-"
     local template_ndjson=/etc/opensearch-dashboards/export.ndjson
     local new_ndjson=/tmp/${reqid}.ndjson
-    local ops_url="http://$(shared_ip):5601/opensearch-dashboards"
+    # the saved objects through this node's own instance, the link through haproxy, where the
+    # browser reaches it (OpenSearch Dashboards listens on loopback only)
+    local ops_url="http://127.0.0.1:5601/opensearch-dashboards"
+    local link_url="https://$(shared_ip)/opensearch-dashboards"
 
     echo "${reqid}" | grep -q "^req[-]" || Error "bad req-id: ${reqid}"
 
@@ -188,7 +191,7 @@ opensearch_ops_reqid_url()
 
     idx_id=$($CURL -X GET "${ops_url}/api/saved_objects/_find?type=search" 2>/dev/null | jq -r .saved_objects[].references[].id | sort -u | head -1)
 
-    local url="${ops_url}/app/data-explorer/discover/#/view/${reqid}"
+    local url="${link_url}/app/data-explorer/discover/#/view/${reqid}"
     url+="?_a=(discover:(columns:!(agent_host,path,message),isDirty:!f,savedSearch:${reqid},sort:!(!(occurred_at,asc))),metadata:(indexPattern:'${idx_id}',view:discover))&_g=(filters:!(),refreshInterval:(pause:!t,value:0),time:(from:now-${last},to:now))"
     echo "$url"
 }

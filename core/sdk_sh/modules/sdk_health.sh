@@ -4545,6 +4545,12 @@ health_opensearch-dashboards_report()
     _health_report ${FUNCNAME[0]}
 }
 
+# curl's exit code from the node itself: OpenSearch Dashboards listens on its loopback only
+_health_osd_probe()
+{
+    remote_run $1 "curl -s -m 5 -o /dev/null http://127.0.0.1:5601"
+}
+
 health_opensearch-dashboards_check()
 {
     for node in "${CUBE_NODE_CONTROL_HOSTNAMES[@]}" ; do
@@ -4553,7 +4559,7 @@ health_opensearch-dashboards_check()
             ERR_MSG+="opensearch-dashboards on $node is not running\n"
             ERR_LOG="journalctl -n $ERR_LOGSIZE -u opensearch-dashboards"
         fi
-        $CURL -sf http://$node:5601 >/dev/null
+        _health_osd_probe $node
         if [ $? -eq 7 ] ; then
             ERR_CODE=2
             ERR_MSG+="opensearch-dashboards on $node doesn't respond\n"
@@ -4570,7 +4576,7 @@ health_opensearch-dashboards_repair()
         if ! is_remote_running $node opensearch-dashboards ; then
             remote_systemd_restart $node opensearch-dashboards
         fi
-        $CURL -sf http://$node:5601 >/dev/null
+        _health_osd_probe $node
         if [ $? -eq 7 ] ; then
             remote_systemd_restart $node opensearch-dashboards
         fi

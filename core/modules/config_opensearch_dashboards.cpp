@@ -36,7 +36,9 @@ WriteConfig()
         return false;
     }
 
-    fprintf(fout, "server.host: \"::\"\n");
+    // loopback only: users reach it through haproxy's /opensearch-dashboards, and the node's
+    // own calls (sdk_opensearch, health_opensearch-dashboards_check) stay local
+    fprintf(fout, "server.host: \"127.0.0.1\"\n");
     fprintf(fout, "server.port: \"5601\"\n");
     fprintf(fout, "server.basePath: \"/opensearch-dashboards\"\n");
     fprintf(fout, "server.rewriteBasePath: true\n");
