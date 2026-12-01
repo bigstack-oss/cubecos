@@ -98,8 +98,10 @@ WriteLocalConfig(bool ha, const std::string& myip, const std::string& sharedId,
     fprintf(fout, "  timeout check   3s\n");
     fprintf(fout, "  \n");
 
+    // The management address only: Prometheus scrapes it there from every control
+    // (config_prometheus's haproxy job), and the health checks read the admin socket.
     fprintf(fout, "listen stats\n");
-    fprintf(fout, "  bind :9100\n");
+    fprintf(fout, "  bind %s:9100\n", myip.c_str());
     fprintf(fout, "  mode http\n");
     fprintf(fout, "  stats enable\n");
     fprintf(fout, "  stats hide-version\n");
@@ -173,8 +175,11 @@ WriteLocalConfig(bool ha, const std::string& myip, const std::string& sharedId,
     }
     fprintf(fout, "  \n");
 
+    // Callers dial shared_id:8890 (cinder's backup_swift_url, health_swift): in HA that is
+    // haproxy-ha's VIP listener, whose servers are each control's management address, and
+    // on a single node shared_id is the management address itself.
     fprintf(fout, "frontend swift_api\n");
-    fprintf(fout, "  bind :8890\n");
+    fprintf(fout, "  bind %s:8890\n", myip.c_str());
     fprintf(fout, "  mode http\n");
     fprintf(fout, "  use_backend swift_radosgw\n");
     fprintf(fout, "  \n");
@@ -354,8 +359,10 @@ WriteConfig(bool ha, const std::string& ctrlVip,
     fprintf(fout, "  timeout check   3s\n");
     fprintf(fout, "  \n");
 
+    // The VIP in HA, where Prometheus's haproxy-ha job scrapes it; this haproxy runs only on
+    // the VIP holder. A single node has no such job and nothing else reads it.
     fprintf(fout, "listen stats\n");
-    fprintf(fout, "  bind :9000\n");
+    fprintf(fout, "  bind %s:9000\n", ha ? ctrlVip.c_str() : "127.0.0.1");
     fprintf(fout, "  mode http\n");
     fprintf(fout, "  stats enable\n");
     fprintf(fout, "  stats hide-version\n");
