@@ -355,6 +355,13 @@ _fqdn_k8s_secret_apply()
         echo "$yaml" | $FQDN_K3S -n "$ns" create -f - >/dev/null
 }
 
+# Rancher is not deployed on every cluster: edge-core and moderator nodes skip it
+# (commitRancher, config_rancher.go), and so does rancher.enabled = false.
+_fqdn_rancher_deployed()
+{
+    $FQDN_K3S -n cattle-system get deployment rancher >/dev/null 2>&1
+}
+
 # _fqdn_cluster_certs <cert dir>
 #
 # The browser-facing listeners that live in the cluster rather than on a node: the ceph
@@ -384,6 +391,7 @@ _fqdn_cluster_certs()
     _fqdn_k8s_secret_apply ingress-nginx tls tls-private --cert=$certs/server.cert --key=$certs/server.key || r=1
 
     local cur=""
+    _fqdn_rancher_deployed || return $r
     cur=$($FQDN_K3S -n cattle-system get secret tls-ca -o jsonpath='{.data.cacerts\.pem}' 2>/dev/null | base64 -d 2>/dev/null)
     if [ "$cur" != "$(cat $ca)" ] ; then
         _fqdn_step "rancher CA"
@@ -404,8 +412,9 @@ _fqdn_cluster_certs()
 # a node, run once, on a control node, after every node has committed cubesys.fqdn: Keycloak's
 # hostname and the IdP metadata, keystone's trust in it, the SAML clients of keystone,
 # cube-cos-api, the ceph dashboard and Rancher, Rancher's server URL, and the certificates of
-# the ingress and the ceph dashboard. Each step is idempotent, so it is safe to re-run after a
-# failure, and every step is tried: the output names the ones to look at.
+# the ingress and the ceph dashboard. Rancher's steps run only where it is deployed. Each step
+# is idempotent, so it is safe to re-run after a failure, and every step is tried: the output
+# names the ones to look at.
 #
 # With "cert", only the certificates: a replacement installed while the FQDN stays.
 fqdn_cluster_apply()
@@ -484,18 +493,20 @@ fqdn_cluster_apply()
         fi
     fi
 
-    _fqdn_step "rancher"
-    local token=""
-    token=$($TERRAFORM_CUBE state pull 2>/dev/null |
-            jq -r '.resources[] | select(.type == "rancher2_bootstrap").instances[0].attributes.token // empty' 2>/dev/null)
-    if [ -n "$token" ] &&
-       $CURL -skf -X PUT -H "Authorization: Bearer $token" -H "Content-Type: application/json" \
-           -d "{\"value\": \"https://$host:$FQDN_INGRESS_PORT\"}" \
-           "https://$sid:$FQDN_INGRESS_PORT/v3/settings/server-url" >/dev/null ; then
-        _fqdn_tf rancher "$host" || failed+=("rancher auth config")
-        _fqdn_tf keycloak_rancher "$host" keycloak || failed+=("rancher SAML client")
-    else
-        failed+=("rancher server url")
+    if _fqdn_rancher_deployed ; then
+        _fqdn_step "rancher"
+        local token=""
+        token=$($TERRAFORM_CUBE state pull 2>/dev/null |
+                jq -r '.resources[] | select(.type == "rancher2_bootstrap").instances[0].attributes.token // empty' 2>/dev/null)
+        if [ -n "$token" ] &&
+           $CURL -skf -X PUT -H "Authorization: Bearer $token" -H "Content-Type: application/json" \
+               -d "{\"value\": \"https://$host:$FQDN_INGRESS_PORT\"}" \
+               "https://$sid:$FQDN_INGRESS_PORT/v3/settings/server-url" >/dev/null ; then
+            _fqdn_tf rancher "$host" || failed+=("rancher auth config")
+            _fqdn_tf keycloak_rancher "$host" keycloak || failed+=("rancher SAML client")
+        else
+            failed+=("rancher server url")
+        fi
     fi
 
     if [ ${#failed[@]} -gt 0 ] ; then
