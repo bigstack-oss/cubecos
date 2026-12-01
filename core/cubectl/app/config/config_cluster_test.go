@@ -402,7 +402,7 @@ func TestReapplySamlClients(t *testing.T) {
 				"status",
 				"setup 192.0.2.10",
 			},
-			errHas:    []string{"sso setup saml2 https://192.0.2.10:7443", "module.keycloak_ceph_dashboard"},
+			errHas:    []string{"sso setup saml2 https://192.0.2.10 /etc/keycloak", "module.keycloak_ceph_dashboard"},
 			errHasNot: []string{"module.keycloak_api"},
 		},
 		{
@@ -495,7 +495,7 @@ func TestCephDashboardSsoSetupArgs(t *testing.T) {
 	// The same arguments ceph_dashboard_idp_config (sdk_ceph.sh) sets the SP up with.
 	assert.Equal(t, []string{
 		"ceph", "dashboard", "sso", "setup", "saml2",
-		"https://192.0.2.10:7443",
+		"https://192.0.2.10",
 		"/etc/keycloak/saml-metadata.xml",
 		"username",
 		"https://192.0.2.10:10443/auth/realms/master",

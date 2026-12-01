@@ -25,7 +25,9 @@ data "keycloak_realm" "master" {
 
 resource "keycloak_saml_client" "ceph_dashboard_client" {
   realm_id  = data.keycloak_realm.master.id
-  client_id = "https://${var.cube_controller}:7443/ceph/auth/saml2/metadata"
+  # The SP lives on haproxy's /ceph/ (port 443), where ceph_dashboard_idp_config registers it.
+  # A cluster whose client still names :7443 has it updated in place on its next apply.
+  client_id = "https://${var.cube_controller}/ceph/auth/saml2/metadata"
   name      = "ceph_dashboard"
 
   signature_algorithm    = "RSA_SHA256"
@@ -46,9 +48,9 @@ resource "keycloak_saml_client" "ceph_dashboard_client" {
   signing_certificate    = file("/var/www/certs/server.cert")
   encryption_certificate = file("/var/www/certs/server.cert")
 
-  valid_redirect_uris                 = ["https://${var.cube_controller}:7443/ceph/auth/saml2"]
-  assertion_consumer_post_url         = "https://${var.cube_controller}:7443/ceph/auth/saml2"
-  logout_service_redirect_binding_url = "https://${var.cube_controller}:7443/ceph/auth/saml2/logout"
+  valid_redirect_uris                 = ["https://${var.cube_controller}/ceph/auth/saml2"]
+  assertion_consumer_post_url         = "https://${var.cube_controller}/ceph/auth/saml2"
+  logout_service_redirect_binding_url = "https://${var.cube_controller}/ceph/auth/saml2/logout"
 }
 
 resource "keycloak_saml_user_property_protocol_mapper" "ceph_dashboard_username_mapper" {

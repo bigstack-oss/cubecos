@@ -2127,13 +2127,12 @@ CommitIdp(bool modified, int dryLevel)
 
     // the dashboard's SAML SP lives on the host browsers reach it on
     std::string publicHost = G(PUBLIC_HOST);
-    std::string port = DASHBOARD_PORT;
     struct stat ms;
 
     if (stat(MAKRER_DASHBOARD_IDP, &ms) == 0)
         return true;
 
-    HexUtilSystemF(0, 0, HEX_SDK " ceph_dashboard_idp_config %s %s", publicHost.c_str(), port.c_str());
+    HexUtilSystemF(0, 0, HEX_SDK " ceph_dashboard_idp_config %s", publicHost.c_str());
     HexSystemF(0, "touch " MAKRER_DASHBOARD_IDP);
 
     return true;
@@ -2415,7 +2414,6 @@ ClusterStartMain(int argc, char** argv)
     // the dashboard's certificate, grafana URL and SAML SP all follow cubesys.fqdn; a cluster
     // start must not put them back on the shared id
     std::string publicHost = G(PUBLIC_HOST);
-    std::string port = DASHBOARD_PORT;
 
     SyncConfigMain(1, NULL);
     // A restart roll's boot commit just set up and started this node's OSDs;
@@ -2428,7 +2426,7 @@ ClusterStartMain(int argc, char** argv)
     HexUtilSystemF(0, 0, HEX_SDK " migrate_ceph");
     if (IsControl(s_eCubeRole)) {
         HexUtilSystemF(0, 0, HEX_SDK " ceph_dashboard_init %s", publicHost.c_str());
-        HexUtilSystemF(0, 0, HEX_SDK " ceph_dashboard_idp_config %s %s", publicHost.c_str(), port.c_str());
+        HexUtilSystemF(0, 0, HEX_SDK " ceph_dashboard_idp_config %s", publicHost.c_str());
         HexUtilSystemF(0, 0, "timeout 10 ceph fs set cephfs max_file_size 4398046511104"); // cephfs file size limit to 4TiB, supporting large image import
     }
     /*

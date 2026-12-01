@@ -4049,27 +4049,31 @@ ceph_dashboard_iscsi_gw_rm()
     fi
 }
 
-# ceph_dashboard_idp_config <public host> <port> [tries]
+# ceph_dashboard_idp_config <public host> [tries]
+# The SAML SP is registered on haproxy's /ceph/ (https://<public host>/ceph, port 443), where
+# browsers and the COS UI shortcut reach the dashboard; the dashboard appends its url_prefix to
+# the base URL it is given. The entityID must match exactly, so an SP still registered on :7443
+# (an upgraded cluster) is set up again, and the next pass moves the Keycloak client with it.
 ceph_dashboard_idp_config()
 {
     local shared_id=$1
-    local port=$2
-    local timeout=${3:-2}
+    local timeout=${2:-2}
     local i=0
+    local sp=https://$shared_id/ceph/auth/saml2
 
     Quiet $CEPH -s || return 0
 
     while [ $i -lt $timeout ] ; do
-        if ! curl -k https:/$shared_id:$port/ceph/auth/saml2/metadata 2>/dev/null | grep -q "entityID.*$shared_id" ; then
+        if ! curl -k $sp/metadata 2>/dev/null | grep -qF "entityID=\"$sp/metadata\"" ; then
             $CEPH dashboard sso setup saml2 \
-                  https://$shared_id:$port \
+                  https://$shared_id \
                   /etc/keycloak/saml-metadata.xml \
                   username \
                   https://$shared_id:10443/auth/realms/master \
                   /var/www/certs/server.cert /var/www/certs/server.key
             Quiet -n $CEPH dashboard sso enable saml2
         else
-            curl -k https://$shared_id:$port/ceph/auth/saml2/metadata | xmllint --format - > /etc/keycloak/ceph_dashboard_sp_metadata.xml
+            curl -k $sp/metadata | xmllint --format - > /etc/keycloak/ceph_dashboard_sp_metadata.xml
             # WHY?! run twice to make configure default client scope work
             Quiet -n $TERRAFORM_CUBE apply \
                 -auto-approve -target=module.keycloak_ceph_dashboard \

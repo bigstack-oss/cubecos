@@ -50,9 +50,6 @@ const (
 	keycloakApiModule           = "keycloak_api"
 	keycloakCephDashboardModule = "keycloak_ceph_dashboard"
 
-	// What ceph_dashboard_idp_config (sdk_ceph.sh) sets the dashboard SAML SP up
-	// with; the port is DASHBOARD_PORT in config_ceph.cpp.
-	cephDashboardSsoPort    = "7443"
 	keycloakIdpMetadataFile = "/etc/keycloak/saml-metadata.xml"
 )
 
@@ -556,7 +553,8 @@ func isCephDashboardSsoEnabled() (bool, error) {
 func cephDashboardSsoSetupArgs(ip string) []string {
 	return []string{
 		"ceph", "dashboard", "sso", "setup", "saml2",
-		"https://" + ip + ":" + cephDashboardSsoPort,
+		// haproxy's /ceph/, as ceph_dashboard_idp_config (sdk_ceph.sh) registers it
+		"https://" + ip,
 		keycloakIdpMetadataFile,
 		"username",
 		"https://" + ip + ":10443/auth/realms/master",
