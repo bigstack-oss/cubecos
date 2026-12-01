@@ -558,7 +558,10 @@ UpdateCfg(std::string domain, std::string region, std::string mcacheconn, std::s
     }
 
     if (IsCompute(s_eCubeRole)) {
-        cfg["vnc"]["server_listen"] = "0.0.0.0";
+        // Where each guest's VNC server listens: novncproxy on the controls connects to
+        // server_proxyclient_address, so nothing needs the other interfaces. A live migration
+        // rewrites the listen address to the destination's (graphics_listen_addr_vnc).
+        cfg["vnc"]["server_listen"] = myIp;
         cfg["vnc"]["server_proxyclient_address"] = myIp;
         // cfg["spice"]["server_listen"] = "0.0.0.0";
         // cfg["spice"]["server_proxyclient_address"] = myIp;
