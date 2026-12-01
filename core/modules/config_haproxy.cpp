@@ -306,6 +306,21 @@ WriteLocalConfig(bool ha, const std::string& myip, const std::string& sharedId,
     fprintf(fout, "  use_backend influxdb\n");
     fprintf(fout, "  \n");
 
+    // Kapacitor listens on 127.0.0.1 only, the same way. Off-box clients: the logstash
+    // pipelines and instance_metrics_collect post to shared_id:9092, which on a single node is
+    // this address (in HA, haproxy-ha's VIP listener), and health_kapacitor_check probes each
+    // control here. Peers never post to it: the relay tasks write to each peer's influxdb.
+    fprintf(fout, "backend kapacitor\n");
+    fprintf(fout, "  option httpchk GET /kapacitor/v1/ping\n");
+    fprintf(fout, "  http-check expect status 204\n");
+    fprintf(fout, "  server localhost 127.0.0.1:9092 check\n");
+    fprintf(fout, "  \n");
+
+    fprintf(fout, "frontend kapacitor_mgmt\n");
+    fprintf(fout, "  bind %s:9092\n", myip.c_str());
+    fprintf(fout, "  use_backend kapacitor\n");
+    fprintf(fout, "  \n");
+
     fclose(fout);
 
     return true;
@@ -577,6 +592,17 @@ WriteConfig(bool ha, const std::string& ctrlVip,
     for (size_t n = 0 ; n < hosts.size() ; n++)
         fprintf(fout, "  server %s %s:8086 check inter 2000 rise 2 fall 5 on-marked-down shutdown-sessions\n",
                       hosts[n].c_str(), addrs[n].c_str());
+    fprintf(fout, "  \n");
+
+    // Kapacitor on the VIP: to the VIP holder's own kapacitor, which is where these writes
+    // landed while it bound the wildcard. One kapacitor sees the whole stream, so its alert
+    // tasks keep their windows; its relay tasks copy every point to each peer's influxdb.
+    fprintf(fout, "listen kapacitor\n");
+    fprintf(fout, "  bind %s:9092\n", ctrlVip.c_str());
+    fprintf(fout, "  option  httpchk GET /kapacitor/v1/ping\n");
+    fprintf(fout, "  http-check expect status 204\n");
+    fprintf(fout, "  option  tcplog\n");
+    fprintf(fout, "  server localhost 127.0.0.1:9092 check inter 2000 rise 2 fall 5\n");
     fprintf(fout, "  \n");
 
     fclose(fout);
