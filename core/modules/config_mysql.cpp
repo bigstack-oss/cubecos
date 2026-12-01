@@ -2,6 +2,9 @@
 
 #include <unistd.h>
 
+#include <fstream>
+#include <sstream>
+
 #include <hex/log.h>
 #include <hex/pidfile.h>
 #include <hex/filesystem.h>
@@ -34,6 +37,8 @@ const static char USER[] = "mysql";
 const static char GROUP[] = "mysql";
 const static char NAME[] = "mariadb";
 const static char CHECK_SOCKET[] = "galera-check.socket";
+const static char CHECK_DROPIN_DIR[] = "/etc/systemd/system/galera-check.socket.d";
+const static char CHECK_DROPIN[] = "/etc/systemd/system/galera-check.socket.d/mgmt.conf";
 
 const static int READY_TIMEOUT = 300;
 const static int READY_INTERVAL = 5;
@@ -396,6 +401,38 @@ CommitCheck(bool modified, int dryLevel)
                     G_MOD(IS_MASTER) | G_MOD(MGMT_ADDR);
 }
 
+// galera-check.socket ships ListenStream=13306, every address. Its one caller is haproxy-ha's
+// agent check, which dials each control's management address, so a drop-in narrows it there;
+// the empty ListenStream= drops the unit's own. Accept=yes, so a restart cuts no session.
+static void
+WriteCheckListen(const std::string& myip)
+{
+    // FreeBind: sockets.target comes up before the management address does
+    std::string want = "[Socket]\nListenStream=\nListenStream=" + myip + ":13306\nFreeBind=true\n";
+
+    std::ifstream in(CHECK_DROPIN);
+    std::stringstream have;
+    have << in.rdbuf();
+    if (have.str() == want)
+        return;
+
+    if (HexMakeDir(CHECK_DROPIN_DIR, "root", "root", 0755) != 0) {
+        HexLogError("Unable to create %s", CHECK_DROPIN_DIR);
+        return;
+    }
+
+    FILE *fout = fopen(CHECK_DROPIN, "w");
+    if (!fout) {
+        HexLogError("Unable to write %s", CHECK_DROPIN);
+        return;
+    }
+    fprintf(fout, "%s", want.c_str());
+    fclose(fout);
+
+    HexUtilSystemF(0, 0, "systemctl daemon-reload");
+    HexUtilSystemF(0, 0, "systemctl try-restart %s", CHECK_SOCKET);
+}
+
 static bool
 Commit(bool modified, int dryLevel)
 {
@@ -449,6 +486,8 @@ Commit(bool modified, int dryLevel)
     if (enabled && s_ha &&
         !MysqlUtilRunSQL("CREATE USER IF NOT EXISTS 'haproxy'@'localhost' IDENTIFIED VIA unix_socket"))
         HexLogError("failed to create the galera check account");
+    if (enabled && s_ha)
+        WriteCheckListen(myip);
     SystemdCommitService(enabled && s_ha, CHECK_SOCKET);
 
     return true;
