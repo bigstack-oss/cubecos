@@ -142,6 +142,7 @@ rootfs_install::
 		-e 's/@SHARED_ID@/localhost/' -e "s/'@CACHE_SERVERS@'/'localhost:11211'/" \
 		-e 's/@DOMAIN@/Default/' -e 's/@HORIZON_DB_PASSWORD@/horizon_dbpass/' \
 		-e 's/@HORIZON_SECRET_KEY@/buildtime_placeholder_not_used_at_runtime/' \
+		-e 's/@WEBSSO_KEYSTONE_URL@/None/' \
 		$(ROOTDIR)/$(HORIZON_ETCDIR)/local_settings.in > $(ROOTDIR)/$(HORIZON_ETCDIR)/local_settings
 
 # cube theme
