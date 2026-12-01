@@ -39,6 +39,8 @@ grep -q "@CONTROL_VIP@" $CONF \
     && fail "compute: placeholder survived into the rendered config"
 grep -q "credentials_file: /etc/admin-openrc.sh" $CONF \
     || fail "compute: neutron credentials_file missing from rendered config"
+grep -q 'listen: "10.99.99.98:9090"' $CONF \
+    || fail "compute: @MGMT_ADDR@ not substituted with MGMT_ADDR in http.listen"
 [ "$(systemctl is-active lachesis 2>/dev/null)" = "active" ] \
     || fail "compute: service not started (is-active=$(systemctl is-active lachesis 2>&1))"
 echo "  ok  compute            -> rendered + started"

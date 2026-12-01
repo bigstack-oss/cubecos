@@ -4065,6 +4065,13 @@ health_lachesis_report()
     _health_report ${FUNCNAME[0]}
 }
 
+# the agent serves metrics on its node's management address only (lachesis.yaml http.listen)
+_health_lachesis_metrics()
+{
+    local ip=$(echo "$CUBE_NODE_COMPUTE_JSON" | jq -r --arg h "$1" '.[] | select(.hostname == $h) | .ip.management')
+    $CURL -sf -m 5 -o /dev/null http://$ip:9090/metrics
+}
+
 health_lachesis_check()
 {
     # the agent logs to a file (systemd append:), not the journal
@@ -4076,7 +4083,7 @@ health_lachesis_check()
         if ! is_remote_running $node lachesis ; then
             ERR_CODE=1
             ERR_MSG+="lachesis on $node is not running\n"
-        elif ! remote_run $node "curl -sf -m 5 -o /dev/null http://localhost:9090/metrics" >/dev/null 2>&1 ; then
+        elif ! _health_lachesis_metrics $node >/dev/null 2>&1 ; then
             ERR_CODE=2
             ERR_MSG+="lachesis on $node is not serving metrics\n"
         fi
@@ -4089,7 +4096,7 @@ health_lachesis_repair()
 {
     for node in "${CUBE_NODE_COMPUTE_HOSTNAMES[@]}" ; do
         if ! is_remote_running $node lachesis || \
-           ! remote_run $node "curl -sf -m 5 -o /dev/null http://localhost:9090/metrics" >/dev/null 2>&1 ; then
+           ! _health_lachesis_metrics $node >/dev/null 2>&1 ; then
             remote_systemd_restart $node lachesis
         fi
     done

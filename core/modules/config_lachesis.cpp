@@ -24,6 +24,7 @@ static CubeRole_e s_eCubeRole;
 
 // external global variables
 CONFIG_GLOBAL_STR_REF(SHARED_ID);
+CONFIG_GLOBAL_STR_REF(MGMT_ADDR);
 
 // using external tunings
 CONFIG_TUNING_SPEC_STR(CUBESYS_ROLE);
@@ -49,10 +50,10 @@ NotifyCube(bool modified)
 }
 
 static bool
-WriteConf(const std::string& sharedId)
+WriteConf(const std::string& sharedId, const std::string& myIp)
 {
-    if (HexSystemF(0, "sed -e \"s/@CONTROL_VIP@/%s/\" %s > %s",
-                   sharedId.c_str(), CONF_IN, CONF) != 0) {
+    if (HexSystemF(0, "sed -e \"s/@CONTROL_VIP@/%s/\" -e \"s/@MGMT_ADDR@/%s/\" %s > %s",
+                   sharedId.c_str(), myIp.c_str(), CONF_IN, CONF) != 0) {
         HexLogError("failed to update %s", CONF);
         return false;
     }
@@ -67,7 +68,7 @@ CommitCheck(bool modified, int dryLevel)
         return true;
     }
 
-    return modified | s_bCubeModified | G_MOD(SHARED_ID);
+    return modified | s_bCubeModified | G_MOD(SHARED_ID) | G_MOD(MGMT_ADDR);
 }
 
 static bool
@@ -84,7 +85,7 @@ Commit(bool modified, int dryLevel)
     bool enabled = IsCompute(s_eCubeRole);
 
     if (enabled) {
-        if (!WriteConf(G(SHARED_ID))) {
+        if (!WriteConf(G(SHARED_ID), G(MGMT_ADDR))) {
             return false;
         }
 

@@ -8,7 +8,7 @@ fi
 
 lachesis_metrics()
 {
-    curl -sf --max-time 5 http://localhost:9090/metrics
+    curl -sf --max-time 5 http://$(mgmt_ip):9090/metrics
 }
 
 # Regenerate prometheus's file_sd target list for the agent fleet. Control-side,

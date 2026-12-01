@@ -5,6 +5,11 @@
 
 version: "1"
 
+http:
+  # the management address, not the agent's default :9090 on every address: prometheus
+  # scrapes it from the controls, and health_lachesis_check reads it there too
+  listen: "@MGMT_ADDR@:9090"
+
 neutron:
   enabled: true
   # written by config_keystone on every role, so present on compute too

@@ -55,3 +55,4 @@ CONFIG_MODULE(standalone, NULL, NULL, NULL, NULL, NULL);
 // config_lachesis takes CONFIG_GLOBAL_STR_REF(SHARED_ID); the real definition
 // lives in config_cube_scan.cpp, which is not linked into this test binary.
 CONFIG_GLOBAL_STR(SHARED_ID)("10.99.99.99");
+CONFIG_GLOBAL_STR(MGMT_ADDR)("10.99.99.98");
