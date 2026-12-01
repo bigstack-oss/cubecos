@@ -22,6 +22,7 @@
 
 const static char NAME[] = "pacemaker";
 const static char PCSD[] = "pcsd";
+const static char PCSD_SYSCONFIG[] = "/etc/sysconfig/pcsd";
 // Units pacemaker manages or must not start early. Named here rather than
 // included from their own modules: this is the only place that masks them.
 static const char OVS_NAME[] = "openvswitch";
@@ -132,6 +133,20 @@ SetupCluster(const bool enabled, const bool ha, std::string sharedId, const std:
     return true;
 }
 
+// pcsd binds :: by default. Nothing here goes through it (no pcs host auth, so it knows no
+// hosts), which leaves its web UI, reached over the management network. The rpm ships the
+// setting commented out; a running pcsd reads it only when it restarts.
+static void
+SetPcsdBindAddr(const std::string& myIp)
+{
+    std::string line = "PCSD_BIND_ADDR='" + myIp + "'";
+    if (HexSystemF(0, "grep -qx \"%s\" %s", line.c_str(), PCSD_SYSCONFIG) == 0)
+        return;
+
+    HexUtilSystemF(0, 0, "sed -i -E \"s/^#?PCSD_BIND_ADDR=.*/%s/\" %s", line.c_str(), PCSD_SYSCONFIG);
+    HexUtilSystemF(0, 0, "systemctl try-restart %s", PCSD);
+}
+
 static bool
 ParseCube(const char *name, const char *value, bool isNew)
 {
@@ -205,6 +220,8 @@ Commit(bool modified, int dryLevel)
     std::string mgmtIf = G(MGMT_IF);
     std::string myIp = G(MGMT_ADDR);
     std::string sharedId = G(SHARED_ID);
+
+    SetPcsdBindAddr(myIp);
 
     if (G(IS_MASTER) && access(AUTH_KEY, F_OK) != 0) {
         HexLogInfo("create pacemaker auth key");
