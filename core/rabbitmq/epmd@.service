@@ -10,7 +10,7 @@
 #
 # This is erlang-erts-24.3.4.2-1.el9s's epmd@.service with one fix: Requires=
 # names this instance's socket, where the rpm's named the bare template.
-# rabbitmq.mk enables epmd@0.0.0.0.socket so it is listening before any erl runs.
+# rabbitmq.mk enables epmd@127.0.0.1.socket so it is listening before any erl runs.
 
 [Unit]
 Description=Erlang Port Mapper Daemon

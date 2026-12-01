@@ -1,5 +1,8 @@
 // CUBE SDK
 
+#include <fstream>
+#include <sstream>
+
 #include <hex/log.h>
 #include <hex/pidfile.h>
 #include <hex/process.h>
@@ -30,6 +33,14 @@ const static char OPENSTACK_PASS[] = "39H4Heu1pEh1amat";
 const static char ERLANG_COOKIE[] = "ULFLGIAUDLQJKAWMVPMA";
 const static char SETUP_MARK[] = "/etc/appliance/state/rabbitmq_cluster_done";
 // upgraded broker keeps the old 60 s tick until rabbitmq_ticktime runs at the end of the roll
+// rabbitmq.mk enables this instance, so epmd listens on loopback from sockets.target on: every
+// erl on this node registers there, and the node's own CLI finds it there because the hostname
+// resolves to 127.0.0.1 first. Peers look the node up at its management address, which only
+// the commit knows, so it is added by a drop-in.
+const static char EPMD_SOCKET[] = "epmd@127.0.0.1.socket";
+const static char EPMD_SERVICE[] = "epmd@127.0.0.1.service";
+const static char EPMD_DROPIN_DIR[] = "/etc/systemd/system/epmd@127.0.0.1.socket.d";
+const static char EPMD_DROPIN[] = "/etc/systemd/system/epmd@127.0.0.1.socket.d/mgmt.conf";
 const static char TICKTIME_MARK[] = "/etc/appliance/state/rabbitmq_ticktime_compat";
 
 static ConfigString s_hostname;
@@ -142,6 +153,12 @@ WriteConfig(const std::string& myip)
     fprintf(fout, "prometheus.tcp.ip = %s\n", myip.c_str());
     fprintf(fout, "prometheus.tcp.port = 15692\n");
 
+    // The management UI/API (15672) too: nothing on the node reads it, and operators
+    // reach it over the management network. The Erlang distribution port (25672) stays
+    // on 0.0.0.0: it takes one address, and the node's own rabbitmqctl dials the
+    // hostname, which resolves to 127.0.0.1, while peers dial the management address.
+    fprintf(fout, "management.tcp.ip = %s\n", myip.c_str());
+
     // The broker rotates its own log. Its handler checks the size on every write, while
     // logrotate reads a maxsize only when its daily timer fires: after a partition, classic
     // mirrored queues logged a crash report per duplicate_live_master mirror, 18G in two
@@ -157,6 +174,41 @@ WriteConfig(const std::string& myip)
     fclose(fout);
 
     return true;
+}
+
+// Only acts when the listener changes: the first boot of a partition (FTS or an upgrade) or a
+// new management address. epmd keeps the sockets it started with, and a node registered with
+// it does not re-register once epmd restarts, so the broker stops first; CommitRabbitMQ()
+// starts it again after this.
+static void
+WriteEpmdListen(const std::string& myip)
+{
+    // FreeBind: sockets.target comes up before the management address does
+    std::string want = "[Socket]\nListenStream=" + myip + ":4369\nFreeBind=true\n";
+
+    std::ifstream in(EPMD_DROPIN);
+    std::stringstream have;
+    have << in.rdbuf();
+    if (have.str() == want)
+        return;
+
+    if (HexMakeDir(EPMD_DROPIN_DIR, "root", "root", 0755) != 0) {
+        HexLogError("Unable to create %s", EPMD_DROPIN_DIR);
+        return;
+    }
+
+    FILE *fout = fopen(EPMD_DROPIN, "w");
+    if (!fout) {
+        HexLogError("Unable to write %s", EPMD_DROPIN);
+        return;
+    }
+    fprintf(fout, "%s", want.c_str());
+    fclose(fout);
+
+    HexUtilSystemF(0, 0, "systemctl stop %s", NAME);
+    HexUtilSystemF(0, 0, "systemctl daemon-reload");
+    HexUtilSystemF(0, 0, "systemctl stop %s %s", EPMD_SERVICE, EPMD_SOCKET);
+    HexUtilSystemF(0, 0, "systemctl start %s", EPMD_SOCKET);
 }
 
 static bool
@@ -515,6 +567,8 @@ Commit(bool modified, int dryLevel)
     }
 
     WriteConfig(myip);
+    if (enabled)
+        WriteEpmdListen(myip);
     CommitRabbitMQ(enabled, s_ha, s_hostname, s_ctrlHosts);
 
     if (s_bGuestPassChanged | s_bOpenstackPassChanged) {
