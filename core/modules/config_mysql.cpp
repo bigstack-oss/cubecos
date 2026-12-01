@@ -226,7 +226,10 @@ WriteConfig(const bool ha, const std::string& ctrl, const std::string& ctrlIp, c
         // gcache.recover scans the whole ring at start, so bigger costs startup time
         // no pc.ignore_sb: with two members left, a link blip would leave both
         // sides primary (split brain); losing quorum until it heals is recoverable
-        fprintf(fout, "wsrep_provider_options = \"pc.recovery=TRUE;gcache.size=1G\"\n");
+        // gmcast.listen_addr: replication (4567) defaults to 0.0.0.0; the peers reach it
+        // on wsrep_node_address. IST (4568) and SST already bind that address.
+        fprintf(fout, "wsrep_provider_options = \"pc.recovery=TRUE;gcache.size=1G;gmcast.listen_addr=tcp://%s:4567\"\n",
+                ctrlIp.c_str());
         fprintf(fout, "wsrep_cluster_name = \"cube_galera_cluster\"\n");
         fprintf(fout, "wsrep_cluster_address = \"gcomm://%s\"\n", ctrlAddrs.c_str());
         fprintf(fout, "wsrep_sst_method = rsync\n");
