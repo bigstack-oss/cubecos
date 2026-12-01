@@ -603,7 +603,7 @@ UpdateCfg(std::string domain, std::string region, std::string password,
 }
 
 static bool
-UpdateOvnConfig()
+UpdateOvnConfig(const std::string& sharedId)
 {
     if (!IsControl(s_eCubeRole))
         return true;
@@ -616,8 +616,11 @@ UpdateOvnConfig()
 
     std::string conf = "";
 
-    conf += "--db-nb-create-insecure-remote=yes ";
-    conf += "--db-sb-create-insecure-remote=yes ";
+    // Listen where callers dial (GetOvnRemote): the management address on a single node.
+    // In HA this unit only runs from a boot commit until pacemaker takes the central over,
+    // and master_ip (config_pacemaker) is the same VIP.
+    conf += "--db-nb-create-insecure-remote=yes --db-nb-addr=" + sharedId + " ";
+    conf += "--db-sb-create-insecure-remote=yes --db-sb-addr=" + sharedId + " ";
 
     fprintf(fout, "OVN_NORTHD_OPTS=\"%s\"\n", conf.c_str());
     fclose(fout);
@@ -918,7 +921,7 @@ Commit(bool modified, int dryLevel)
         WriteConfig(VPN_AGT_CONF, SB_SEC_WFMT, '=', vpnAgtCfg);
 
         // update ovn-northd config
-        UpdateOvnConfig();
+        UpdateOvnConfig(sharedId);
     }
 
     // 3. Service Setup

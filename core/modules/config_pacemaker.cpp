@@ -104,8 +104,14 @@ SetupCluster(const bool enabled, const bool ha, std::string sharedId, const std:
         HexUtilSystemF(0, 0, "pcs resource create thanos-compact systemd:thanos-compact "
                        "meta failure-timeout=\"60s\"");
 
+        // listen_on_master_ip_only=yes, the agent's own default: the promoted copy listens on
+        // master_ip, the VIP every caller dials (neutron's ovn_nb/sb_connection, each chassis'
+        // ovn-remote, the standbys' sync-from), not on 0.0.0.0 across every interface. The
+        // update carries an existing cluster's resource along, since SetupCluster re-runs on
+        // the master during an upgrade and the create then fails; unchanged, it is a no-op.
         HexUtilSystemF(0, 0, "pcs resource create ovndb_servers ocf:ovn:ovndb-servers "
-                       "manage_northd=yes master_ip=%s listen_on_master_ip_only=no promotable", sharedId.c_str());
+                       "manage_northd=yes master_ip=%s listen_on_master_ip_only=yes promotable", sharedId.c_str());
+        HexUtilSystemF(0, 0, "pcs resource update ovndb_servers listen_on_master_ip_only=yes");
         HexUtilSystemF(0, 0, "pcs resource meta ovndb_servers-clone notify=true clone-max=%lu", hosts.size());
         HexUtilSystemF(0, 0, "pcs constraint order start vip then promote ovndb_servers-clone");
         HexUtilSystemF(0, 0, "pcs constraint colocation add promoted ovndb_servers-clone with vip");
