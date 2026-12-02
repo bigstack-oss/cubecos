@@ -49,6 +49,8 @@ SRVSTO=1 SRVTO=1 HOSTNAME=cc1 HEX_SDK=hex_sdk
 DEAD="" CTRL=""
 Quiet() { [ "$1" = "-n" ] && shift; "$@" >/dev/null 2>&1; }
 timeout() { shift; "$@"; }
+sleep() { :; }
+crm_mon() { echo "partition with quorum"; }
 log_error() { echo "$*" >> "$T/errors"; }
 in_list() { case " $2 " in *" $1 "*) return 0 ;; esac; return 1; }
 # the stub keeps its state in files: add-remote runs in a command substitution
@@ -152,7 +154,8 @@ status() { # status <control line> <remote line> [extra line]
 }
 HA=' * vip (ocf:heartbeat:IPaddr2): Started cc1
  * cinder-volume (systemd:openstack-cinder-volume): Started cc2'
-load "$HEALTH" _health_hacluster_controls_ok health_hacluster_repair
+load "$PCMK" pacemaker_remote_online
+load "$HEALTH" _health_hacluster_controls_ok health_hacluster_repair _health_hacluster_remote_back
 
 # ---- B1. controls online, p4 not RemoteOnline: re-add p4, no Pacemaker restart ----
 reset; status "cc1 cc2 cc3" "p5" "$HA"
