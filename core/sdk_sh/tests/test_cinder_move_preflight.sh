@@ -42,6 +42,7 @@ _pf_type_encrypted(){   grep -qx "$1" $T/enc_types; }
 _pf_type_backend_section() { local v; v=$(cat $T/section_$1 2>/dev/null); [ -n "$v" ] || return 1; echo "$v"; }
 _pf_backend_fsid_pool()    { local v; v=$(cat $T/fsidpool_$1 2>/dev/null); [ -n "$v" ] || return 1; echo "$v"; }
 _pf_backend_up()            { ! grep -qx "$1" $T/down_backends; }
+_pf_backend_non_rbd()       { grep -qx "$1" $T/nonrbd_sections; }
 
 printf 'ceph\ntier-nvme\nCubeStorage\n' > $T/types
 echo 'ACTIVE' > $T/vmstate
@@ -58,6 +59,7 @@ echo 'running|sda sdb' > $T/domain
 : > $T/ma_types      # tiers whose type is multiattach-capable
 : > $T/enc_types     # tiers whose type is encrypted
 : > $T/down_backends # sections whose cinder-volume is not up
+: > $T/nonrbd_sections # sections whose volume_driver is known and not rbd
 
 mkvol() { # status attachments multiattach replication group type
   printf '{"status":"%s","attachments":%s,"multiattach":%s,"replication_status":"%s","group_id":%s,"type":"%s","size":2}\n' \
@@ -145,6 +147,27 @@ mkvol available "[]" false None null ceph
 cinder_move_preflight v1 tier-nvme >$T/o 2>&1
 chk "source pool cannot be read"       "$(wcodes)" "W_BACKEND_UNRESOLVED"
 echo 'c6e64c49:cinder-volumes' > $T/fsidpool_ceph
+
+# an NFS or Dell backend has no rbd_pool, so it never resolves to a ceph pool;
+# it cannot share one with the other side either, so there is nothing to warn
+# about (#2459: every move to or from such a tier warned)
+echo 'qanfs' >> $T/types
+echo 'qanfs' > $T/section_qanfs
+echo 'qanfs' > $T/nonrbd_sections
+mkvol available "[]" false None null ceph
+cinder_move_preflight v1 qanfs >$T/o 2>&1; c=$(topcode)
+chk "destination is not rbd: no warning" "$(wcodes)" ""
+chk "  ...and does not refuse"         "$c" "OK"
+
+mkvol available "[]" false None null qanfs
+cinder_move_preflight v1 tier-nvme >$T/o 2>&1
+chk "source is not rbd: no warning"    "$(wcodes)" ""
+
+# a backend whose driver cannot be read is not known to be non-rbd
+mkvol available "[]" false None null ceph
+: > $T/nonrbd_sections
+cinder_move_preflight v1 qanfs >$T/o 2>&1
+chk "driver unknown: still warns"      "$(wcodes)" "W_BACKEND_UNRESOLVED"
 
 mkvol available "[]" false None null ceph
 cinder_move_preflight v1 nope >$T/o 2>&1; c=$(topcode)
@@ -375,6 +398,45 @@ ceph() { return 1 ; }
 export -f ceph
 _pf_backend_fsid_pool ceph >/dev/null 2>&1
 chk "fsid/pool: silent cluster fails"  "$?" "1"
+
+# --- the real _pf_backend_non_rbd() --------------------------------------
+unset -f _pf_backend_non_rbd
+sed -n '/^_pf_backend_non_rbd()/,/^}/p' $SRC > $T/nr_fn.sh
+source $T/nr_fn.sh
+
+_pf_ini_get() {
+    # $1 file, $2 section, $3 key: the built-in section lives in cinder.conf,
+    # an external backend in its own cinder.d file
+    case "$1|$2|$3" in
+        /etc/cinder/cinder.conf\|ceph\|volume_driver) echo cinder.volume.drivers.rbd.RBDDriver ;;
+        */ext_storage_qanfs.conf\|qanfs\|volume_driver) echo cinder.volume.drivers.nfs.NfsDriver ;;
+        */ext_storage_ps.conf\|ps\|volume_driver) echo cinder.volume.drivers.dell_emc.powerstore.driver.PowerStoreDriver ;;
+        */ext_storage_extceph.conf\|extceph\|volume_driver) echo cinder.volume.drivers.rbd.RBDDriver ;;
+        *) return 1 ;;
+    esac
+}
+
+_pf_backend_non_rbd ceph;    chk "non-rbd: built-in ceph is rbd"     "$?" "1"
+_pf_backend_non_rbd extceph; chk "non-rbd: external ceph is rbd"     "$?" "1"
+_pf_backend_non_rbd qanfs;   chk "non-rbd: nfs"                      "$?" "0"
+_pf_backend_non_rbd ps;      chk "non-rbd: dell powerstore"          "$?" "0"
+_pf_backend_non_rbd nosuch;  chk "non-rbd: unreadable driver is not" "$?" "1"
+_pf_backend_non_rbd "";      chk "non-rbd: no section is not"        "$?" "1"
+
+# --- the real _pf_type_exists() ------------------------------------------
+# hex_cli passes a destination typed on the command line straight to the
+# preflight, so the name is matched as a fixed string, never as a pattern
+unset -f _pf_type_exists
+sed -n '/^_pf_type_exists()/,/^}/p' $SRC > $T/te_fn.sh
+source $T/te_fn.sh
+OPENSTACK=fake_types
+fake_types() { printf 'CubeStorage\n__DEFAULT__\n'; }
+_pf_type_exists CubeStorage; chk "type exists: exact name"           "$?" "0"
+_pf_type_exists Cube.torage; chk "type exists: not a pattern"        "$?" "1"
+_pf_type_exists Cube;        chk "type exists: not a prefix"         "$?" "1"
+_pf_type_exists -v;          chk "type exists: not an option"        "$?" "1"
+# a second line must not make it one of two names
+_pf_type_exists $'CubeStorage\n$(id)'; chk "type exists: one name, one line" "$?" "1"
 
 # the real _pf_backend_up against a service list
 sed -n '/^_pf_backend_up()/,/^}/p' $SRC > $T/up.sh; source $T/up.sh

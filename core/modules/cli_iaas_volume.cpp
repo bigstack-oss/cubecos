@@ -1272,41 +1272,59 @@ MoveVolumeToBackendMain(int argc, const char** argv)
     }
 
     // [4] destination_volume_type
-    const std::string volumeSrouceType = GetVolumeTypeById(volumeId);
-    const std::vector<std::string> volumeTypes = getVolumeTypes();
-    CliList typeList;
-    // filter out undesired types
-    for (const std::string& t : volumeTypes) {
-        if (t == "__DEFAULT__") {
-            continue;
+    if (argc > 4) {
+        /**
+         * Given on the command line, it is left to the preflight, which
+         * refuses the volume's own type and an unknown type with a reason.
+         */
+        destinationVolumeType = argv[4];
+        if (destinationVolumeType == "__DEFAULT__") {
+            CliPrintf("Invalid volume type");
+            return CLI_INVALID_ARGS;
         }
-        if (t == volumeSrouceType) {
-            /**
-             * Setting the destination volume type the same
-             * as the source volume type is meaningless.
-             */
-            continue;
+    } else {
+        const std::string volumeSrouceType = GetVolumeTypeById(volumeId);
+        const std::vector<std::string> volumeTypes = getVolumeTypes();
+        CliList typeList;
+        // filter out undesired types
+        for (const std::string& t : volumeTypes) {
+            if (t == "__DEFAULT__") {
+                continue;
+            }
+            if (t == volumeSrouceType) {
+                /**
+                 * Setting the destination volume type the same
+                 * as the source volume type is meaningless.
+                 */
+                continue;
+            }
+
+            typeList.push_back(t);
         }
 
-        typeList.push_back(t);
+        if (CliMatchListHelper(
+                argc,
+                argv,
+                4,
+                typeList,
+                &index,
+                &destinationVolumeType,
+                "Select the destination volume type: ")
+            != CLI_SUCCESS) {
+            CliPrintf("Invalid volume type");
+            return CLI_INVALID_ARGS;
+        }
     }
 
-    if (CliMatchListHelper(
-            argc,
-            argv,
-            4,
-            typeList,
-            &index,
-            &destinationVolumeType,
-            "Select the destination volume type: ")
-        != CLI_SUCCESS) {
-        CliPrintf("Invalid volume type");
-        return CLI_INVALID_ARGS;
-    }
-
-    const ExecSyncResult pf = ExecBashSync(
-        0, true, true, ParseOpenstackCliAuth(),
-        HEX_SDK " cinder_move_preflight \"" + volumeId + "\" \"" + destinationVolumeType + "\"");
+    // argv, not a shell string, here and below: the type is whatever was typed
+    // on the command line
+    Cmd preflight;
+    preflight.path = HEX_SDK;
+    preflight.args = { "cinder_move_preflight", volumeId, destinationVolumeType };
+    preflight.env = ParseOpenstackCliAuth();
+    preflight.captureStdout = true;
+    preflight.captureStderr = true;
+    const ExecSyncResult pf = ExecSync(0, preflight);
     if (pf.exitCode != 0) {
         // print every blocker
         std::string err;
@@ -1336,13 +1354,13 @@ MoveVolumeToBackendMain(int argc, const char** argv)
         }
     }
 
-    const ExecSyncResult r = ExecBashSync(
-        0,
-        true,
-        true,
-        ParseOpenstackCliAuth(),
-        "/usr/bin/cinder retype --migration-policy on-demand \""
-            + volumeId + "\" \"" + destinationVolumeType + "\"");
+    Cmd retype;
+    retype.path = "/usr/bin/cinder";
+    retype.args = { "retype", "--migration-policy", "on-demand", volumeId, destinationVolumeType };
+    retype.env = ParseOpenstackCliAuth();
+    retype.captureStdout = true;
+    retype.captureStderr = true;
+    const ExecSyncResult r = ExecSync(0, retype);
     if (r.exitCode != 0) {
         HexLogError("%s", r.stderrOutput.c_str());
         std::cout << "Output: " << std::endl
@@ -1356,9 +1374,13 @@ MoveVolumeToBackendMain(int argc, const char** argv)
               << r.stdoutOutput << std::endl;
 
     // report the outcome, not just the accepted request
-    const ExecSyncResult o = ExecBashSync(
-        0, true, true, ParseOpenstackCliAuth(),
-        HEX_SDK " cinder_move_outcome \"" + volumeId + "\" \"" + destinationVolumeType + "\"");
+    Cmd outcome;
+    outcome.path = HEX_SDK;
+    outcome.args = { "cinder_move_outcome", volumeId, destinationVolumeType };
+    outcome.env = ParseOpenstackCliAuth();
+    outcome.captureStdout = true;
+    outcome.captureStderr = true;
+    const ExecSyncResult o = ExecSync(0, outcome);
     std::string err;
     const json11::Json v = json11::Json::parse(o.stdoutOutput, err);
     const std::string state = v["state"].string_value();

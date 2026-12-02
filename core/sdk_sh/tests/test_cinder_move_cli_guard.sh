@@ -11,7 +11,9 @@
 # the volume/volume-type lookups (getVolumes, getVolumeTypes,
 # GetVolumeTypeById) all go through those absolute-path binaries before the
 # command ever reaches the preflight call, so all three must be stubbed for
-# the CLI to get that far.
+# the CLI to get that far. A destination given on the command line is passed to
+# the preflight as is (no shell), so the volume's own type and an unknown type
+# come back with the preflight's reason rather than the usage.
 #
 # hex_cli is not installed on this host and a freshly built one cannot run
 # here (built for centos9; missing libreadline.so.8). It DOES run inside the
@@ -61,6 +63,9 @@ chk_bool() { # description, condition (0 = pass)
 
 T=$(mktemp -d)
 DISPATCH_MARK=$T/cli_guard_dispatch
+PF_ARGS=$T/cli_guard_preflight_args
+RETYPE_DST=$T/cli_guard_retype_dst
+OUTCOME_DST=$T/cli_guard_outcome_dst
 STATE_DIR=/etc/appliance/state
 CONFIGURED_FILE=$STATE_DIR/configured
 COMMIT_FILE=/run/cube_commit_done
@@ -107,10 +112,35 @@ case "\$1" in
   os_list_domain_basic) echo "Default" ;;
   os_list_project_by_domain_basic) echo "admin" ;;
   cinder_move_preflight)
-    cat <<'JSON'
+    # record the destination exactly as received, one per line. The refusals
+    # are the ones the real preflight printed for these cases on a 1cc (#2459).
+    printf '%s\n' "\$3" >> "$PF_ARGS"
+    case "\$3" in
+      tier-nvme)
+        cat <<'JSON'
 {"ok":false,"code":"E_HAS_SNAPSHOTS","reason":"volume must not have snapshots","blockers":[{"code":"E_HAS_SNAPSHOTS","reason":"volume must not have snapshots"},{"code":"E_VM_NOT_RUNNING","reason":"the attached instance must be running or paused"}],"src_type":"ceph","dst_type":"tier-nvme","size_gb":10,"attached_to":"i-1"}
 JSON
+        ;;
+      ok-*)
+        echo '{"ok":true,"code":"OK","reason":"ok","blockers":[],"warnings":[]}'
+        exit 0
+        ;;
+      ceph)
+        cat <<'JSON'
+{"ok":false,"code":"E_SAME_TYPE","reason":"destination tier is the volume's current tier","blockers":[{"code":"E_SAME_TYPE","reason":"destination tier is the volume's current tier"}],"warnings":[]}
+JSON
+        ;;
+      *)
+        cat <<'JSON'
+{"ok":false,"code":"E_NO_SUCH_TYPE","reason":"destination tier does not exist","blockers":[{"code":"E_NO_SUCH_TYPE","reason":"destination tier does not exist"}],"warnings":[]}
+JSON
+        ;;
+    esac
     exit 1
+    ;;
+  cinder_move_outcome)
+    printf '%s\n' "\$3" > "$OUTCOME_DST"
+    echo '{"state":"done","host":"cube@x#x"}'
     ;;
   *) exit 0 ;;
 esac
@@ -136,6 +166,7 @@ chmod +x /usr/bin/openstack
 cat > /usr/bin/cinder <<EOF
 #!/bin/bash
 echo "RETYPE DISPATCHED \$@" >> "$DISPATCH_MARK"
+printf '%s\n' "\${@: -1}" > "$RETYPE_DST"
 EOF
 chmod +x /usr/bin/cinder
 
@@ -169,6 +200,48 @@ fi
 # hex_cli behavior, not something this change affects. So the process exit
 # code cannot be used to detect the refusal; only the output text and the
 # absence of a cinder dispatch can. Exit code is printed above for reference.
+
+# --- a destination given on the command line reaches the preflight, which
+# gives the reason, instead of being dropped from a filtered list first ---
+run_move() { # destination type; output in $T/out
+    rm -f "$DISPATCH_MARK"
+    "$HEX_CLI_BIN" -c iaas -c volume -c move -c default -c admin -c v1 -c "$1" > "$T/out" 2>&1
+    echo "---- hex_cli move to '$1' ----"; cat "$T/out"
+}
+
+run_move ceph
+grep -q "(E_SAME_TYPE)" "$T/out"
+chk_bool "own type: E_SAME_TYPE printed" $?
+! grep -q "Usage:" "$T/out"
+chk_bool "own type: no usage" $?
+
+run_move no-such-tier
+grep -q "(E_NO_SUCH_TYPE)" "$T/out"
+chk_bool "unknown type: E_NO_SUCH_TYPE printed" $?
+! grep -q "Usage:" "$T/out"
+chk_bool "unknown type: no usage" $?
+[ ! -f "$DISPATCH_MARK" ]
+chk_bool "unknown type: cinder retype NOT dispatched" $?
+
+# the name never goes through a shell
+rm -f "$PF_ARGS"
+run_move "\$(touch $T/pwned)"
+[ ! -e "$T/pwned" ]
+chk_bool "shell syntax in the type is not run" $?
+chk "  ...and reaches the preflight verbatim" "$(cat "$PF_ARGS" 2>/dev/null)" "\$(touch $T/pwned)"
+
+# a destination the preflight lets through reaches cinder and the outcome check
+# as an argument too, never as shell text
+rm -f "$RETYPE_DST" "$OUTCOME_DST" "$T/pwned"
+run_move "ok-\$(touch $T/pwned)"
+[ ! -e "$T/pwned" ]
+chk_bool "allowed type: shell syntax is not run" $?
+chk "  ...and reaches cinder retype verbatim" "$(cat "$RETYPE_DST" 2>/dev/null)" "ok-\$(touch $T/pwned)"
+chk "  ...and the outcome check verbatim" "$(cat "$OUTCOME_DST" 2>/dev/null)" "ok-\$(touch $T/pwned)"
+
+run_move __DEFAULT__
+grep -q "Invalid volume type" "$T/out"
+chk_bool "__DEFAULT__ is still refused" $?
 
 if [ "$FAILED" -ne 0 ]; then
     echo "FAILED"

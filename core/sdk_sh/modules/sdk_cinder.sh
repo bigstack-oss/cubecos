@@ -3895,7 +3895,16 @@ _cinder_preflight_json()
 _pf_volume()      { $OPENSTACK volume show "$1" -f json 2>/dev/null; }
 # --all-projects: admin otherwise lists only its own project's snapshots, so a tenant volume looks clean
 _pf_snapshots()   { $OPENSTACK volume snapshot list --all-projects --volume "$1" -f value -c ID 2>/dev/null; }
-_pf_type_exists() { $OPENSTACK volume type list -f value -c Name 2>/dev/null | grep -qx "$1"; }
+# one whole name: hex_cli passes a destination typed on its command line as is,
+# and grep would read a pattern, or one pattern per line of it
+_pf_type_exists()
+{
+    local t
+    while IFS= read -r t ; do
+        [ "$t" == "$1" ] && return 0
+    done < <($OPENSTACK volume type list -f value -c Name 2>/dev/null)
+    return 1
+}
 _pf_vm_state()    { $OPENSTACK server show "$1" -f value -c status 2>/dev/null; }
 
 # a cinder-volume service of backend section $1 is enabled and up
@@ -3954,6 +3963,15 @@ _pf_backend_fsid_pool()
     # a cluster that answers nothing must not resolve to ":pool"
     [ -n "$fsid" ] || return 1
     echo "${fsid}:${pool}"
+}
+
+# backend section $1 has a known volume_driver that is not rbd (NFS, Dell, ...)
+_pf_backend_non_rbd()
+{
+    local sec="$1" drv
+    drv=$(_pf_ini_get /etc/cinder/cinder.conf "$sec" volume_driver)
+    [ -n "$drv" ] || drv=$(_pf_ini_get "/etc/cinder/cinder.d/ext_storage_${sec}.conf" "$sec" volume_driver)
+    [ -n "$drv" ] && [ "${drv##*.}" != "RBDDriver" ]
 }
 
 _pf_type_multiattach() { [ "$($OPENSTACK volume type show "$1" -f json 2>/dev/null | jq -r '.properties.multiattach // ""')" == "<is> True" ]; }
@@ -4086,12 +4104,15 @@ cinder_move_preflight()
     local src_sec dst_sec src_fp dst_fp
     src_sec=$(_pf_type_backend_section "$_pf_src_type") || src_sec=""
     dst_sec=$(_pf_type_backend_section "$_pf_dst_type") || dst_sec=""
-    src_fp=$(_pf_backend_fsid_pool "$src_sec") || src_fp=""
-    dst_fp=$(_pf_backend_fsid_pool "$dst_sec") || dst_fp=""
-    if [ -z "$src_fp" ] || [ -z "$dst_fp" ] ; then
-        _pf_warn W_BACKEND_UNRESOLVED "$WARN_CINDER_MOVE_BACKEND_UNRESOLVED"
-    elif [ "$src_fp" == "$dst_fp" ] ; then
-        _pf_warn W_SAME_CLUSTER_SAME_POOL "$WARN_CINDER_MOVE_SAME_CLUSTER_SAME_POOL"
+    # only two rbd backends can share a ceph cluster and pool; a non-rbd side has none to resolve
+    if ! _pf_backend_non_rbd "$src_sec" && ! _pf_backend_non_rbd "$dst_sec" ; then
+        src_fp=$(_pf_backend_fsid_pool "$src_sec") || src_fp=""
+        dst_fp=$(_pf_backend_fsid_pool "$dst_sec") || dst_fp=""
+        if [ -z "$src_fp" ] || [ -z "$dst_fp" ] ; then
+            _pf_warn W_BACKEND_UNRESOLVED "$WARN_CINDER_MOVE_BACKEND_UNRESOLVED"
+        elif [ "$src_fp" == "$dst_fp" ] ; then
+            _pf_warn W_SAME_CLUSTER_SAME_POOL "$WARN_CINDER_MOVE_SAME_CLUSTER_SAME_POOL"
+        fi
     fi
     # the scheduler would fail the retype later with NoValidBackend
     if [ -n "$dst_sec" ] && ! _pf_backend_up "$dst_sec" ; then
