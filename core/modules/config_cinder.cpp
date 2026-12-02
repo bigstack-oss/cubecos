@@ -823,13 +823,103 @@ AddCephPoolAsStorageBackend(
 }
 
 /**
+ * Whether a name is a node group pool (<group>-pool, from ceph_create_node_group)
+ * or an SSD pool (cinder-volumes-ssd, <group>-ssd, from ceph_create_group_ssdpool).
+ * The match is ReconfigMain's, a substring, so a commit and a reconfig agree.
+ */
+static bool
+IsNodeGroupPool(const std::string& name)
+{
+    return name.find("-pool") != std::string::npos || name.find("-ssd") != std::string::npos;
+}
+
+/**
+ * List the node group and SSD pools in Ceph. Returns false when Ceph did not
+ * answer, which is not the same as no pools.
+ */
+static bool
+ListNodeGroupPools(std::vector<std::string>& pools)
+{
+    const ExecSyncResult r = ExecBashSync(
+        0,
+        true,
+        false,
+        {},
+        "timeout 30 ceph osd pool ls");
+    if (r.exitCode != 0) {
+        return false;
+    }
+
+    const std::vector<std::string> names = hex_string_util::split(r.stdoutOutput, '\n');
+    for (std::vector<std::string>::const_iterator it = names.begin(); it != names.end(); it++) {
+        if (IsNodeGroupPool(*it)) {
+            pools.push_back(*it);
+        }
+    }
+
+    return true;
+}
+
+/**
+ * The node group and SSD pools cinder.conf already has as backends, for when Ceph
+ * cannot be asked. An external backend is listed there as well and is skipped: it
+ * keeps the section its own ext_storage_*.conf brings.
+ */
+static std::vector<std::string>
+ConfiguredNodeGroupPools(const TuningStringArray& storageBackends)
+{
+    std::vector<std::string> pools;
+
+    Configs currentConfig;
+    if (!LoadConfig(CONF, SB_SEC_RFMT, '=', currentConfig)) {
+        HexLogError("failed to load existing cinder config file %s", CONF);
+        return pools;
+    }
+
+    const std::vector<std::string> backends = hex_string_util::split(currentConfig["DEFAULT"]["enabled_backends"], ',');
+    for (std::vector<std::string>::const_iterator it = backends.begin(); it != backends.end(); it++) {
+        bool isExternalBackend = false;
+        for (std::vector<ConfigString>::const_iterator bit = storageBackends.begin(); bit != storageBackends.end(); bit++) {
+            if (bit->newValue() == *it) {
+                isExternalBackend = true;
+                break;
+            }
+        }
+        if (!isExternalBackend && IsNodeGroupPool(*it)) {
+            pools.push_back(*it);
+        }
+    }
+
+    return pools;
+}
+
+/**
+ * The volume type sdk_ceph.sh made for such a pool: ceph_create_node_group names
+ * it after the group, ceph_create_group_ssdpool after the pool -- except for the
+ * built-in SSD pool, whose type is the built-in one with -ssd.
+ */
+static std::string
+NodeGroupPoolVolumeType(const std::string& pool)
+{
+    if (pool == std::string(VOLUME) + "-ssd") {
+        return BUILTIN_VOLUME_TYPE "-ssd";
+    }
+    if (pool.length() >= 5 && pool.compare(pool.length() - 5, 5, "-pool") == 0) {
+        return pool.substr(0, pool.length() - 5);
+    }
+
+    return pool;
+}
+
+/**
  * Set the storage backends.
  */
 static void
 SetStorageBackend(
     Configs& config,
     const std::string defaultVolumeType,
-    const std::vector<std::string>& storageTiers)
+    const std::vector<std::string>& storageTiers,
+    const std::vector<std::string>& nodeGroupPools)
 {
     // Opt an upgraded cluster's existing backends into Caracal's unsupported-driver
     // gate. Here, and not earlier: CINDER_BACKEND_DIR is settled by now (written by
@@ -881,6 +971,11 @@ SetStorageBackend(
      * a node group pool.
      */
     for (std::vector<std::string>::const_iterator it = storageTiers.begin(); it != storageTiers.end(); it++) {
+        AddCephPoolAsStorageBackend(config, *it);
+        enabledBackendLine << "," << *it;
+    }
+
+    for (std::vector<std::string>::const_iterator it = nodeGroupPools.begin(); it != nodeGroupPools.end(); it++) {
         AddCephPoolAsStorageBackend(config, *it);
         enabledBackendLine << "," << *it;
     }
@@ -1006,7 +1101,10 @@ StartCinderService(const bool enabled, const bool isHa, const bool isBootstrap, 
  * Create volume types.
  */
 static void
-CreateVolumeTypes(const TuningStringArray& storageBackends, const std::vector<std::string>& storageTiers)
+CreateVolumeTypes(
+    const TuningStringArray& storageBackends,
+    const std::vector<std::string>& storageTiers,
+    const std::vector<std::string>& nodeGroupPools)
 {
     std::stringstream typesLine;
     typesLine << BUILTIN_VOLUME_TYPE;
@@ -1034,6 +1132,10 @@ CreateVolumeTypes(const TuningStringArray& storageBackends, const std::vector<st
     for (std::vector<std::string>::const_iterator it = storageTiers.begin(); it != storageTiers.end(); it++) {
         typesLine << "," << *it;
         HexUtilSystemF(0, 0, HEX_SDK " os_volume_type_create %s %s", it->c_str(), it->c_str());
+    }
+
+    for (std::vector<std::string>::const_iterator it = nodeGroupPools.begin(); it != nodeGroupPools.end(); it++) {
+        typesLine << "," << NodeGroupPoolVolumeType(*it);
     }
 
     HexUtilSystemF(0, 0, HEX_SDK " os_volume_type_clear %s", typesLine.str().c_str());
@@ -1123,6 +1225,19 @@ Commit(bool modified, int dryLevel)
     // vetted once, so a rejected entry is reported once and every consumer below agrees
     const std::vector<std::string> storageTiers = CollectStorageTiers(s_storageTiers, s_storageBackends);
 
+    /**
+     * The node group and SSD pools are Cinder backends too, but no setting of this
+     * module lists them: ReconfigMain finds them in Ceph, so the commit has to as
+     * well, or it drops their backends and the type clear below deletes their
+     * volume types. A query Ceph did not answer keeps the ones cinder.conf already
+     * has -- taking it as "no pools" would do the same damage.
+     */
+    std::vector<std::string> nodeGroupPools;
+    if (!ListNodeGroupPools(nodeGroupPools)) {
+        HexLogWarning("Ceph could not list its pools; keeping the node group pools already in %s", CONF);
+        nodeGroupPools = ConfiguredNodeGroupPools(s_storageBackends);
+    }
+
     std::string cinderPass = GetSaltKey(s_saltkey, s_cinderPass.newValue(), s_seed.newValue());
     std::string dbPass = GetSaltKey(s_saltkey, s_dbPass.newValue(), s_seed.newValue());
     std::string mqPass = GetSaltKey(s_saltkey, s_mqPass.newValue(), s_seed.newValue());
@@ -1171,9 +1286,9 @@ Commit(bool modified, int dryLevel)
         SetNovaInfo(mainConfig, sharedId, s_cubeRegion, domain, novaPass);
         SetCeph(mainConfig, virshSecret);
         if (s_volumeTypeDefault.newValue() != "") {
-            SetStorageBackend(mainConfig, s_volumeTypeDefault, storageTiers);
+            SetStorageBackend(mainConfig, s_volumeTypeDefault, storageTiers, nodeGroupPools);
         } else {
-            SetStorageBackend(mainConfig, BUILTIN_VOLUME_TYPE, storageTiers);
+            SetStorageBackend(mainConfig, BUILTIN_VOLUME_TYPE, storageTiers, nodeGroupPools);
         }
         SetBackup(
             mainConfig,
@@ -1232,6 +1347,9 @@ Commit(bool modified, int dryLevel)
     for (std::vector<std::string>::const_iterator it = storageTiers.begin(); it != storageTiers.end(); it++) {
         enabledHostLine << "," << BUILTIN_STORAGE_HOST << "@" << *it;
     }
+    for (std::vector<std::string>::const_iterator it = nodeGroupPools.begin(); it != nodeGroupPools.end(); it++) {
+        enabledHostLine << "," << BUILTIN_STORAGE_HOST << "@" << *it;
+    }
     HexUtilSystemF(
         0,
         0,
@@ -1241,7 +1359,7 @@ Commit(bool modified, int dryLevel)
 
     // create the volume type
     if (s_bStorageBackendChanged)
-        CreateVolumeTypes(s_storageBackends, storageTiers);
+        CreateVolumeTypes(s_storageBackends, storageTiers, nodeGroupPools);
 
     return true;
 }
