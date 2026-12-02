@@ -109,7 +109,7 @@ NEUTRON_VPNAAS_DASHBOARD_VER := 12.0.0
 # neutron-vpnaas comes from PyPI, as it has since the caracal hop retired the
 # bigstack-oss fork. 2025.1 also took upstream most of the libreswan 4.x adaptation that
 # hop had to carry, so $(NEUTRON_VPNAAS_PATCHDIR) is down to the detailed-logging
-# option libreswan 4 renamed; see the note there.
+# option libreswan 4 renamed and the ipsec config-update fix; see the note there.
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
@@ -383,6 +383,12 @@ rootfs_install::
 #   stays PENDING_CREATE. Drop it once upstream stops depending on the event there.
 # - neutron-vpnaas' libreswan_ipsec.py: libreswan 4.x renamed pluto's detailed-logging
 #   option, and config_neutron.cpp turns detailed logging on.
+# - neutron-vpnaas' ipsec.py.patch: upstream 5fbd2cad7 and its follow-up eab0f4e69 (bug
+#   2127166, 28.0.0, not backported to 2025.1). sync() looked the RPC router dict up by
+#   router_id instead of id, so a router whose pluto already ran never got its
+#   ipsec.conf rewritten: disabling a site connection left the tunnel up, and a
+#   connection added to that router stayed PENDING_CREATE. The follow-up keeps the dict
+#   out of self.routers, where report_status expects a RouterInfo.
 # - *.py.patch for common/ovn/constants.py, plugins/ml2/plugin.py and the ovn mech_driver,
 #   maintenance, ovn_client and ovsdb_monitor modules: upstream c65c18a6d2 (bug 2144312),
 #   keeps OVN virtual ports (Octavia VIPs) unbound so failover re-parents them.
@@ -398,7 +404,15 @@ rootfs_install::
 	$(Q)[ ! -d $(NEUTRON_PATCHDIR) ] || { cd $(NEUTRON_PATCHDIR) && find . -type f ! -name '*.patch' ! -name '*.orig' \
 		! -name '*.pyc' ! -path '*/__pycache__/*' | \
 		while read f; do install -D -m 644 "$$f" $(NEUTRON_SRCDIR)/"$$f"; done; }
-	$(Q)[ -d $(NEUTRON_VPNAAS_PATCHDIR) ] && cp -rf $(NEUTRON_VPNAAS_PATCHDIR)/* $(NEUTRON_VPNAAS_SRCDIR)/ || /bin/true
+	$(Q)set -e; for p in $$(find $(NEUTRON_VPNAAS_PATCHDIR) -name '*.py.patch' 2>/dev/null | sort); do \
+		rel=$${p#$(NEUTRON_VPNAAS_PATCHDIR)/}; tgt=$(NEUTRON_VPNAAS_SRCDIR)/$${rel%.patch}; \
+		echo "  PATCH $${rel%.patch}"; \
+		patch --forward --no-backup-if-mismatch -r - "$$tgt" < "$$p" \
+			|| { echo "neutron-vpnaas: failed to apply $$p to $$tgt" >&2; exit 1; }; \
+	done
+	$(Q)[ ! -d $(NEUTRON_VPNAAS_PATCHDIR) ] || { cd $(NEUTRON_VPNAAS_PATCHDIR) && find . -type f ! -name '*.patch' ! -name '*.orig' \
+		! -name '*.pyc' ! -path '*/__pycache__/*' | \
+		while read f; do install -D -m 644 "$$f" $(NEUTRON_VPNAAS_SRCDIR)/"$$f"; done; }
 
 rootfs_install::
 	$(Q)for ns in $$(find $(ROOTDIR)/usr/lib/systemd/system/*neutron*.service) ; do sed -i /^Timeout*/d $$ns ; done
