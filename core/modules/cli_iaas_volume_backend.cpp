@@ -758,6 +758,23 @@ CLI_MODE_COMMAND(
     "get_storage <name>");
 
 /**
+ * Setting and deleting a storage call this node's cube-cos-api, which has no
+ * storage routes on a storage node, so they run on control nodes only.
+ *
+ * @return whether this node is a control node
+ */
+static bool
+storageOnControl()
+{
+    if (CubeHasRole(R_CONTROL)) {
+        return true;
+    }
+
+    std::cerr << "Error: external storages are set and deleted on a control node. Run this command there." << std::endl;
+    return false;
+}
+
+/**
  * Set a storage using a storage JSON. cube-cos-api applies it on every
  * control; this waits until its backend is up.
  *
@@ -793,6 +810,10 @@ SetStorageMain(int argc, const char** argv)
      */
     if (argc > 3) {
         return CLI_INVALID_ARGS;
+    }
+
+    if (!storageOnControl()) {
+        return CLI_FAILURE;
     }
 
     const std::string localDirectory = "/var/update";
@@ -940,6 +961,10 @@ DeleteStorageMain(int argc, const char** argv)
      */
     if (argc > 2) {
         return CLI_INVALID_ARGS;
+    }
+
+    if (!storageOnControl()) {
+        return CLI_FAILURE;
     }
 
     std::string name;

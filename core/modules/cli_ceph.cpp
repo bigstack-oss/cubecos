@@ -1484,6 +1484,19 @@ CephDeviceTierClassesOf(const std::vector<CephOsdRow>& chosen)
     return classes;
 }
 
+// Create and delete call this node's cube-cos-api, which has no storage routes
+// on a storage node, so they run on control nodes only.
+static bool
+CephDeviceTierOnControl()
+{
+    if (CubeHasRole(R_CONTROL)) {
+        return true;
+    }
+
+    CliPrintf("Device tiers are created and deleted on a control node. Run this command there.");
+    return false;
+}
+
 // Hand the work to hex_sdk without a shell. The name and the ids have already
 // been validated, so this is not the last line of defence -- but passing them
 // as separate arguments means a name that reaches this from somewhere else
@@ -1614,6 +1627,10 @@ CephDeviceTierCreate(int argc, const char** argv)
 {
     /* [0]="create" [1]=<tier name> [2...]=<osd id> */
     std::string tier;
+
+    if (!CephDeviceTierOnControl()) {
+        return CLI_FAILURE;
+    }
 
     if (argc > 1) {
         tier = argv[1];
@@ -1822,6 +1839,10 @@ CephDeviceTierDelete(int argc, const char** argv)
     /* [0]="delete" [1]=<tier name> */
     if (argc > 2) {
         return CLI_INVALID_ARGS;
+    }
+
+    if (!CephDeviceTierOnControl()) {
+        return CLI_FAILURE;
     }
 
     std::string tier;
