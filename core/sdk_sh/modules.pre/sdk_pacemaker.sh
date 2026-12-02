@@ -15,7 +15,7 @@ pacemaker_remote_nodes()
 pacemaker_remote_add()
 {
     local node=$1
-    local other out ctrl=0
+    local other out= i ctrl=0
 
     if hex_sdk remote_run $node hex_sdk is_control_node ; then
         ctrl=1
@@ -29,12 +29,22 @@ pacemaker_remote_add()
     for other in $(pacemaker_remote_nodes) ; do
         [ "x$other" = "x$node" ] || Quiet -n timeout $SRVSTO /usr/sbin/pcs host auth $other -u hacluster -p Cube0s!
     done
-    out=$(timeout $SRVSTO /usr/sbin/pcs cluster node add-remote $node 2>&1)
-    if [ $ctrl -eq 0 ] && ! pacemaker_remote_nodes | grep -qx "$node" ; then
-        # no resource: a running pacemaker_remote would only block the next add
-        log_error "pacemaker_remote_add: $node not added: $(echo $out)"
-        echo "Error: pacemaker_remote_add: $node not added: $(echo $out)" >&2
-        return 1
+    if [ $ctrl -eq 1 ] ; then
+        Quiet -n timeout $SRVSTO /usr/sbin/pcs cluster node add-remote $node
+    else
+        for i in 1 2 3 ; do
+            pacemaker_remote_nodes | grep -qx "$node" && break
+            # pcs refuses a node whose pacemaker_remote is already running
+            Quiet -n remote_run $node "systemctl stop pacemaker_remote"
+            out=$(timeout $SRVSTO /usr/sbin/pcs cluster node add-remote $node 2>&1) && break
+            [ $i -lt 3 ] && sleep 10
+        done
+        if ! pacemaker_remote_nodes | grep -qx "$node" ; then
+            # no resource: a running pacemaker_remote would only block the next add
+            log_error "pacemaker_remote_add: $node not added: $(echo $out)"
+            echo "Error: pacemaker_remote_add: $node not added: $(echo $out)" >&2
+            return 1
+        fi
     fi
     Quiet -n remote_run $node "systemctl enable --now pacemaker_remote"
     Quiet -n pcs resource cleanup $node
@@ -57,6 +67,12 @@ pacemaker_remote_add()
             sleep 15
         done
     fi
+}
+
+# 0 if the node is listed as RemoteOnline
+pacemaker_remote_online()
+{
+    timeout $SRVSTO /usr/sbin/pcs status 2>/dev/null | grep "RemoteOnline" | grep -q " $1 "
 }
 
 pacemaker_remote_remove()
