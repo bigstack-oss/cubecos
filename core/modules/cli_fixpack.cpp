@@ -8,6 +8,7 @@
 #include <hex/log.h>
 #include <hex/strict.h>
 
+#include <algorithm>
 #include <sstream>
 
 #define STORE_DIR "/var/fixpack"
@@ -226,19 +227,23 @@ InstallMain(int argc, const char** argv)
 
     bool usb = (dir == USB_MNT_DIR);
 
-    // default to the nodes that don't have this fixpack yet
+    // the nodes that don't have this fixpack yet: the default, and the only cluster nodes a
+    // named or typed list installs on
+    CliList missing;
+    std::string cmd = std::string(HEX_SDK) + " fixpack_missing_nodes " + HexBuildShellArg(fixpackpath);
+    if (CliPopulateList(missing, cmd.c_str()) != 0) {
+        CliPrintf("Unable to read the fixpack ID of %s", fixpackname.c_str());
+        UmountUsb(usb);
+        return CLI_SUCCESS;
+    }
+    CliList cluster;
+    CliPopulateList(cluster, "cubectl node list -j | jq -r .[].hostname");
+
     std::string nodes;
     if (argc == 4) {
         nodes = argv[3];
     }
     else {
-        CliList missing;
-        std::string cmd = std::string(HEX_SDK) + " fixpack_missing_nodes " + HexBuildShellArg(fixpackpath);
-        if (CliPopulateList(missing, cmd.c_str()) != 0) {
-            CliPrintf("Unable to read the fixpack ID of %s", fixpackname.c_str());
-            UmountUsb(usb);
-            return CLI_SUCCESS;
-        }
         if (missing.size() == 0) {
             CliPrintf("Fixpack %s is already installed on every node.", fixpackname.c_str());
             UmountUsb(usb);
@@ -268,6 +273,11 @@ InstallMain(int argc, const char** argv)
             CliPrintf("Invalid node name: %s", node.c_str());
             ret |= CONFIG_EXIT_FAILURE;
             break;
+        }
+        if (std::find(cluster.begin(), cluster.end(), node) != cluster.end() &&
+            std::find(missing.begin(), missing.end(), node) == missing.end()) {
+            CliPrintf("Fixpack %s is already installed on %s.", fixpackname.c_str(), node.c_str());
+            continue;
         }
         int r = InstallOnNode(node, fixpackpath, fixpackname);
         ret |= r;
