@@ -1636,16 +1636,31 @@ fixpack_sync()
 }
 
 # Gate before a fixpack changes this node; hex_fixpack_install calls it and refuses the install
-# when it fails. An install records its change in this node's git (fixpack_sync). That record is
-# lost, or swept into the next fixpack's commit, unless:
+# when it fails. It has sourced the fixpack's fixpack.info, so FIXPACK_ID is the one being
+# installed: refused when this node's history has it installed, since a second install would
+# push a second rollback point holding the already-changed files. An install also records its
+# change in this node's git (fixpack_sync). That record is lost, or swept into the next
+# fixpack's commit, unless:
 #   - no other git is running, and no killed one left /.git/index.lock behind;
 #   - a commit identity resolves in this process (an admin login runs hex_cli with HOME=/tmp);
 #   - no tracked file is modified yet, so the commit holds this fixpack's change only.
 # Prints each problem and how to fix it, then returns 1. A node without a git repository (not set
-# up yet) passes: there is no record to keep.
+# up yet) passes the git checks: there is no record to keep.
 fixpack_precheck()
 {
     local r=0 dirty wt=${CUBE_GIT_WORKTREE:-/}
+    if [ -n "${FIXPACK_ID:-}" ] ; then
+        if ! /usr/sbin/hex_config fixpack_get_history >/dev/null 2>&1 ; then
+            echo "- this node's fixpack history cannot be read, so it may already have $FIXPACK_NAME."
+            echo "  See what 'hex_config fixpack_get_history' reports, and retry once it lists the history."
+            return 1
+        fi
+        if hex_sdk fixpack_installed | grep -qxF "$FIXPACK_ID" ; then
+            echo "- fixpack $FIXPACK_NAME ($FIXPACK_ID) is already installed on this node."
+            echo "  To install it again, roll it back first."
+            return 1
+        fi
+    fi
     git -C $wt rev-parse --git-dir >/dev/null 2>&1 || return 0
     if [ -e $wt/.git/index.lock ] ; then
         echo "- /.git/index.lock exists: another git is running, or one was killed."
