@@ -1,4 +1,4 @@
-## [3.1.10](https://github.com/bigstack-oss/cubecos/releases/tag/v3.1.10) - 2026-09-03
+## [3.1.10](https://github.com/bigstack-oss/cubecos/releases/tag/v3.1.10) - 2026-12-10
 
 ### <!-- 0 -->:rocket: New Features
 
