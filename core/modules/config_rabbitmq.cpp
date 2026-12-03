@@ -16,6 +16,7 @@
 
 #include <cluster.hpp>
 #include <cube/systemd_util.h>
+#include <filesystem.hpp>
 
 #include "include/role_cubesys.h"
 
@@ -197,13 +198,11 @@ WriteEpmdListen(const std::string& myip)
         return;
     }
 
-    FILE *fout = fopen(EPMD_DROPIN, "w");
-    if (!fout) {
-        HexLogError("Unable to write %s", EPMD_DROPIN);
+    std::string fsError;
+    if (!WriteFile(fsError, EPMD_DROPIN, { want })) {
+        HexLogError("%s", fsError.c_str());
         return;
     }
-    fprintf(fout, "%s", want.c_str());
-    fclose(fout);
 
     HexUtilSystemF(0, 0, "systemctl stop %s", NAME);
     HexUtilSystemF(0, 0, "systemctl daemon-reload");

@@ -19,6 +19,7 @@
 
 #include <cluster.hpp>
 #include <cube/systemd_util.h>
+#include <filesystem.hpp>
 
 #include "include/role_cubesys.h"
 #include "mysql_util.h"
@@ -421,13 +422,11 @@ WriteCheckListen(const std::string& myip)
         return;
     }
 
-    FILE *fout = fopen(CHECK_DROPIN, "w");
-    if (!fout) {
-        HexLogError("Unable to write %s", CHECK_DROPIN);
+    std::string fsError;
+    if (!WriteFile(fsError, CHECK_DROPIN, { want })) {
+        HexLogError("%s", fsError.c_str());
         return;
     }
-    fprintf(fout, "%s", want.c_str());
-    fclose(fout);
 
     HexUtilSystemF(0, 0, "systemctl daemon-reload");
     HexUtilSystemF(0, 0, "systemctl try-restart %s", CHECK_SOCKET);
