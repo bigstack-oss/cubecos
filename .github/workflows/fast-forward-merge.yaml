@@ -1,18 +1,38 @@
 name: Fast Forward Merge
 
+# Merges a pull request by fast-forwarding its base branch to the pull request's head commit, so
+# the commits land with their SHAs and signatures unchanged. Ask for it in either of two ways:
+#
+# - Add the `done` label. This runs on `pull_request`, which reads this file from the pull
+#   request's merge ref, so the base branch must carry this version of the file.
+# - Comment `/fast-forward`. This runs on `issue_comment`, which reads this file from the default
+#   branch, so it works for any base branch. The commenter needs write access.
+#
+# `pull_request_target` is not used: GitHub blocks it by default on public repositories since
+# 2026-12-02 (#2470).
+
 on:
-  pull_request_target:
+  pull_request:
     types:
       - labeled
+  issue_comment:
+    types:
+      - created
 
 permissions:
   contents: read
 
 jobs:
   merge:
+    if: >-
+      (github.event_name == 'pull_request' && github.event.label.name == 'done') ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+       startsWith(github.event.comment.body, '/fast-forward'))
     permissions:
-      contents: write  # for Git to git push
-    if: ${{ github.event.label.name == 'done' && github.event.pull_request.mergeable == true }}
+      contents: write       # push the base branch
+      pull-requests: write  # explain a refused merge on the pull request
+    concurrency:
+      group: fast-forward-merge-${{ github.event.pull_request.number || github.event.issue.number }}
     runs-on: ubuntu-latest
     steps:
       - name: Harden the runner (Audit all outbound calls)
@@ -20,18 +40,85 @@ jobs:
         with:
           egress-policy: audit
 
-      - name: Check Out PR Target Branch
+      - name: Check the request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+          COMMENTER: ${{ github.event.comment.user.login }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+        run: |
+          set -euo pipefail
+          refuse() { echo "$1" > "$RUNNER_TEMP/refused"; echo "::error::$1"; exit 1; }
+
+          if [ "$EVENT" = issue_comment ]; then
+            command=$(printf '%s\n' "$COMMENT_BODY" | head -n 1 | tr -d '\r' |
+              sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+            if [ "$command" != /fast-forward ]; then
+              echo "The comment's first line is not /fast-forward; nothing to do."
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            permission=$(gh api "repos/$REPO/collaborators/$COMMENTER/permission" --jq .permission)
+            case "$permission" in
+              admin|write) ;;
+              *) refuse "@$COMMENTER has $permission access; /fast-forward needs write access." ;;
+            esac
+          fi
+
+          gh api "repos/$REPO/pulls/$PR_NUMBER" > "$RUNNER_TEMP/pr.json"
+          if [ "$(jq -r .merged "$RUNNER_TEMP/pr.json")" = true ]; then
+            echo "Pull request #$PR_NUMBER is already merged; nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [ "$(jq -r .state "$RUNNER_TEMP/pr.json")" = open ] ||
+            refuse "Pull request #$PR_NUMBER is closed."
+          [ "$(jq -r .head.repo.full_name "$RUNNER_TEMP/pr.json")" = "$REPO" ] ||
+            refuse "The head branch is in a fork; only branches of $REPO can be fast-forwarded."
+          {
+            echo "base=$(jq -r .base.ref "$RUNNER_TEMP/pr.json")"
+            echo "head=$(jq -r .head.ref "$RUNNER_TEMP/pr.json")"
+            echo "sha=$(jq -r .head.sha "$RUNNER_TEMP/pr.json")"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Check out the base branch
+        if: steps.pr.outputs.skip != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.base.ref }}
+          ref: ${{ steps.pr.outputs.base }}
           fetch-depth: 0 # fetches all history for all branches and tags
-      - name: Merge
-        env: 
-          TOPIC_BRANCH: ${{ github.head_ref }}
-          BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
+
+      - name: Fast-forward the base branch
+        if: steps.pr.outputs.skip != 'true'
+        env:
+          BASE_REF: ${{ steps.pr.outputs.base }}
+          HEAD_REF: ${{ steps.pr.outputs.head }}
+          HEAD_SHA: ${{ steps.pr.outputs.sha }}
         run: |
-          git fetch origin $TOPIC_BRANCH
-          git checkout $BASE_BRANCH
-          git branch
-          git merge --ff-only origin/$TOPIC_BRANCH
-          git push origin $BASE_BRANCH
+          set -euo pipefail
+          refuse() { echo "$1" > "$RUNNER_TEMP/refused"; echo "::error::$1"; exit 1; }
+
+          # Fetch the head's objects only; nothing from the pull request is checked out or run.
+          git fetch --no-tags origin "refs/heads/$HEAD_REF"
+          fetched=$(git rev-parse FETCH_HEAD)
+          [ "$fetched" = "$HEAD_SHA" ] ||
+            refuse "$HEAD_REF moved to $fetched after the request was made (at $HEAD_SHA); ask again."
+          git merge-base --is-ancestor "origin/$BASE_REF" "$HEAD_SHA" ||
+            refuse "$BASE_REF has commits that $HEAD_REF lacks; rebase $HEAD_REF onto $BASE_REF and ask again."
+          git push origin "$HEAD_SHA:refs/heads/$BASE_REF"
+
+      - name: Explain a refused merge
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          reason=$(cat "$RUNNER_TEMP/refused" 2>/dev/null || echo "The fast-forward merge failed.")
+          printf 'Fast-forward merge not done: %s\n\nRun: %s\n' "$reason" "$RUN_URL" > "$RUNNER_TEMP/comment.md"
+          gh api "repos/$REPO/issues/$PR_NUMBER/comments" -F body=@"$RUNNER_TEMP/comment.md" > /dev/null
