@@ -390,7 +390,8 @@ advisor_own_targets()
     echo "cube-cos $dash"
     echo "cube-cos-idp $addr:10443"
     echo "cube-cos-skyline $addr:9999"
-    echo "cube-cos-ceph $addr:7443"
+    # The ceph dashboard needs no entry: its link and its SAML consumer are on
+    # haproxy's /ceph/, on the dashboard's own port.
     # Skyline's federated login leaves Skyline for keystone and then mellon.
     # Companions of cube-cos-skyline, but dialled by name, so each is listed.
     echo "cube-cos-keystone $addr:5000"
