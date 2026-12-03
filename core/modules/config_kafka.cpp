@@ -159,6 +159,10 @@ UpdateCfg(bool ha, const std::string hostname, const std::string sharedId,
         HexSystemF(0, "echo \"0\" > %s", ZK_ID);
 
         zkCfg[GLOBAL_SEC]["autopurge.purgeInterval"] = "24";
+        // the client port (2181) on the management address, on every topology: kafka's
+        // zookeeper.connect below, octavia's jobboard and the health checks' nc all reach it
+        // there; without this a single node or a cluster of fewer than 3 controls bound 0.0.0.0
+        zkCfg[GLOBAL_SEC]["clientPortAddress"] = ctrlIp;
         // envi is here for octavia, not for kafka. The octavia amphorav2 jobboard
         // is a taskflow zookeeper job board (see config_octavia.cpp), and kazoo
         // reads the server version out of the envi four-letter word before it will
@@ -186,7 +190,6 @@ UpdateCfg(bool ha, const std::string hostname, const std::string sharedId,
                     if (csize >= 3) {
                         // zookeeper requires at least 3 nodes to form a quorum
                         HexSystemF(0, "echo \"%lu\" > %s", i, ZK_ID);
-                        zkCfg[GLOBAL_SEC]["clientPortAddress"] = ctrlIp;
                     }
                     kafkaCfg[GLOBAL_SEC]["broker.id"] = std::to_string(i);
                     HexSystemF(0, "echo \"broker.id=%lu\" >> %s", i, KAFKA_META);
