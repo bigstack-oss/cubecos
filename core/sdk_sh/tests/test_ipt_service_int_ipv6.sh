@@ -1,7 +1,8 @@
 #!/bin/bash
 #
 # Unit test for _set_ip6t_service_int (../modules/sdk_network.sh): the ports SERVICE-INT drops
-# that also listen on IPv6 -- pcsd, zookeeper, lachesis's metrics and haproxy's galera check --
+# that also listen on IPv6 -- pcsd, zookeeper, lachesis's metrics, haproxy's galera check and
+# cube-cos-api's mDNS --
 # are dropped there too, for every source but loopback, by a chain that goes first in ip6tables'
 # INPUT and is hooked in once. Every port it drops is one the IPv4 chain drops, and network_ipt_serviceint
 # builds both.
@@ -40,15 +41,15 @@ run n n
 chk "a new chain is created" "$(grep -c '^-N SERVICE-INT$' "$T/calls")" "1"
 chk "  and flushed" "$(grep -c '^-F SERVICE-INT$' "$T/calls")" "1"
 chk "  accepts loopback first, as the IPv4 chain does" "$(rules | head -1)" "-i lo -j ACCEPT"
-chk "  then drops pcsd, zookeeper, lachesis and the galera check" "$(rules | tail -n +2 | tr '\n' ';')" \
-    "-p tcp --dport 2224 -j DROP;-p tcp --dport 2181 -j DROP;-p tcp --dport 9090 -j DROP;-p tcp --dport 13306 -j DROP;"
+chk "  then drops pcsd, zookeeper, lachesis, the galera check and mDNS" "$(rules | tail -n +2 | tr '\n' ';')" \
+    "-p tcp --dport 2224 -j DROP;-p tcp --dport 2181 -j DROP;-p tcp --dport 9090 -j DROP;-p tcp --dport 13306 -j DROP;-p udp --dport 5353 -j DROP;"
 chk "  and accepts nothing else" "$(rules | grep -c -v -E -- '-j DROP$|^-i lo -j ACCEPT$')" "0"
 chk "  hooked first in INPUT" "$(grep -c '^-I INPUT 1 -j SERVICE-INT$' "$T/calls")" "1"
 chk "  and only through -I" "$(grep -c '^-A INPUT' "$T/calls")" "0"
 
 run y y
 chk "a rebuild flushes the existing chain without creating it" "$(grep -c '^-N SERVICE-INT$' "$T/calls") $(grep -c '^-F SERVICE-INT$' "$T/calls")" "0 1"
-chk "  keeps loopback and the same four drops" "$(rules | wc -l)" "5"
+chk "  keeps loopback and the same five drops" "$(rules | wc -l)" "6"
 chk "  and does not hook it twice" "$(grep -c '^-I INPUT' "$T/calls")" "0"
 
 # Every IPv6 drop is a port the IPv4 chain drops for all but the cluster's own nodes

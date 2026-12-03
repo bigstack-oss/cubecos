@@ -337,8 +337,11 @@ _set_ipt_service_int()
     iptables -A $chain -p tcp --dport 9100 -j DROP # drop haproxy's stats page, except for internal nodes
     iptables -A $chain -p tcp --dport 2224 -j DROP # drop pcsd, except for internal nodes
     iptables -A $chain -p tcp --match multiport --dports 2181,9095 -j DROP # drop zookeeper and kafka, except for internal nodes
-    # OpenSearch Dashboards (5601) and the ceph dashboard (7443) stay open: users reach both
-    # directly -- skyline's Trace link opens :5601, and the ceph shortcut and its SAML login use :7443
+    # users reach both dashboards through haproxy (/ceph/, /opensearch-dashboards), and
+    # OpenSearch Dashboards (5601) listens on loopback only
+    iptables -A $chain -p tcp --match multiport --dports 7442,7443 -j DROP # drop the ceph dashboard (each mgr, and haproxy-ha's VIP listener), except for internal nodes
+    iptables -A $chain -p tcp --match multiport --dports 8086,8890,9092 -j DROP # drop influxdb, the swift frontend and the kapacitor write proxy behind haproxy, except for internal nodes -- only cluster nodes call them
+    iptables -A $chain -p udp --dport 5353 -j DROP # drop cube-cos-api's mDNS peer discovery, except for internal nodes -- go-micro joins its group on every interface
     iptables -A $chain -p tcp --dport 9090 -j DROP # drop lachesis's metrics, except for internal nodes
     iptables -A $chain -p tcp --match multiport --dports 953,5354 -j DROP # drop named's rndc and designate-mdns (zone transfers of every zone), except for internal nodes -- only the controls use them
 
@@ -377,6 +380,7 @@ _set_ip6t_service_int()
     ip6tables -A $chain -p tcp --dport 2181 -j DROP # zookeeper
     ip6tables -A $chain -p tcp --dport 9090 -j DROP # lachesis's metrics
     ip6tables -A $chain -p tcp --dport 13306 -j DROP # haproxy's galera check (galera-check.socket)
+    ip6tables -A $chain -p udp --dport 5353 -j DROP # cube-cos-api's mDNS peer discovery
 
     ip6tables -C INPUT -j $chain 2>/dev/null || ip6tables -I INPUT 1 -j $chain
 }

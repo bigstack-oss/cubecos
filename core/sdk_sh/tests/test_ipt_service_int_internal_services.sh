@@ -3,14 +3,15 @@
 # Unit test for the cluster-internal service rules in _set_ipt_service_int
 # (../modules/sdk_network.sh): the OVS/OVN databases, RabbitMQ's epmd and prometheus endpoint,
 # the exporters prometheus scrapes, haproxy's stats page, pcsd, zookeeper and kafka, lachesis's
-# metrics, and named's rndc and designate-mdns, which only the controls use.
+# metrics, named's rndc and designate-mdns, which only the controls use, the ceph dashboard,
+# influxdb, the swift frontend and the kapacitor write proxy behind haproxy, and cube-cos-api's mDNS.
 #
 # Each is used only from the cluster's own nodes, so SERVICE-INT drops it for every source but
 # the allowlist (lo, controller.ip, control.vip, the `cubectl node list` addresses) and the
 # operator's rules. k3s is left alone: its pods reach 6443 and 10250 from the pod network, which
-# the allowlist does not cover. DNS (53) stays open: tenant VMs use the cluster's named. The two
-# dashboards stay open: skyline's Trace link opens OpenSearch Dashboards on 5601, and the ceph
-# shortcut and its SAML login use 7443.
+# the allowlist does not cover. DNS (53) stays open: tenant VMs use the cluster's named. Users reach
+# both dashboards through haproxy (/ceph/, /opensearch-dashboards), and OpenSearch Dashboards (5601)
+# listens on loopback only, so it needs no rule.
 #
 # Self-contained: extracts only the function, records iptables calls instead of
 # running them, and points its hex_tuning lookups at a fixture, so it needs no node.
@@ -67,7 +68,10 @@ RULES=('-p tcp --match multiport --dports 6640,6641,6642 -j DROP'
        '-p tcp --dport 2224 -j DROP'
        '-p tcp --match multiport --dports 2181,9095 -j DROP'
        '-p tcp --dport 9090 -j DROP'
-       '-p tcp --match multiport --dports 953,5354 -j DROP')
+       '-p tcp --match multiport --dports 953,5354 -j DROP'
+       '-p tcp --match multiport --dports 7442,7443 -j DROP'
+       '-p tcp --match multiport --dports 8086,8890,9092 -j DROP'
+       '-p udp --dport 5353 -j DROP')
 
 run "${BASE[@]}" 'cubesys.management=eth0' 'net.if.addr.eth0=10.32.150.1' 'net.if.mask.eth0=255.255.0.0'
 for DROP in "${RULES[@]}" ; do
@@ -84,12 +88,12 @@ for DROP in "${RULES[@]}" ; do
     chk "3 [$DROP] before the etcd drop"     "$(before "$DROP" "$ETCD")" "y"
 done
 
-# 4. nothing opens these ports, and k3s (6443, 10250, its etcd on 2379/2380), DNS (53) and the
-#    OpenSearch and ceph dashboards (5601, 7443) are not dropped
-for p in 6640 6641 6642 4369 15692 9117 9150 9283 9290 9587 9100 2224 2181 9095 9090 953 5354 ; do
+# 4. nothing opens these ports, and k3s (6443, 10250, its etcd on 2379/2380), DNS (53) and
+#    OpenSearch Dashboards (5601, on loopback) are not dropped
+for p in 6640 6641 6642 4369 15692 9117 9150 9283 9290 9587 9100 2224 2181 9095 9090 953 5354 7442 7443 8086 8890 9092 5353 ; do
     chk "4 no accept for $p"                 "$(grep -cE -- "--dports? ([0-9]+[,:])*$p\b.*-j ACCEPT" "$T/rules")" "0"
 done
-for p in 6443 10250 2379 2380 53 5601 7443 ; do
+for p in 6443 10250 2379 2380 53 5601 ; do
     chk "4 $p not dropped"                   "$(grep -cE -- "--dports? ([0-9]+[,:])*$p\b.*-j DROP" "$T/rules")" "0"
 done
 
