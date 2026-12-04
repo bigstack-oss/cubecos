@@ -92,6 +92,16 @@ GetIngestPassword(
     const std::string& seed,
     const std::string& caller);
 
+// The URL of the ingest on the cluster's shared address: the VIP, or the only control's
+// management address. The datacenter in the path is named as hex_sdk names it, cubesys.controller
+// or else the hostname; the ingest does not read it. precision is that of the caller's timestamps.
+std::string
+GetIngestUrl(
+    const std::string& sharedId,
+    const std::string& controller,
+    const std::string& hostname,
+    const std::string& precision);
+
 std::string
 GetControlId(
     bool isCtrl,
