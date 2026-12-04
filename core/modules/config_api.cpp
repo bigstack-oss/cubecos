@@ -59,6 +59,26 @@ CONFIG_GLOBAL_STR_REF(PUBLIC_HOST);
 // rotate daily and enable copytruncate
 static LogRotateConf log_conf(API_NAME, "/var/log/cube-cos-api/*.log", DAILY, 128, 0, true);
 
+// The module's own tunings. Without a parse function a settings commit saw api.* change but
+// never read the values, so api.s3.secret kept its default. The values are secrets, so they
+// stay out of the log.
+static bool
+Parse(const char* name, const char* value, bool isNew)
+{
+    TuneStatus s = ParseTune(name, value, isNew);
+    if (s == TUNE_INVALID_NAME) {
+        HexLogWarning("Unknown settings name \"%s\" ignored", name);
+        return true;
+    }
+
+    if (s == TUNE_INVALID_VALUE) {
+        HexLogError("Invalid settings value for \"%s\"", name);
+        return false;
+    }
+
+    return true;
+}
+
 static bool
 ParseCube(const char* name, const char* value, bool isNew)
 {
@@ -145,7 +165,7 @@ Commit(bool modified, int dryLevel)
     return SystemdCommitService(true, API_NAME, true);
 }
 
-CONFIG_MODULE(api, 0, 0, 0, 0, Commit);
+CONFIG_MODULE(api, 0, Parse, 0, 0, Commit);
 CONFIG_REQUIRES(api, cube_scan);
 // api_s3_user_setup drives the openstack CLI, so keystone must already be serving.
 // api already sorted after it through apache2; this states the reason.
