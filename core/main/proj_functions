@@ -1496,7 +1496,8 @@ live_migration_gate()
                 *)
                     repaired="$repaired $why"
                     log_warning "live_migration_gate: $drain blocked on '$why', attempting repair"
-                    Quiet -n influx_event "insert health,component=live_migration_gate,node=$HOSTNAME,code=0 description=\"repairing\",detail=\"$why\""
+                    # not through Quiet: its eval splits the line and drops its quotes
+                    influx_event "insert health,component=live_migration_gate,node=$HOSTNAME,code=0 description=\"repairing\",detail=\"$why\""
                     _live_migration_repair "$why"
                     continue
                     ;;
