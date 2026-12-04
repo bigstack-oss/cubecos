@@ -13,6 +13,7 @@ ERRCODES_SRC="${ERRCODES_SRC:-$DIR/../modules/errcodes}"
 src="$(cat "$SRC")"
 for f in health_opensearch-dashboards_check health_opensearch-dashboards_repair \
     health_errcode_lookup _health_dashboards_http _health_dashboards_lost_alias \
+    _health_dashboards_restart_repair _health_dashboards_alias_repair \
     _health_opensearch-dashboards_auto_repair ; do
     fn="$(echo "$src" | awk -v name="$f" '$0 ~ "^" name "\\(\\)" {found=1} found {print} found && /^}/ {exit}')"
     if [ -n "$fn" ] ; then
@@ -26,9 +27,10 @@ for f in health_opensearch-dashboards_check health_opensearch-dashboards_repair 
     fi
 done
 # Missing helpers on the old source must produce assertion failures, not errors.
-if ! declare -F _health_opensearch-dashboards_auto_repair >/dev/null ; then
-    _health_opensearch-dashboards_auto_repair() { return 0 ; }
-fi
+for f in _health_opensearch-dashboards_auto_repair _health_dashboards_restart_repair \
+    _health_dashboards_alias_repair ; do
+    declare -F "$f" >/dev/null || eval "$f() { return 0 ; }"
+done
 lookup="$(declare -f health_errcode_lookup)"
 
 pass=0 fail=0
@@ -205,6 +207,28 @@ ERR_CODE=2
 _health_opensearch-dashboards_auto_repair
 chk "9 code 2 posts" "$(posts)" 0
 chk "9 code 2 restarts" "$(restarts)" 0
+
+# 9b. Auto repair of code 3 runs the alias repair alone: a control that does not
+# answer is left to the manual repair.
+stuck
+STATUS_c2=000 ERR_CODE=3
+_health_opensearch-dashboards_auto_repair
+chk "9b posts" "$(posts)" 1
+chk "9b restart" "$(grep '^restart ' "$LOG")" 'restart c1 opensearch-dashboards'
+
+# 9c. Each repair runs on its own.
+stuck
+STATUS_c2=000
+_health_dashboards_restart_repair
+chk "9c restart repair restart" "$(grep '^restart ' "$LOG")" 'restart c2 opensearch-dashboards'
+chk "9c restart repair posts" "$(posts)" 0
+stuck
+# shellcheck disable=SC2034
+STATUS_c2=000
+_health_dashboards_alias_repair
+chk "9c alias repair posts" "$(posts)" 1
+chk "9c alias repair restart" "$(grep '^restart ' "$LOG")" 'restart c1 opensearch-dashboards'
+chk "9c alias repair import" "$(grep -c '^reqid_search$' "$LOG")" 1
 
 # 10. A newer .kibana_N that survived gets the alias, not .kibana_1: pointing it at
 # .kibana_1 would make Dashboards try to create the existing next index again.

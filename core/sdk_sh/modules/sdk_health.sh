@@ -4602,10 +4602,9 @@ health_opensearch-dashboards_check()
     _health_fail_log
 }
 
-health_opensearch-dashboards_repair()
+# Restarts Dashboards on every control where it is stopped or does not answer.
+_health_dashboards_restart_repair()
 {
-    local url=${OPENSEARCH_URL:-http://localhost:9200}
-    local index reply waited
     for node in "${CUBE_NODE_CONTROL_HOSTNAMES[@]}" ; do
         if ! is_remote_running $node opensearch-dashboards ; then
             remote_systemd_restart $node opensearch-dashboards
@@ -4614,36 +4613,48 @@ health_opensearch-dashboards_repair()
             remote_systemd_restart $node opensearch-dashboards
         fi
     done
+}
 
-    if index=$(_health_dashboards_lost_alias) ; then
-        log_error "opensearch-dashboards lost the .kibana alias, pointing it back to $index"
-        reply=$($CURL -s -m 30 -X POST -H 'Content-Type: application/json' \
-            -d "{\"actions\":[{\"add\":{\"index\":\"$index\",\"alias\":\".kibana\"}}]}" \
-            "$url/_aliases" 2>/dev/null)
-        if ! echo "$reply" | jq -e '.acknowledged == true' >/dev/null 2>&1 ; then
-            log_error "opensearch-dashboards failed to restore the .kibana alias: $reply"
-            return 1
-        fi
-        # Adding the alias alone leaves running instances waiting. Restart one to
-        # migrate the index if it needs to; the others follow without a restart.
-        remote_systemd_restart $HOSTNAME opensearch-dashboards
-        for ((waited=0; waited<120; waited+=5)) ; do
-            if [ "$(_health_dashboards_http "$HOSTNAME")" = 200 ] ; then
-                opensearch_ops_reqid_search >/dev/null 2>&1
-                return 0
-            fi
-            sleep 5
-        done
-        log_error "opensearch-dashboards on $HOSTNAME is not ready 120s after restoring the .kibana alias"
+# Points a lost .kibana alias back to the newest .kibana_N; does nothing when the
+# alias is not lost (see _health_dashboards_lost_alias).
+_health_dashboards_alias_repair()
+{
+    local url=${OPENSEARCH_URL:-http://localhost:9200}
+    local index reply waited
+    index=$(_health_dashboards_lost_alias) || return 0
+    log_error "opensearch-dashboards lost the .kibana alias, pointing it back to $index"
+    reply=$($CURL -s -m 30 -X POST -H 'Content-Type: application/json' \
+        -d "{\"actions\":[{\"add\":{\"index\":\"$index\",\"alias\":\".kibana\"}}]}" \
+        "$url/_aliases" 2>/dev/null)
+    if ! echo "$reply" | jq -e '.acknowledged == true' >/dev/null 2>&1 ; then
+        log_error "opensearch-dashboards failed to restore the .kibana alias: $reply"
         return 1
     fi
+    # Adding the alias alone leaves running instances waiting. Restart one to
+    # migrate the index if it needs to; the others follow without a restart.
+    remote_systemd_restart $HOSTNAME opensearch-dashboards
+    for ((waited=0; waited<120; waited+=5)) ; do
+        if [ "$(_health_dashboards_http "$HOSTNAME")" = 200 ] ; then
+            opensearch_ops_reqid_search >/dev/null 2>&1
+            return 0
+        fi
+        sleep 5
+    done
+    log_error "opensearch-dashboards on $HOSTNAME is not ready 120s after restoring the .kibana alias"
+    return 1
+}
+
+health_opensearch-dashboards_repair()
+{
+    _health_dashboards_restart_repair
+    _health_dashboards_alias_repair
 }
 
 _health_opensearch-dashboards_auto_repair()
 {
     # Codes 1 and 2 keep having no auto repair; only one control acts.
     if [ "$ERR_CODE" = 3 ] && [ "$HOSTNAME" = "${CUBE_NODE_CONTROL_HOSTNAMES[0]}" ] ; then
-        health_opensearch-dashboards_repair
+        _health_dashboards_alias_repair
     else
         return 0
     fi
