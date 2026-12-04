@@ -3937,11 +3937,28 @@ _health_datapipe_try_start()
     return 1
 }
 
+# zookeeper dataDir has log.* but no snapshot.*: it cannot start again
+_health_zookeeper_snapshot_lost()
+{
+    local node dir=/tmp/zookeeper/version-2
+    for node in "${CUBE_NODE_CONTROL_HOSTNAMES[@]}" ; do
+        is_sshable $node || continue
+        is_remote_running $node zookeeper && continue
+        remote_run $node "ls $dir/log.* >/dev/null 2>&1 && ! ls $dir/snapshot.* >/dev/null 2>&1" && return 0
+    done
+    return 1
+}
+
 health_zookeeper_repair()
 {
+    if _health_zookeeper_snapshot_lost ; then
+        Quiet -n _health_datapipe_deep_repair now
+        return 0
+    fi
     # "brokers online" (code 2) is what a stopped kafka looks like from zookeeper
     _health_datapipe_try_start && return 0
-    Quiet -n $HEX_SDK _health_datapipe_deep_repair
+    # direct call: via $HEX_SDK the running-repair guard skips it
+    Quiet -n _health_datapipe_deep_repair
 }
 
 health_kafka_report()
@@ -4671,11 +4688,13 @@ _health_neutron_deep_repair()
 _health_datapipe_deep_repair()
 {
     # This wipes+rebuilds the datapipe, so gate it behind a cooldown to avoid
-    # thrashing a stack that is still converging after boot.
-    local _dp_marker=/run/cube_datapipe_deep_repair.ts _dp_cooldown=900
+    # thrashing a stack that is still converging after boot. "now" skips the gate.
+    local _dp_marker=${_DP_DEEP_MARK:-/run/cube_datapipe_deep_repair.ts} _dp_cooldown=900
     local _dp_now _dp_last
     _dp_now=$(date +%s)
-    if [ -f "$_dp_marker" ] ; then
+    if [ "${1:-}" = "now" ] ; then
+        :
+    elif [ -f "$_dp_marker" ] ; then
         _dp_last=$(cat "$_dp_marker" 2>/dev/null) ; [ -n "$_dp_last" ] || _dp_last=0
         if [ $((_dp_now - _dp_last)) -lt $_dp_cooldown ] ; then
             return 0   # in cooldown: let the datapipe finish converging, don't thrash
@@ -4694,13 +4713,27 @@ _health_datapipe_deep_repair()
     Quiet -n sleep 10
     cmd -c  rm -rf /tmp/zookeeper/* /var/lib/kafka/* /var/lib/logstash/*
 
+    cmd -c  systemctl reset-failed
     cmd -c  $HEX_CFG bootstrap kafka
+    # a node bootstrapped before the quorum formed may have lost its broker
+    cmd -c  systemctl start zookeeper kafka
     cmd -c  $HEX_CFG bootstrap logstash
+    # kapacitor exits at startup without its influxdb
+    cmd -c  systemctl start influxdb
     cmd -c  $HEX_CFG bootstrap kapacitor
+    local _dp_i
+    for _dp_i in $(seq 9) ; do
+        _health_datapipe_up && break
+        sleep 10
+    done
     Quiet -n $HEX_CFG update_kafka_topics
     cmd -c  systemctl reset-failed
     cmd -c  systemctl start kapacitor influxdb telegraf
     cmd -c  systemctl restart httpd
+    # octavia's jobboard sessions predate the wipe: zookeeper refuses them
+    if systemctl -q is-active octavia-worker && grep -qs '^jobboard_backend_driver *= *zookeeper' /etc/octavia/octavia.conf ; then
+        cmd -c  systemctl restart octavia-worker
+    fi
 }
 
 health_hypervisor_check()
