@@ -1,5 +1,6 @@
 // CUBE SDK
 
+#include <fcntl.h>
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -28,6 +29,8 @@
 const static char ZK_NAME[] = "zookeeper";
 const static char ZK_DATA[] = "/tmp/zookeeper";
 const static char ZK_ID[] = "/tmp/zookeeper/myid";
+// keeps systemd-tmpfiles' /tmp aging off ZK_DATA
+const static char ZK_TMPFILES[] = "/etc/tmpfiles.d/zookeeper.conf";
 
 const static char KAFKA_NAME[] = "kafka";
 const static char KAFKA_META[] = "/var/lib/kafka/meta.properties";
@@ -235,6 +238,22 @@ UpdateCfg(bool ha, const std::string hostname, const std::string sharedId,
     return true;
 }
 
+static void
+WriteZkTmpfiles()
+{
+    int fd = open(ZK_TMPFILES, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    FILE *fout = fd < 0 ? NULL : fdopen(fd, "w");
+    if (!fout) {
+        if (fd >= 0)
+            close(fd);
+        HexLogError("failed to write %s", ZK_TMPFILES);
+        return;
+    }
+    fchmod(fd, 0644);
+    fprintf(fout, "x %s\n", ZK_DATA);
+    fclose(fout);
+}
+
 static bool
 Init()
 {
@@ -327,6 +346,8 @@ Commit(bool modified, int dryLevel)
 
     UpdateCfg(s_ha, s_hostname.newValue(), sharedId, myip, s_ctrlAddrs.newValue());
 
+    if (enabled)
+        WriteZkTmpfiles();
     WriteConfig(ZK_CONF, SB_SEC_WFMT, '=', zkCfg);
     SystemdCommitService(enabled, ZK_NAME, true);
     WriteLogRotateConf(zk_log_conf);
