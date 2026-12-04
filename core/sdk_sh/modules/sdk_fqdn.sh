@@ -22,7 +22,6 @@ FQDN_FEDERATION_DIR=/etc/httpd/federation
 FQDN_KEYCLOAK_METADATA=/etc/keycloak/saml-metadata.xml
 FQDN_NOVA_PEM=/var/lib/nova/certs/server.pem
 FQDN_K3S="/usr/local/bin/k3s kubectl"
-FQDN_DASHBOARD_PORT=7443
 FQDN_INGRESS_PORT=10443
 
 _fqdn_err()
@@ -498,9 +497,10 @@ fqdn_cluster_apply()
     if $CEPH -s >/dev/null 2>&1 ; then
         _fqdn_step "ceph dashboard SSO"
         $CEPH dashboard set-grafana-api-url "https://$host/grafana" >/dev/null || failed+=("ceph dashboard grafana url")
-        # the SP signs with the appliance's own key, as ceph_dashboard_idp_config sets it up;
-        # its client is applied twice for the same reason that function does it twice
-        if $CEPH dashboard sso setup saml2 "https://$host:$FQDN_DASHBOARD_PORT" $FQDN_KEYCLOAK_METADATA username \
+        # the SP sits on haproxy's /ceph/ and signs with the appliance's own key, as
+        # ceph_dashboard_idp_config sets it up, so its entityID matches the client's id; the
+        # client is applied twice for the same reason that function does it twice
+        if $CEPH dashboard sso setup saml2 "https://$host" $FQDN_KEYCLOAK_METADATA username \
                "https://$host:$FQDN_INGRESS_PORT/auth/realms/master" \
                /var/www/certs/server.cert /var/www/certs/server.key >/dev/null &&
            $CEPH dashboard sso enable saml2 >/dev/null ; then
