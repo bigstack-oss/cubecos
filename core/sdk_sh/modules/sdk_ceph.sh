@@ -4023,8 +4023,8 @@ ceph_dashboard_init()
 {
     local shareId=$1
     local name=dashboard
-    # browsers reach the dashboard directly on :7443, so it serves what the other
-    # browser-facing listeners do
+    # serves the browser-facing certificate, although browsers reach the dashboard only
+    # through haproxy's /ceph/, which does not verify it
     local certs=$(public_cert_dir)
 
     Quiet $CEPH -s || return 0
