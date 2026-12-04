@@ -56,7 +56,7 @@
          except NotImplementedError:
              LOG.warning('Hypervisor driver does not support '
                          'resume guests', instance=instance)
-@@ -9649,6 +9674,77 @@
+@@ -9649,6 +9674,79 @@
                  self._set_instance_obj_error_state(instance,
                                                     clean_task_state=True)
  
@@ -113,6 +113,8 @@
 +                instance.system_metadata.pop(clr.SYSMETA_FLAVOR_ID, None)
 +                instance.save()
 +        instance.flavor = flavor
++        # _prep_resize compares a cold resize's flavor with instance_type_id
++        instance.instance_type_id = flavor.id
 +        instance.vcpus = flavor.vcpus
 +        instance.memory_mb = flavor.memory_mb
 +        instance.task_state = None
