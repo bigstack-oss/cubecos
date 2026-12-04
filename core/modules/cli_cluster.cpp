@@ -22,6 +22,8 @@
 #include <cube/config_file.h>
 #include <cube/cubesys.h>
 
+#include "include/policy_cubesys.h"
+
 #define CUBECTL "/usr/local/bin/cubectl"
 
 #define CNR_H_FMT " %16s  %6s  %s"
@@ -78,6 +80,21 @@ static const char *E_CheckUsage = "check [<" EDGE_SRVS ">]";
 static const char *E_CheckRepairUsage = "check_repair [<" EDGE_SRVS ">]";
 #undef C
 #undef SEP
+
+// Whether this node is edge-core, read from the committed cubesys policy as hex_sdk is_core_node
+// reads it. The usages registered below are chosen while hex_cli starts, before main's setuid(0):
+// asking hex_sdk there ran it as the real user, so an admin's runs skipped the event ingest, and
+// it cost three hex_sdk starts on every hex_cli start.
+static bool
+IsCoreNode()
+{
+    CubeSysPolicy policy;
+    if (!policy.load("/etc/policies/cubesys/cubesys1_0.yml")) {
+        return false;
+    }
+
+    return IsCore(GetCubeRole(policy.getRole()));
+}
 
 #define Q   15
 
@@ -1185,11 +1202,11 @@ CLI_MODE_COMMAND("cluster", "health_ng", ClusterHealthNgMain, NULL,
 
 CLI_MODE_COMMAND("cluster", "health", ClusterHealthMain, NULL,
     "cube health report.",
-    CubeHasRole(R_CORE) ? E_HealthUsage : HealthUsage);
+    IsCoreNode() ? E_HealthUsage : HealthUsage);
 
 CLI_MODE_COMMAND("cluster", "check", ClusterCheckRepairMain, NULL,
     "check cube services.",
-    CubeHasRole(R_CORE) ? E_CheckUsage : CheckUsage);
+    IsCoreNode() ? E_CheckUsage : CheckUsage);
 
 CLI_MODE_COMMAND("cluster", "repair", ClusterRepairMain, NULL,
     "repair cube services.",
@@ -1197,7 +1214,7 @@ CLI_MODE_COMMAND("cluster", "repair", ClusterRepairMain, NULL,
 
 CLI_MODE_COMMAND("cluster", "check_repair", ClusterCheckRepairMain, NULL,
     "check cube services and run repair if required.",
-    CubeHasRole(R_CORE) ? E_CheckRepairUsage : CheckRepairUsage);
+    IsCoreNode() ? E_CheckRepairUsage : CheckRepairUsage);
 
 CLI_MODE_COMMAND("cluster", "stop", ClusterStopMain, NULL,
     "stop cube cluster.",
