@@ -7,6 +7,7 @@
 #include <hex/config_module.h>
 #include <hex/config_tuning.h>
 #include <hex/dryrun.h>
+#include <hex/exec.hpp>
 #include <hex/log.h>
 #include <hex/logrotate.h>
 #include <hex/process.h>
@@ -154,8 +155,14 @@ Commit(bool modified, int dryLevel)
     // nodes only: that is where keystone is reachable, and the sdk drives the openstack
     // CLI. Passing the secret keeps keystone and the config file in agreement -- the API
     // would otherwise create the credential itself and ignore the 409 on a rotation.
-    if (IsControl(s_eCubeRole))
-        HexUtilSystemF(0, 0, HEX_SDK " api_s3_user_setup %s %s", API_S3USER, s3Secret.c_str());
+    // The secret goes in the environment: as an argument it showed in ps and in hex_config.log.
+    if (IsControl(s_eCubeRole)) {
+        const ExecSyncResult r = ExecBashSync(0, false, true, {{"API_S3_SECRET", s3Secret}},
+                                              std::string(HEX_SDK " api_s3_user_setup ") + API_S3USER);
+        if (r.exitCode != 0) {
+            HexLogWarning("failed to set up the S3 credential of %s: %s", API_S3USER, r.stderrOutput.c_str());
+        }
+    }
     if (!WriteApiConf(dbPass, s3Secret)) {
         return false;
     }
