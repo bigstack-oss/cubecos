@@ -66,6 +66,21 @@ spec:
         password: @MONGODB_ADMIN_ACCESS@
     influxdb:
       port: 8086
+  # The event ingest (#674): the callers that may write events, each with a password
+  # config_api derives from api.ingest.secret and the cluster seed. While InfluxDB still takes
+  # events, the lines of the callers whose writes went through Kapacitor are forwarded to it.
+  ingest:
+    forward:
+      url: http://@SHARED_ID@:9092/write?db=events&rp=def
+    callers:
+      - name: hex_sdk
+        password: @INGEST_HEX_SDK@
+      - name: logstash
+        password: @INGEST_LOGSTASH@
+        forward: true
+      - name: kapacitor
+        password: @INGEST_KAPACITOR@
+        forward: true
   observability:
     log:
       file: /var/log/cube-cos-api/cube-cos-api.log
