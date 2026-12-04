@@ -3,6 +3,7 @@
 #include "include/role_cubesys.h"
 #include <cluster.hpp>
 #include <cube/systemd_util.h>
+#include <filesystem.hpp>
 #include <hex/config_global.h>
 #include <hex/config_module.h>
 #include <hex/config_tuning.h>
@@ -107,15 +108,33 @@ NotifyMongodb(bool modified)
     s_bMongodbModified = IsModifiedTune(2);
 }
 
+static void
+ReplaceAll(std::string& text, const std::string& from, const std::string& to)
+{
+    for (size_t pos = text.find(from); pos != std::string::npos; pos = text.find(from, pos + to.size())) {
+        text.replace(pos, from.size(), to);
+    }
+}
+
+// The config holds the MongoDB admin password and the S3 secret, so it is written readable by
+// root only, and filled in here rather than by sed, whose command line would show them to every
+// local user.
 static bool
 WriteApiConf(const std::string& mongodbPass, const std::string& s3Secret)
 {
-    if (HexSystemF(0, "sed -e \"s/@MONGODB_ADMIN_ACCESS@/%s/\""
-                      " -e \"s/@S3_ACCESS_KEY@/%s/\""
-                      " -e \"s/@S3_SECRET_KEY@/%s/\" %s > %s",
-                      mongodbPass.c_str(), API_S3USER, s3Secret.c_str(),
-                      API_CONF_IN, API_CONF) != 0) {
-        HexLogError("failed to update %s", API_CONF);
+    std::string error;
+    std::string conf = ReadFile(error, API_CONF_IN);
+    if (!error.empty()) {
+        HexLogError("failed to read %s: %s", API_CONF_IN, error.c_str());
+        return false;
+    }
+
+    ReplaceAll(conf, "@MONGODB_ADMIN_ACCESS@", mongodbPass);
+    ReplaceAll(conf, "@S3_ACCESS_KEY@", API_S3USER);
+    ReplaceAll(conf, "@S3_SECRET_KEY@", s3Secret);
+
+    if (!WriteSecretFile(error, API_CONF, conf)) {
+        HexLogError("failed to update %s: %s", API_CONF, error.c_str());
         return false;
     }
 
