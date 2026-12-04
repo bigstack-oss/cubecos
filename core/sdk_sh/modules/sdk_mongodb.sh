@@ -91,6 +91,57 @@ mongodb_raise_fcv()
     $MONGODB --quiet --eval "JSON.stringify(db.adminCommand({setFeatureCompatibilityVersion:\"$target\", confirm:true}))" | grep -q '"ok":1'
 }
 
+# The events database takes over InfluxDB's events database (#674): one
+# collection per measurement, each with a TTL index on the record time, so
+# MongoDB drops a record once it is older than its class's retention.
+#
+# $@ <collection>=<days> pairs, from the mongodb.events.*.ttl tunings. Creates
+# the missing collections and TTL indexes, and moves an existing index to a
+# changed TTL with collMod, which needs no index rebuild. Every control runs it
+# at its commit, at the same time on an apply: a collection another control has
+# just created, or that an insert created implicitly, counts as created.
+#
+# collMod is a dbAdmin action, which none of the admin user's roles include, so
+# admin is granted dbAdmin on the events database alone.
+mongodb_events_setup()
+{
+    local pair="" name="" days="" ttl=""
+
+    for pair in "$@" ; do
+        name="${pair%%=*}"
+        days="${pair#*=}"
+        if [[ ! "$name" =~ ^[a-z]+$ || ! "$days" =~ ^[1-9][0-9]*$ ]] ; then
+            echo "invalid events ttl: $pair" >&2
+            return 1
+        fi
+        ttl="$ttl${ttl:+,}$name:$days"
+    done
+    [ -n "$ttl" ] || return 1
+
+    $MONGODB --quiet --eval "
+const admin = db.getSiblingDB('admin');
+if (!admin.getUser('admin').roles.some(r => r.role == 'dbAdmin' && r.db == 'events')) {
+    admin.grantRolesToUser('admin', [{role: 'dbAdmin', db: 'events'}]);
+}
+const events = db.getSiblingDB('events');
+for (const [name, days] of Object.entries({$ttl})) {
+    const seconds = days * 86400;
+    try {
+        events.createCollection(name);
+    } catch (e) {
+        if (e.code != 48) throw e;
+    }
+    const index = events.getCollection(name).getIndexes().find(i => i.name == 'time_ttl');
+    if (!index) {
+        events.getCollection(name).createIndex({time: 1}, {name: 'time_ttl', expireAfterSeconds: seconds});
+    } else if (index.expireAfterSeconds != seconds) {
+        events.runCommand({collMod: name, index: {name: 'time_ttl', expireAfterSeconds: seconds}});
+    }
+}
+print('EVENTS_READY');
+" | grep -qx EVENTS_READY
+}
+
 mongodb_repair_keyfile_ownership()
 {
     local mongodb_keyfile="/etc/mongodb/keyfile"

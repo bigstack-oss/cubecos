@@ -52,6 +52,16 @@ CONFIG_TUNING_BOOL(MONGODB_ENABLED, "mongodb.enabled", TUNING_UNPUB, "Set to tru
 CONFIG_TUNING_STR(MONGODB_DBKEY, "mongodb.key", TUNING_UNPUB, "Set mongodb replica set key.", MONGODB_DBPASS_DEFAULT, ValidateRegex, DFT_REGEX_STR);
 CONFIG_TUNING_STR(MONGODB_DBPASS, "mongodb.password", TUNING_UNPUB, "Set mongodb password.", MONGODB_DBPASS_DEFAULT, ValidateRegex, DFT_REGEX_STR);
 
+// public tunings
+// Retention of the events database, one tuning per event class (#674). Each collection has a TTL
+// index on the record time, so MongoDB drops a record once it is older than its class's TTL. The
+// TTL monitor runs once a minute, so a record can outlive its TTL by that much.
+CONFIG_TUNING_INT(MONGODB_EVENTS_AUDIT_TTL, "mongodb.events.audit.ttl", TUNING_PUB, "Days the events database keeps audit records.", 14, 1, 3650);
+CONFIG_TUNING_INT(MONGODB_EVENTS_HEALTH_TTL, "mongodb.events.health.ttl", TUNING_PUB, "Days the events database keeps health check records.", 14, 1, 3650);
+CONFIG_TUNING_INT(MONGODB_EVENTS_SYSTEM_TTL, "mongodb.events.system.ttl", TUNING_PUB, "Days the events database keeps system event records.", 14, 1, 3650);
+CONFIG_TUNING_INT(MONGODB_EVENTS_HOST_TTL, "mongodb.events.host.ttl", TUNING_PUB, "Days the events database keeps host alert records.", 14, 1, 3650);
+CONFIG_TUNING_INT(MONGODB_EVENTS_INSTANCE_TTL, "mongodb.events.instance.ttl", TUNING_PUB, "Days the events database keeps instance alert records.", 14, 1, 3650);
+
 // external global variables
 CONFIG_GLOBAL_STR_REF(MGMT_ADDR);
 CONFIG_GLOBAL_BOOL_REF(IS_MASTER);
@@ -67,6 +77,11 @@ CONFIG_TUNING_SPEC_BOOL(CUBESYS_SALTKEY);
 PARSE_TUNING_BOOL(s_enabled, MONGODB_ENABLED);
 PARSE_TUNING_STR(s_dbKey, MONGODB_DBKEY);
 PARSE_TUNING_STR(s_dbPass, MONGODB_DBPASS);
+PARSE_TUNING_INT(s_auditTtl, MONGODB_EVENTS_AUDIT_TTL);
+PARSE_TUNING_INT(s_healthTtl, MONGODB_EVENTS_HEALTH_TTL);
+PARSE_TUNING_INT(s_systemTtl, MONGODB_EVENTS_SYSTEM_TTL);
+PARSE_TUNING_INT(s_hostTtl, MONGODB_EVENTS_HOST_TTL);
+PARSE_TUNING_INT(s_instanceTtl, MONGODB_EVENTS_INSTANCE_TTL);
 PARSE_TUNING_X_STR(s_cubeRole, CUBESYS_ROLE, 1);
 PARSE_TUNING_X_STR(s_ctrlHosts, CUBESYS_CONTROL_HOSTS, 1);
 PARSE_TUNING_X_STR(s_seed, CUBESYS_SEED, 1);
@@ -137,6 +152,48 @@ ShouldCommit(bool modified)
     }
 
     return modified | s_bCubeModified | s_bNetModified | G_MOD(MGMT_ADDR) | G_MOD(IS_MASTER) | s_dbPass.modified();
+}
+
+// An events TTL is changed in place with collMod, so a change of nothing but those tunings needs
+// no new mongod.conf and no restart. Every control commits an apply at the same time, and
+// restarting them all together would leave the replica set without a primary for a while.
+static bool
+OnlyEventsTtlModified()
+{
+    if (IsBootstrap()) {
+        return false;
+    }
+
+    bool ttlModified = s_auditTtl.modified() || s_healthTtl.modified() || s_systemTtl.modified()
+                       || s_hostTtl.modified() || s_instanceTtl.modified();
+    bool otherModified = s_enabled.modified() || s_dbKey.modified() || s_dbPass.modified()
+                         || s_bCubeModified || s_bNetModified || G_MOD(MGMT_ADDR) || G_MOD(IS_MASTER);
+    return ttlModified && !otherModified;
+}
+
+// Create the events database's collections and TTL indexes, and bring each TTL to its tuning.
+// It needs a primary, so it can fail while the replica set is still forming; cluster_start runs
+// it again.
+static bool
+SetupEventsDb()
+{
+    const ExecSyncResult r = ExecBashSync(
+        0,
+        false,
+        true,
+        {},
+        HEX_SDK " mongodb_events_setup"
+            + std::string(" audit=") + std::to_string(s_auditTtl.newValue())
+            + " health=" + std::to_string(s_healthTtl.newValue())
+            + " system=" + std::to_string(s_systemTtl.newValue())
+            + " host=" + std::to_string(s_hostTtl.newValue())
+            + " instance=" + std::to_string(s_instanceTtl.newValue()));
+    if (r.exitCode != 0) {
+        HexLogWarning("failed to set up the mongodb events database: %s", r.stderrOutput.c_str());
+        return false;
+    }
+
+    return true;
 }
 
 static bool
@@ -453,6 +510,11 @@ Commit(bool modified, int dryLevel)
         return true;
     }
 
+    if (OnlyEventsTtlModified()) {
+        SetupEventsDb();
+        return true;
+    }
+
     std::string myip = G(MGMT_ADDR);
     bool dbPassChanged = s_saltkey.modified() || s_dbPass.modified() || s_seed.modified();
     std::string dbPass = GetSaltKey(s_saltkey, s_dbPass.newValue(), s_seed.newValue());
@@ -588,6 +650,8 @@ Commit(bool modified, int dryLevel)
             std::string("cubectl node rsync --role=control ") + MONGODB_ADMIN_ACCESS);
     }
 
+    SetupEventsDb();
+
     return true;
 }
 
@@ -631,6 +695,9 @@ RestartMain(int argc, char* argv[])
  * It must not reach the upgraded filesystem, or the next major's raise would be
  * skipped and the FCV would fall behind again -- an absent marker is exactly the
  * statement "the FCV for this image has not been settled yet".
+ *
+ * The events database is set up here as well, on every cluster start: by now the
+ * replica set has a primary, which a commit during bootstrap or a roll can lack.
  */
 static int
 ClusterStartMain(int argc, char* argv[])
@@ -639,7 +706,13 @@ ClusterStartMain(int argc, char* argv[])
         return EXIT_FAILURE;
     }
 
-    if (!IsControl(s_eCubeRole) || access(MARKER_MONGODB_FCV_SETTLED, F_OK) == 0) {
+    if (!IsControl(s_eCubeRole)) {
+        return EXIT_SUCCESS;
+    }
+
+    SetupEventsDb();
+
+    if (access(MARKER_MONGODB_FCV_SETTLED, F_OK) == 0) {
         return EXIT_SUCCESS;
     }
 
