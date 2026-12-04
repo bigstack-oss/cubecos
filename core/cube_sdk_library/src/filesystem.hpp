@@ -3,6 +3,7 @@
 #ifndef CUBE_FILESYSTEM_H
 #define CUBE_FILESYSTEM_H
 
+#include <cstdio>
 #include <cstring>
 #include <fcntl.h>
 #include <filesystem>
@@ -10,6 +11,7 @@
 #include <regex>
 #include <sstream>
 #include <string>
+#include <sys/stat.h>
 #include <unistd.h>
 
 /**
@@ -64,6 +66,22 @@ bool WriteFile(
     std::string& error,
     const std::string& name,
     const std::vector<std::string>& content);
+
+/**
+ * Write contents to a file readable by root only (0600), for files that hold passwords.
+ *
+ * The contents go to name + ".tmp" first, which then replaces the file, so the file is never
+ * readable with the wrong mode or seen half written. An existing file of another mode ends 0600.
+ *
+ * @param error error string to be returned
+ * @param name file name
+ * @param content file content
+ * @return success or not
+ */
+bool WriteSecretFile(
+    std::string& error,
+    const std::string& name,
+    const std::string& content);
 
 /**
  * The object type for temporary file operations
