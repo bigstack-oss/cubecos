@@ -32,9 +32,85 @@ _influx()
     fi
 }
 
+# The event ingest (#674). Until InfluxDB goes, every event is written twice: to InfluxDB as before, and to
+# cube-cos-api's ingest, which stores it in MongoDB. The post runs in the background, so a hex_sdk call never
+# waits on it. A line the ingest could not take, because cube-cos-api was unreachable or MongoDB had no primary
+# (5xx), waits in a spool and goes after the next line that gets through. Each line carries the time of the
+# call, so a spooled line keeps it. A line the ingest refuses (4xx) is dropped: sending it again changes nothing.
+EVENT_INGEST_CURL=/etc/cube/api/ingest.curl
+EVENT_SPOOL_DIR=/var/spool/hex_sdk
+EVENT_SPOOL=$EVENT_SPOOL_DIR/events.lp
+# bytes; once the spool holds this much, new lines are dropped and the oldest kept
+EVENT_SPOOL_MAX=$((8 * 1024 * 1024))
+# lines a flush posts at once, well under the ingest's 8 MiB a request
+EVENT_SPOOL_CHUNK=1000
+
+# POST the line protocol on stdin to the ingest; prints the HTTP status, 000 when it was not reached
+_event_ingest_send()
+{
+    source hex_tuning /etc/settings.txt cubesys.controller
+    curl -s -o /dev/null -w '%{http_code}' --connect-timeout 2 -m 10 -K $EVENT_INGEST_CURL \
+        -H "Content-Type: text/plain" --data-binary @- \
+        "http://$(shared_ip):8082/api/v1/datacenters/${T_cubesys_controller:-$HOSTNAME}/events?precision=u" 2>/dev/null
+}
+
+# Append the lines on stdin to the spool while it holds less than EVENT_SPOOL_MAX bytes
+_event_spool()
+{
+    mkdir -p -m 0700 $EVENT_SPOOL_DIR 2>/dev/null || return 0
+    (
+        flock -w 10 9 || exit 0
+        [ $(stat -c %s $EVENT_SPOOL 2>/dev/null || echo 0) -lt $EVENT_SPOOL_MAX ] || exit 0
+        cat >>$EVENT_SPOOL
+    ) 9>>$EVENT_SPOOL.lock
+}
+
+# Post the spool, EVENT_SPOOL_CHUNK lines at a time, one flush at a time. The spool is moved aside first, so
+# lines spooled meanwhile start a new one. What a flush could not post stays aside for the next flush.
+_event_spool_flush()
+{
+    local sending=$EVENT_SPOOL.sending
+    [ -s $EVENT_SPOOL -o -s $sending ] || return 0
+    (
+        flock -n 8 || exit 0
+        if [ ! -s $sending ] ; then
+            ( flock -w 10 9 && mv -f $EVENT_SPOOL $sending ) 9>>$EVENT_SPOOL.lock || exit 0
+        fi
+        while [ -s $sending ] ; do
+            case $(head -n $EVENT_SPOOL_CHUNK $sending | _event_ingest_send) in
+                2??|4??) sed -i "1,${EVENT_SPOOL_CHUNK}d" $sending ;;
+                *) exit 0 ;;
+            esac
+        done
+        rm -f $sending
+    ) 8>>$EVENT_SPOOL.flush
+}
+
+# $1 is a line of line protocol without a timestamp. A caller that cannot read the credential (hex_cli runs
+# some commands as admin) skips the ingest; before config_api first writes the credential, root spools.
+_event_ingest()
+{
+    [ ! -e $EVENT_INGEST_CURL -o -r $EVENT_INGEST_CURL ] || return 0
+    local line="$1 ${EPOCHREALTIME//[!0-9]/}"
+    (
+        local code=000
+        [ ! -r $EVENT_INGEST_CURL ] || code=$(_event_ingest_send <<<"$line")
+        case $code in
+            2??) _event_spool_flush ;;
+            4??) ;;
+            *) _event_spool <<<"$line" ;;
+        esac
+    ) </dev/null >/dev/null 2>&1 &
+}
+
 influx_event()
 {
-    _influx events "$@" 2>/dev/null 2>&1
+    local rc=0
+    _influx events "$@" 2>/dev/null 2>&1 || rc=$?
+    if [[ "$1" =~ ^[Ii][Nn][Ss][Ee][Rr][Tt][[:space:]]+(.+)$ ]] ; then
+        _event_ingest "${BASH_REMATCH[1]}"
+    fi
+    return $rc
 }
 
 influx_event_health()
