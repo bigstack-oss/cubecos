@@ -411,6 +411,13 @@ WriteConfig(
         return false;
     }
 
+    // The config gets the SMTP password and the Slack webhook URLs appended below, so only
+    // kapacitord may read it. Set before they are written; cp -f keeps the mode from then on.
+    if (HexSetFileMode(CONF, "root", NAME, 0640) != 0) {
+        HexLogError("Unable to restrict config: %s", CONF);
+        return false;
+    }
+
     std::ofstream ofsConf(CONF, std::ofstream::out | std::ofstream::app);
     if (!ofsConf.is_open()) {
         HexLogError("Unable to open config: %s", CONF);
