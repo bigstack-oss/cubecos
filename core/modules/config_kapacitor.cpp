@@ -4,6 +4,7 @@
 
 #include <cluster.hpp>
 #include <cube/systemd_util.h>
+#include <filesystem.hpp>
 #include <hex/config_global.h>
 #include <hex/config_module.h>
 #include <hex/config_tuning.h>
@@ -28,6 +29,10 @@ static const char NAME[] = "kapacitor";
 #define DEF_EXT ".def"
 #define CONF_PATH "/etc/kapacitor/"
 #define CONF CONF_PATH "kapacitor.conf"
+// The alert tasks post their events to cube-cos-api's event ingest (#674) as the kapacitor caller.
+// Its credentials override [[httppost]] events from the environment, which systemd reads from this
+// file as root, so the password is in no file kapacitord or a local user can read.
+#define INGEST_ENV "/etc/default/kapacitor"
 #define TASK_DIR CONF_PATH "tasks/"
 #define TPL_DIR CONF_PATH "templates/"
 #define HDR_DIR CONF_PATH "handlers/"
@@ -60,6 +65,7 @@ static std::vector<std::string> s_cephTasks = {
 
 static bool s_bNetModified = false;
 static bool s_bCubeModified = false;
+static bool s_bApiModified = false;
 
 static ConfigString s_hostname;
 static CubeRole_e s_eCubeRole;
@@ -108,6 +114,10 @@ CONFIG_TUNING_SPEC_STR(CUBESYS_ROLE);
 CONFIG_TUNING_SPEC_STR(CUBESYS_CONTROL_HOSTS);
 CONFIG_TUNING_SPEC_STR(CUBESYS_CONTROL_ADDRS);
 CONFIG_TUNING_SPEC_BOOL(CUBESYS_HA);
+CONFIG_TUNING_SPEC_STR(CUBESYS_SEED);
+CONFIG_TUNING_SPEC_BOOL(CUBESYS_SALTKEY);
+CONFIG_TUNING_SPEC_STR(CUBESYS_CONTROLLER);
+CONFIG_TUNING_SPEC_STR(API_INGEST_SECRET);
 
 // parse tunings
 PARSE_TUNING_BOOL(s_alertChkEnabled, KAPACITOR_ALERT_CHK_ENABLED);
@@ -141,6 +151,10 @@ PARSE_TUNING_X_STR(s_cubeRole, CUBESYS_ROLE, 1);
 PARSE_TUNING_X_STR(s_ctrlHosts, CUBESYS_CONTROL_HOSTS, 1);
 PARSE_TUNING_X_STR(s_ctrlAddrs, CUBESYS_CONTROL_ADDRS, 1);
 PARSE_TUNING_X_BOOL(s_ha, CUBESYS_HA, 1);
+PARSE_TUNING_X_STR(s_seed, CUBESYS_SEED, 1);
+PARSE_TUNING_X_BOOL(s_saltkey, CUBESYS_SALTKEY, 1);
+PARSE_TUNING_X_STR(s_controller, CUBESYS_CONTROLLER, 1);
+PARSE_TUNING_X_STR(s_ingestSecret, API_INGEST_SECRET, 2);
 
 static std::string
 CheckerStr(const std::string& eventid, const std::string& hostname)
@@ -404,7 +418,8 @@ WriteExecEventHandler(
 static bool
 WriteConfig(
     const std::vector<std::string>& peerNames,
-    const std::vector<std::string>& peerAddrs)
+    const std::vector<std::string>& peerAddrs,
+    const std::string& sharedId)
 {
     if (HexSystemF(0, "cp -f %s %s", CONF DEF_EXT, CONF) != 0) {
         HexLogError("Failed to copy default kapacitor config %s", CONF DEF_EXT);
@@ -438,6 +453,15 @@ WriteConfig(
             ofsConf << "  timeout = \"10s\"" << std::endl;
         }
     }
+
+    // The only [[httppost]], so the KAPACITOR_HTTPPOST_0_ overrides in INGEST_ENV reach it.
+    // precision=ns: the alert templates write their events' times in nanoseconds.
+    ofsConf << std::endl;
+    ofsConf << "[[httppost]]" << std::endl;
+    ofsConf << "  endpoint = \"events\"" << std::endl;
+    ofsConf << "  url = \"" << GetIngestUrl(sharedId, s_controller.newValue(), s_hostname, "ns") << "\"" << std::endl;
+    ofsConf << "  headers = { content_type = \"application/json\" }" << std::endl;
+    ofsConf << "  alert-template = \"{{ .Message }}\"" << std::endl;
 
     HexSystemF(0, "rm -f " CFGHDR_DIR "*");
     std::vector<std::string> defaultEmailAddressList;
@@ -556,6 +580,22 @@ WriteConfig(
     }
 
     ofsConf.close();
+
+    return true;
+}
+
+static bool
+WriteIngestEnv()
+{
+    std::string env = std::string("KAPACITOR_HTTPPOST_0_BASIC_AUTH_USERNAME=") + INGEST_CALLER_KAPACITOR + "\n";
+    env += "KAPACITOR_HTTPPOST_0_BASIC_AUTH_PASSWORD=" +
+           GetIngestPassword(s_saltkey, s_ingestSecret.newValue(), s_seed.newValue(), INGEST_CALLER_KAPACITOR) + "\n";
+
+    std::string error;
+    if (!WriteSecretFile(error, INGEST_ENV, env)) {
+        HexLogError("failed to write %s: %s", INGEST_ENV, error.c_str());
+        return false;
+    }
 
     return true;
 }
@@ -688,6 +728,19 @@ NotifyCube(bool modified)
 }
 
 static bool
+ParseApi(const char* name, const char* value, bool isNew)
+{
+    ParseTune(name, value, isNew, 2);
+    return true;
+}
+
+static void
+NotifyApi(bool modified)
+{
+    s_bApiModified = IsModifiedTune(2);
+}
+
+static bool
 Init()
 {
     HexSetFileMode("/var/log/kapacitor/kapacitord.err", "kapacitor", "kapacitor", 0600);
@@ -795,7 +848,7 @@ CommitCheck(bool modified, int dryLevel)
         return true;
     }
 
-    return modified | s_bCubeModified | s_bNetModified | G_MOD(MGMT_ADDR) | G_MOD(SHARED_ID);
+    return modified | s_bCubeModified | s_bNetModified | s_bApiModified | G_MOD(MGMT_ADDR) | G_MOD(SHARED_ID);
 }
 
 static bool
@@ -818,7 +871,10 @@ Commit(bool modified, int dryLevel)
         std::vector<std::string> peerAddrs(0);
         GetInfluxPeers(peerNames, peerAddrs);
 
-        WriteConfig(peerNames, peerAddrs);
+        WriteConfig(peerNames, peerAddrs, sharedId);
+        if (!WriteIngestEnv()) {
+            return false;
+        }
         WriteLogRotateConf(log_conf);
 
         SystemdCommitService(enabled, NAME);
@@ -928,6 +984,8 @@ CONFIG_REQUIRES(kapacitor, influxdb);
 // extra tunings
 CONFIG_OBSERVES(kapacitor, net, ParseNet, NotifyNet);
 CONFIG_OBSERVES(kapacitor, cubesys, ParseCube, NotifyCube);
+// api.ingest.secret: the password [[httppost]] events signs in with derives from it
+CONFIG_OBSERVES(kapacitor, api, ParseApi, NotifyApi);
 
 CONFIG_TRIGGER_WITH_SETTINGS(kapacitor, "node_start", NodeStartMain);
 
