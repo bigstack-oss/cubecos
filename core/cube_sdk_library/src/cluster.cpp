@@ -94,6 +94,12 @@ GetSaltKey(bool saltkey, const std::string& key, const std::string& salt)
 }
 
 std::string
+GetIngestPassword(bool saltkey, const std::string& secret, const std::string& seed, const std::string& caller)
+{
+    return GetSaltKey(saltkey, secret + caller, seed);
+}
+
+std::string
 GetControlId(bool isCtrl, std::string hostname, std::string controller)
 {
     return isCtrl ? hostname : controller;

@@ -77,6 +77,21 @@ GetSaltKey(
     const std::string& key,
     const std::string& salt);
 
+// The callers of cube-cos-api's event ingest (#674), each with its own name and password.
+static const char INGEST_CALLER_HEX_SDK[] = "hex_sdk";
+static const char INGEST_CALLER_LOGSTASH[] = "logstash";
+static const char INGEST_CALLER_KAPACITOR[] = "kapacitor";
+
+// The password an event ingest caller signs in with: the api.ingest.secret tuning and the
+// caller's name, salted with the cluster seed like the other generated passwords. Every node
+// derives the same one, so nothing has to be copied between nodes.
+std::string
+GetIngestPassword(
+    bool saltkey,
+    const std::string& secret,
+    const std::string& seed,
+    const std::string& caller);
+
 std::string
 GetControlId(
     bool isCtrl,
