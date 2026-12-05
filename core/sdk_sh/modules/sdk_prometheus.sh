@@ -68,5 +68,8 @@ prometheus_exporter_targets()
     _prometheus_targets_write $dir/rabbitmq.json control 15692 || rc=1
     _prometheus_targets_write $dir/influxdb.json control 8086 || rc=1
 
+    # telegraf's prometheus_client (#674): on every node, the series no exporter has.
+    _prometheus_targets_write $dir/telegraf.json "" 9273 || rc=1
+
     return $rc
 }
