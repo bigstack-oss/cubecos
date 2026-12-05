@@ -153,6 +153,11 @@ static const char NAME[] = "prometheus";
 // means that lands with no further change here. Until then it costs one scrape and reports
 // influxd's garbage collector.
 #define INFLUXDB_TARGETS "/etc/prometheus/targets/influxdb.json"
+// telegraf's outputs.prometheus_client (#674): on every node, the series no exporter has (the
+// copy rows of core/prometheus/influxdb-map.yaml); on the controls, a second endpoint serving
+// what external devices' agents push to Kafka.
+#define TELEGRAF_TARGETS "/etc/prometheus/targets/telegraf.json"
+#define DEVICES_TARGETS "/etc/prometheus/targets/devices.json"
 
 static CubeRole_e s_eCubeRole;
 
@@ -323,6 +328,7 @@ WriteConf(bool ha, const std::string& sharedId, const std::string& ctrlAddrs,
         { "apache",    APACHE_TARGETS },
         { "rabbitmq",  RABBITMQ_TARGETS },
         { "influxdb",  INFLUXDB_TARGETS },
+        { "telegraf",  TELEGRAF_TARGETS },
     };
     for (const auto& job : sdJobs) {
         fprintf(fout, "  - job_name: '%s'\n", job.first.c_str());
@@ -330,6 +336,17 @@ WriteConf(bool ha, const std::string& sharedId, const std::string& ctrlAddrs,
         fprintf(fout, "    - files:\n");
         fprintf(fout, "      - '%s'\n", job.second.c_str());
     }
+
+    // A device's points reach whichever control's telegraf consumed them from Kafka, so the
+    // target says nothing about the device: drop instance and fqdn, and the device's series is
+    // the same whichever control served it. Its host label names the device.
+    fprintf(fout, "  - job_name: 'devices'\n");
+    fprintf(fout, "    file_sd_configs:\n");
+    fprintf(fout, "    - files:\n");
+    fprintf(fout, "      - '" DEVICES_TARGETS "'\n");
+    fprintf(fout, "    metric_relabel_configs:\n");
+    fprintf(fout, "    - action: labeldrop\n");
+    fprintf(fout, "      regex: instance|fqdn\n");
 
     // haproxy needs no exporter -- see HAPROXY_STATS_PORT. The per-node local instance is
     // listed from cubesys.control.addrs rather than file_sd, because haproxy only runs where
@@ -410,9 +427,14 @@ WriteExporterDefaults(bool control, const std::string& myIp)
 {
     std::string fsError;
 
+    // Partitions as well as whole disks: telegraf's diskio reports both and the host and device
+    // dashboards let a partition be picked, so its series has to exist here too (#674,
+    // core/prometheus/influxdb-map.yaml). The default exclude also drops sdaN, vdaN and nvme
+    // partitions; this keeps only RAM, loop and floppy devices out.
     const std::vector<std::string> node = {
         "ARGS='--web.listen-address=" + myIp + ":" NODE_EXPORTER_PORT
-        " --collector.textfile.directory=" NODE_TEXTFILE_DIR "'\n",
+        " --collector.textfile.directory=" NODE_TEXTFILE_DIR
+        " --collector.diskstats.device-exclude=^(z?ram|loop|fd)\\d+$'\n",
     };
     if (!WriteFile(fsError, NODE_EXPORTER_DEF, node)) {
         HexLogError("%s", fsError.c_str());

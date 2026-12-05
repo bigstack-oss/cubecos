@@ -3,12 +3,15 @@
 #include "include/role_cubesys.h"
 #include <cluster.hpp>
 #include <cube/systemd_util.h>
+#include <filesystem.hpp>
 #include <hex/config_global.h>
 #include <hex/config_module.h>
 #include <hex/config_tuning.h>
 #include <hex/dryrun.h>
+#include <hex/exec.hpp>
 #include <hex/log.h>
 #include <hex/logrotate.h>
+#include <hex/parse.h>
 #include <hex/process.h>
 #include <hex/process_util.h>
 #include <unistd.h>
@@ -27,6 +30,12 @@ static const char API_CONF[] = "/etc/cube/api/cube-cos-api.yaml";
 static const char API_S3USER[] = "cube-cos-api";
 static const char API_S3PASS[] = "Zt7QaXwNsL2mEyKd";
 
+// hex_sdk's credential for the event ingest (#674), as a curl config (curl -K), so the
+// password never shows on a command line.
+static const char API_INGEST_CURL[] = "/etc/cube/api/ingest.curl";
+static const char API_INGEST_PASS[] = "Y1dPRPesyjhNvGEc";
+static const char API_INGEST_REGEX[] = "^[A-Za-z0-9]{16,}$";
+
 static bool s_bCubeModified = false;
 static bool s_bMongodbModified = false;
 
@@ -42,6 +51,10 @@ CONFIG_TUNING_SPEC_STR(MONGODB_DBPASS);
 // The secret half of that EC2 credential. Salted like the mongodb password so it is not
 // the same on every cluster; the API creates the credential itself from this value.
 CONFIG_TUNING_STR(API_S3_SECRET, "api.s3.secret", TUNING_UNPUB, "Set cube-cos-api s3 credential secret.", API_S3PASS, ValidateRegex, DFT_REGEX_STR);
+// What the event ingest callers' passwords derive from (GetIngestPassword), salted with the
+// cluster seed. Letters and digits only, so a password needs no quoting in cube-cos-api.yaml
+// or in a curl config even while cubesys.saltkey is off.
+CONFIG_TUNING_STR(API_INGEST_SECRET, "api.ingest.secret", TUNING_UNPUB, "Set the secret the event ingest callers' passwords derive from.", API_INGEST_PASS, ValidateRegex, API_INGEST_REGEX);
 
 // parse tunings
 PARSE_TUNING_X_STR(s_cubeRole, CUBESYS_ROLE, 1);
@@ -49,6 +62,7 @@ PARSE_TUNING_X_STR(s_seed, CUBESYS_SEED, 1);
 PARSE_TUNING_X_BOOL(s_saltkey, CUBESYS_SALTKEY, 1);
 PARSE_TUNING_X_STR(s_dbPass, MONGODB_DBPASS, 2);
 PARSE_TUNING_STR(s_s3Secret, API_S3_SECRET);
+PARSE_TUNING_STR(s_ingestSecret, API_INGEST_SECRET);
 
 // external global variables
 // we still need to listen to changes on MGMT_ADDR to restart cube-cos-api
@@ -58,6 +72,28 @@ CONFIG_GLOBAL_STR_REF(PUBLIC_HOST);
 
 // rotate daily and enable copytruncate
 static LogRotateConf log_conf(API_NAME, "/var/log/cube-cos-api/*.log", DAILY, 128, 0, true);
+
+// The module's own tunings. Without a parse function a settings commit saw api.* change but
+// never read the values, so api.s3.secret and api.ingest.secret kept their defaults. The values
+// are secrets, so they stay out of the log. A commit does not run the CLI's regex check, so
+// api.ingest.secret is checked here.
+static bool
+Parse(const char* name, const char* value, bool isNew)
+{
+    TuneStatus s = ParseTune(name, value, isNew);
+    if (s == TUNE_INVALID_NAME) {
+        HexLogWarning("Unknown settings name \"%s\" ignored", name);
+        return true;
+    }
+
+    if (s == TUNE_INVALID_VALUE
+        || (strcmp(name, API_INGEST_SECRET().format.c_str()) == 0 && !HexValidateRegex(value, API_INGEST_REGEX))) {
+        HexLogError("Invalid settings value for \"%s\"", name);
+        return false;
+    }
+
+    return true;
+}
 
 static bool
 ParseCube(const char* name, const char* value, bool isNew)
@@ -86,15 +122,57 @@ NotifyMongodb(bool modified)
     s_bMongodbModified = IsModifiedTune(2);
 }
 
+static std::string
+IngestPassword(const char* caller)
+{
+    return GetIngestPassword(s_saltkey, s_ingestSecret.newValue(), s_seed.newValue(), caller);
+}
+
+static void
+ReplaceAll(std::string& text, const std::string& from, const std::string& to)
+{
+    for (size_t pos = text.find(from); pos != std::string::npos; pos = text.find(from, pos + to.size())) {
+        text.replace(pos, from.size(), to);
+    }
+}
+
+// The config holds the MongoDB admin password, the S3 secret and the event ingest callers'
+// passwords, so it is written readable by root only, and filled in here rather than by sed,
+// whose command line would show them to every local user.
 static bool
 WriteApiConf(const std::string& mongodbPass, const std::string& s3Secret)
 {
-    if (HexSystemF(0, "sed -e \"s/@MONGODB_ADMIN_ACCESS@/%s/\""
-                      " -e \"s/@S3_ACCESS_KEY@/%s/\""
-                      " -e \"s/@S3_SECRET_KEY@/%s/\" %s > %s",
-                      mongodbPass.c_str(), API_S3USER, s3Secret.c_str(),
-                      API_CONF_IN, API_CONF) != 0) {
-        HexLogError("failed to update %s", API_CONF);
+    std::string error;
+    std::string conf = ReadFile(error, API_CONF_IN);
+    if (!error.empty()) {
+        HexLogError("failed to read %s: %s", API_CONF_IN, error.c_str());
+        return false;
+    }
+
+    ReplaceAll(conf, "@MONGODB_ADMIN_ACCESS@", mongodbPass);
+    ReplaceAll(conf, "@S3_ACCESS_KEY@", API_S3USER);
+    ReplaceAll(conf, "@S3_SECRET_KEY@", s3Secret);
+    ReplaceAll(conf, "@SHARED_ID@", G(SHARED_ID));
+    ReplaceAll(conf, "@INGEST_HEX_SDK@", IngestPassword(INGEST_CALLER_HEX_SDK));
+    ReplaceAll(conf, "@INGEST_LOGSTASH@", IngestPassword(INGEST_CALLER_LOGSTASH));
+    ReplaceAll(conf, "@INGEST_KAPACITOR@", IngestPassword(INGEST_CALLER_KAPACITOR));
+
+    if (!WriteSecretFile(error, API_CONF, conf)) {
+        HexLogError("failed to update %s: %s", API_CONF, error.c_str());
+        return false;
+    }
+
+    return true;
+}
+
+// hex_sdk writes events on every node, computes included, so every node gets the credential.
+static bool
+WriteIngestCredential()
+{
+    std::string error;
+    std::string conf = std::string("user = \"") + INGEST_CALLER_HEX_SDK + ":" + IngestPassword(INGEST_CALLER_HEX_SDK) + "\"\n";
+    if (!WriteSecretFile(error, API_INGEST_CURL, conf)) {
+        HexLogError("failed to write %s: %s", API_INGEST_CURL, error.c_str());
         return false;
     }
 
@@ -134,9 +212,15 @@ Commit(bool modified, int dryLevel)
     // nodes only: that is where keystone is reachable, and the sdk drives the openstack
     // CLI. Passing the secret keeps keystone and the config file in agreement -- the API
     // would otherwise create the credential itself and ignore the 409 on a rotation.
-    if (IsControl(s_eCubeRole))
-        HexUtilSystemF(0, 0, HEX_SDK " api_s3_user_setup %s %s", API_S3USER, s3Secret.c_str());
-    if (!WriteApiConf(dbPass, s3Secret)) {
+    // The secret goes in the environment: as an argument it showed in ps and in hex_config.log.
+    if (IsControl(s_eCubeRole)) {
+        const ExecSyncResult r = ExecBashSync(0, false, true, {{"API_S3_SECRET", s3Secret}},
+                                              std::string(HEX_SDK " api_s3_user_setup ") + API_S3USER);
+        if (r.exitCode != 0) {
+            HexLogWarning("failed to set up the S3 credential of %s: %s", API_S3USER, r.stderrOutput.c_str());
+        }
+    }
+    if (!WriteApiConf(dbPass, s3Secret) || !WriteIngestCredential()) {
         return false;
     }
 
@@ -145,7 +229,7 @@ Commit(bool modified, int dryLevel)
     return SystemdCommitService(true, API_NAME, true);
 }
 
-CONFIG_MODULE(api, 0, 0, 0, 0, Commit);
+CONFIG_MODULE(api, 0, Parse, 0, 0, Commit);
 CONFIG_REQUIRES(api, cube_scan);
 // api_s3_user_setup drives the openstack CLI, so keystone must already be serving.
 // api already sorted after it through apache2; this states the reason.

@@ -130,6 +130,49 @@ bool WriteFile(
     return true;
 }
 
+bool WriteSecretFile(
+    std::string& error,
+    const std::string& name,
+    const std::string& content)
+{
+    const std::string tmp = name + ".tmp";
+    int fd = open(tmp.c_str(), O_CREAT | O_WRONLY | O_TRUNC, S_IRUSR | S_IWUSR);
+    if (fd == -1) {
+        error = "unable to open file " + tmp;
+        return false;
+    }
+
+    // open() applies the mode only when it creates the file, not to a .tmp an earlier
+    // failure left behind
+    bool written = fchmod(fd, S_IRUSR | S_IWUSR) == 0;
+    size_t done = 0;
+    while (written && done < content.size()) {
+        ssize_t n = write(fd, content.data() + done, content.size() - done);
+        if (n < 0) {
+            written = false;
+            break;
+        }
+        done += n;
+    }
+
+    if (close(fd) != 0) {
+        written = false;
+    }
+    if (!written) {
+        error = "unable to write to " + tmp;
+        unlink(tmp.c_str());
+        return false;
+    }
+
+    if (rename(tmp.c_str(), name.c_str()) != 0) {
+        error = "unable to replace " + name;
+        unlink(tmp.c_str());
+        return false;
+    }
+
+    return true;
+}
+
 TempFile::TempFile()
     : isValid(false)
     , fd(-1)

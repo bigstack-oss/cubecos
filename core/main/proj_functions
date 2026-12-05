@@ -60,6 +60,15 @@ _hex_exec_abort_checking()
     rm -f /run/${@}ing
 }
 
+# The peer address:port of the established connection that process $1 itself holds. The process
+# is matched by its exact pid: a bare grep of the pid also matched other pids, ports and counters,
+# and two matches put a newline into the audit point, which then reached neither store.
+_hex_exec_peer()
+{
+    [ -n "$1" ] || return 0
+    ss -tunpa | awk -v p="pid=$1," '$2 == "ESTAB" && index($0, p) { print $6 ; exit }'
+}
+
 _hex_exec()
 {
     local cmd="${1:-BADCMD}"
@@ -80,7 +89,7 @@ _hex_exec()
 
     [ "x$(type -t influx_event)" = "xfunction" ] || source /usr/lib/hex_sdk/modules.pre/sdk_influx.sh
     if echo "$pcmd $gcmd" | grep -q -i ssh ; then
-        pip=$(ss -tunpa | grep $PPID | awk '{print $6}')
+        pip=$(_hex_exec_peer $PPID)
         if [ "x$pip" != "x" ] ; then
             pcmd+="(${pip%:*})"
             audit_fields+=",pcmd_peer=\"$pip\""
@@ -89,11 +98,11 @@ _hex_exec()
         else
             pcmd+="(unknown)"
         fi
-        gip=$(ss -tunpa | grep $gpid | awk '{print $6}')
+        gip=$(_hex_exec_peer $gpid)
         if [ "x$gip" != "x" ] ; then
             gcmd+="(${gip%:*})"
             audit_fields+=",gcmd_peer=\"$gip\""
-        elif ps -p $pgid >/dev/null 2>&1 ; then
+        elif ps -p $gpid >/dev/null 2>&1 ; then
             gcmd+="(localhost)"
         else
             gcmd+="(unknown)"
@@ -1496,7 +1505,8 @@ live_migration_gate()
                 *)
                     repaired="$repaired $why"
                     log_warning "live_migration_gate: $drain blocked on '$why', attempting repair"
-                    Quiet -n influx_event "insert health,component=live_migration_gate,node=$HOSTNAME,code=0 description=\"repairing\",detail=\"$why\""
+                    # not through Quiet: its eval splits the line and drops its quotes
+                    influx_event "insert health,component=live_migration_gate,node=$HOSTNAME,code=0 description=\"repairing\",detail=\"$why\""
                     _live_migration_repair "$why"
                     continue
                     ;;

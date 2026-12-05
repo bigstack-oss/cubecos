@@ -101,7 +101,11 @@ output {
   #  codec => rubydebug
   #}
   http {
-    url => "http://@CUBE_SHARED_ID@:9092/write?db=events&precision=ms&rp=def"
+    # cube-cos-api's event ingest (#674): config_logstash puts its URL and the logstash
+    # caller's password in /etc/sysconfig/logstash, which only root reads
+    url => "${CUBE_INGEST_URL}"
+    user => "logstash"
+    password => "${CUBE_INGEST_PASSWORD}"
     format => "message"
     content_type => "application/json"
     http_method => "post"

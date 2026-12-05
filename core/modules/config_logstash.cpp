@@ -14,6 +14,7 @@
 
 #include <cube/systemd_util.h>
 #include <cluster.hpp>
+#include <filesystem.hpp>
 
 #include "include/role_cubesys.h"
 
@@ -36,6 +37,11 @@ const static char AB_NAME[] = "auditbeat";
 const static char LG_CONF[] = "/etc/logstash/logstash.yml";
 const static char FB_CONF[] = "/etc/filebeat/filebeat.yml";
 const static char AB_CONF[] = "/etc/auditbeat/auditbeat.yml";
+// The event mappers post to cube-cos-api's event ingest (#674) as the logstash caller. Their
+// pipelines read the ingest's URL and the caller's password from the environment, as
+// ${CUBE_INGEST_URL} and ${CUBE_INGEST_PASSWORD}: systemd reads this file as root, so the
+// password is in no file that every local user can read.
+const static char LG_ENV[] = "/etc/sysconfig/logstash";
 
 // Left unset, pipeline.workers is the core count, for each of the nine pipelines, and every
 // worker compiles its own copy of its pipeline before the first event flows. All of them share
@@ -51,6 +57,7 @@ static CubeRole_e s_eCubeRole;
 static bool s_bNetModified = false;
 static bool s_bCubeModified = false;
 static bool s_bTimeModified = false;
+static bool s_bApiModified = false;
 
 // rotate daily and enable copytruncate
 static LogRotateConf lg_log_conf("logstash", "/var/log/logstash/*.log", DAILY, 128, 0, true);
@@ -65,11 +72,19 @@ CONFIG_TUNING_SPEC(NET_HOSTNAME);
 CONFIG_TUNING_SPEC_STR(CUBESYS_ROLE);
 CONFIG_TUNING_SPEC_BOOL(CUBESYS_HA);
 CONFIG_TUNING_SPEC_STR(TIME_TZ);
+CONFIG_TUNING_SPEC_STR(CUBESYS_SEED);
+CONFIG_TUNING_SPEC_BOOL(CUBESYS_SALTKEY);
+CONFIG_TUNING_SPEC_STR(CUBESYS_CONTROLLER);
+CONFIG_TUNING_SPEC_STR(API_INGEST_SECRET);
 
 // parse tunings
 PARSE_TUNING_X_STR(s_cubeRole, CUBESYS_ROLE, 1);
 PARSE_TUNING_X_BOOL(s_ha, CUBESYS_HA, 1);
 PARSE_TUNING_X_STR(s_timezone, TIME_TZ, 2);
+PARSE_TUNING_X_STR(s_seed, CUBESYS_SEED, 1);
+PARSE_TUNING_X_BOOL(s_saltkey, CUBESYS_SALTKEY, 1);
+PARSE_TUNING_X_STR(s_controller, CUBESYS_CONTROLLER, 1);
+PARSE_TUNING_X_STR(s_ingestSecret, API_INGEST_SECRET, 3);
 
 static bool
 WriteConfigs(const std::string &kafkaHosts)
@@ -314,6 +329,22 @@ InstallTemplates(int waitSecs)
 }
 
 static bool
+WriteIngestEnv(const std::string &sharedId)
+{
+    std::string env = "CUBE_INGEST_URL=" + GetIngestUrl(sharedId, s_controller.newValue(), s_hostname, "ms") + "\n";
+    env += "CUBE_INGEST_PASSWORD=" +
+           GetIngestPassword(s_saltkey, s_ingestSecret.newValue(), s_seed.newValue(), INGEST_CALLER_LOGSTASH) + "\n";
+
+    std::string error;
+    if (!WriteSecretFile(error, LG_ENV, env)) {
+        HexLogError("failed to write %s: %s", LG_ENV, error.c_str());
+        return false;
+    }
+
+    return true;
+}
+
+static bool
 CommitService(bool enabled)
 {
     if (IsUndef(s_eCubeRole))
@@ -374,13 +405,26 @@ NotifyTime(bool modified)
 }
 
 static bool
+ParseApi(const char *name, const char *value, bool isNew)
+{
+    ParseTune(name, value, isNew, 3);
+    return true;
+}
+
+static void
+NotifyApi(bool modified)
+{
+    s_bApiModified = IsModifiedTune(3);
+}
+
+static bool
 CommitCheck(bool modified, int dryLevel)
 {
     if (IsBootstrap()) {
         return true;
     }
 
-    return modified | s_bNetModified | s_bCubeModified | G_MOD(SHARED_ID);
+    return modified | s_bNetModified | s_bCubeModified | s_bApiModified | G_MOD(SHARED_ID);
 }
 
 static bool
@@ -406,6 +450,9 @@ Commit(bool modified, int dryLevel)
 
     WriteTemplateConfigs(s_ha, s_hostname, sharedId, kafkaHosts);
     WriteConfigs(qkafkaHosts);
+
+    if (IsControl(s_eCubeRole) && !IsModerator(s_eCubeRole) && !WriteIngestEnv(sharedId))
+        return false;
 
     if (IsControl(s_eCubeRole) && !IsModerator(s_eCubeRole))
         InstallTemplates(60);
@@ -450,6 +497,8 @@ CONFIG_REQUIRES(logstash, time);
 CONFIG_OBSERVES(logstash, net, ParseNet, NotifyNet);
 CONFIG_OBSERVES(logstash, cubesys, ParseCube, NotifyCube);
 CONFIG_OBSERVES(logstash, time, ParseTime, NotifyTime);
+// api.ingest.secret: the event mappers' password derives from it
+CONFIG_OBSERVES(logstash, api, ParseApi, NotifyApi);
 
 CONFIG_TRIGGER_WITH_SETTINGS(logstash, "cluster_start", ClusterStartMain);
 

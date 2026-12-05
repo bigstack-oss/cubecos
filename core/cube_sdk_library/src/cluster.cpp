@@ -94,6 +94,21 @@ GetSaltKey(bool saltkey, const std::string& key, const std::string& salt)
 }
 
 std::string
+GetIngestPassword(bool saltkey, const std::string& secret, const std::string& seed, const std::string& caller)
+{
+    return GetSaltKey(saltkey, secret + caller, seed);
+}
+
+std::string
+GetIngestUrl(const std::string& sharedId, const std::string& controller, const std::string& hostname,
+             const std::string& precision)
+{
+    const std::string dataCenter = controller.empty() ? hostname : controller;
+    return "http://" + sharedId + ":8082/api/v1/datacenters/" + dataCenter + "/events?db=events&precision=" + precision
+           + "&rp=def";
+}
+
+std::string
 GetControlId(bool isCtrl, std::string hostname, std::string controller)
 {
     return isCtrl ? hostname : controller;

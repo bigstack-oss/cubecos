@@ -95,6 +95,8 @@ interval = "5m"
 timeout = "1m"
 data_format = "influx"
 
+# A control's telegraf also reads external devices' points back from Kafka (telegraf-ctrl.conf),
+# tagged cube_source=devices; each Kafka output drops them, or they would go round again.
 [[outputs.kafka]]
 brokers = [ @KAFKA_HOSTS@ ]
 compression_codec = 1
@@ -103,6 +105,8 @@ max_retry = 3
 required_acks = -1
 topic = "telegraf-hc-metrics"
 namepass = [ "vrouter.top" ]
+[outputs.kafka.tagdrop]
+  cube_source = [ "devices" ]
 
 [[outputs.kafka]]
 brokers = [ @KAFKA_HOSTS@ ]
@@ -112,6 +116,8 @@ max_retry = 3
 required_acks = -1
 topic = "telegraf-events-metrics"
 namepass = [ "instance" ]
+[outputs.kafka.tagdrop]
+  cube_source = [ "devices" ]
 
 [[outputs.kafka]]
 brokers = [ @KAFKA_HOSTS@ ]
@@ -121,3 +127,20 @@ max_retry = 3
 required_acks = -1
 topic = "telegraf-metrics"
 namedrop = [ "vrouter.top", "instance" ]
+[outputs.kafka.tagdrop]
+  cube_source = [ "devices" ]
+
+# Prometheus (#674): the series no exporter has -- the copy rows of
+# core/prometheus/influxdb-map.yaml -- for the controls' Prometheus to scrape (job telegraf).
+# node_exporter serves the rest.
+[[outputs.prometheus_client]]
+listen = "@MGMT_ADDR@:9273"
+metric_version = 2
+# telegraf's own Go runtime and process figures are not what this serves
+collectors_exclude = [ "gocollector", "process" ]
+# A series is kept between its samples, so longer than the slowest input that feeds it:
+# system.disk.usage every 30m (ipmi_sensor every 20m on a Dell PowerEdge XR).
+expiration_interval = "35m"
+namepass = [ "cpu", "processes", "ipmi_sensor", "gpu.host", "gpu.vm", "node.health", "host.health", "vm.health", "system.services", "system.usage", "system.disk.usage", "vrouter.stats", "vrouter.top" ]
+[outputs.prometheus_client.tagdrop]
+  cube_source = [ "devices" ]

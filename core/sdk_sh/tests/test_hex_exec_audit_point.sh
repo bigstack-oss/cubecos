@@ -8,7 +8,7 @@
 set -u
 D="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 T=$(mktemp -d); trap 'rm -rf $T' EXIT
-b="$(sed -n '/^_hex_exec()/,/^}/p' $D/../../main/proj_functions)"
+b="$(sed -n -e '/^_hex_exec_peer()/,/^}/p' -e '/^_hex_exec()/,/^}/p' $D/../../main/proj_functions)"
 [ -n "$b" ] || { echo "FAIL: _hex_exec not extracted"; exit 1; }
 eval "$b"
 FAILS=0
@@ -26,16 +26,19 @@ ps() {
         "-o ppid= -p $PPID") echo "$GPID" ;;
         "-o comm= $GPID") [ -n "$GPID" ] && echo "$GCMD" ;;
         "-o user= -p $GPID") [ -n "$GPID" ] && echo admin ;;
+        "-p ") return 1 ;;
         "-p "*) return 0 ;;
     esac
 }
-# _hex_exec asks ss for the parent's peer first, then the grandparent's
+# _hex_exec asks ss for the parent's peer first, then the grandparent's. SS_EXTRA lines come
+# first, as other sockets would; an empty GPEER is a grandparent that holds no connection.
 ss() {
     local n=$(cat $T/ssn 2>/dev/null || echo 0)
     echo $((n + 1)) > $T/ssn
+    [ -n "${SS_EXTRA:-}" ] && printf '%s\n' "$SS_EXTRA"
     if [ "$n" = 0 ] ; then
         echo "tcp ESTAB 0 0 10.32.42.3:22 $PEER users:((\"sshd-session\",pid=$PPID,fd=4))"
-    else
+    elif [ -n "$GPEER" ] ; then
         echo "tcp ESTAB 0 0 10.32.42.3:22 $GPEER users:((\"sshd-session\",pid=$GPID,fd=4))"
     fi
 }
@@ -66,5 +69,21 @@ PEER="[::1]:51848" GPEER="[::1]:51848"
 run
 check "ssh v6: tags keep the bracketed address" "$TAGS" "audit,node=n1,gusr=admin,gcmd=sshd-session([::1]),pusr=root,pcmd=sshd-session([::1]),usr=root"
 check "ssh v6: pcmd_peer field" "$(has "$FIELDS" 'pcmd_peer="[::1]:51848"')" yes
+
+# other sockets that carry the parent's digits: another pid, a port, a listener and a second
+# connection of the parent itself. Only the parent's first established connection counts.
+PEER=10.32.42.2:51848 GPEER=10.32.42.2:51848
+SS_EXTRA="tcp ESTAB 0 0 10.1.0.3:5672 10.1.0.1:${PPID} users:((\"beam.smp\",pid=1${PPID},fd=9))
+tcp LISTEN 0 128 127.0.0.1:6010 0.0.0.0:* users:((\"sshd-session\",pid=$PPID,fd=10))"
+run
+SS_EXTRA=
+check "other sockets: one point, one line" "$(wc -l < $T/point)" 1
+check "other sockets: the parent's own peer" "$TAGS" "audit,node=n1,gusr=admin,gcmd=sshd-session(10.32.42.2),pusr=root,pcmd=sshd-session(10.32.42.2),usr=root"
+check "other sockets: pcmd_peer field" "$(has "$FIELDS" 'pcmd_peer="10.32.42.2:51848"')" yes
+
+# a grandparent that is running but holds no connection is local, not unknown
+GPEER=
+run
+check "grandparent without a connection: localhost" "$(echo "$TAGS" | grep -o 'gcmd=[^,]*')" "gcmd=sshd-session(localhost)"
 
 [ $FAILS -eq 0 ] && echo "PASS" || { echo "$FAILS failed"; exit 1; }

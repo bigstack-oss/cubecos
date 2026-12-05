@@ -1,0 +1,435 @@
+# The InfluxDB series CubeCOS reads, and the Prometheus series each one becomes (#674).
+#
+# Step 2 moves every reader of these series to Prometheus by this table, and step 6 imports the
+# history left in InfluxDB on a cluster upgraded from 3.2 by the same table, so the history and
+# the live series line up. A field no reader uses (the Grafana dashboards, the Kapacitor tasks,
+# hex_sdk, cube-cos-api) is not listed: it gets no Prometheus series and is not imported.
+#
+# Each field maps one of three ways:
+#
+#   metric  An exporter metric that means the same: a gauge of the same quantity, or a counter
+#           of the same events. History is imported under it; scale converts units (for
+#           example 0.001 for milliseconds into seconds).
+#   copy    No exporter metric means the same, so telegraf serves the InfluxDB series itself
+#           through outputs.prometheus_client, named <measurement>_<field> with dots turned
+#           into underscores, its tags as labels. History is imported under the same name.
+#   promql  Derivable from series this table maps. Readers use the expression; history is not
+#           imported, since it can be recomputed from what is.
+#
+# labels maps an InfluxDB tag to the Prometheus label that carries its value. Every Prometheus
+# series also carries job and instance from its scrape target, and the per-node ones fqdn,
+# both the node's hostname; the import sets the three the same way from the host tag. A
+# telegraf copy keeps every tag as a label of the same name.
+#
+# where selects the points an entry covers. role=cube marks what the cluster's own nodes
+# collect; points without it come from external devices, whose telegraf agents push to Kafka
+# and which reach Prometheus through the controls' telegraf as job devices, without instance.
+
+version: 1
+
+measurements:
+
+  # ---- the cluster's nodes: node_exporter where the semantics match ----------------------
+
+  - measurement: cpu
+    where: {role: cube}
+    job: telegraf
+    # percent=false, totalcpu=true: only cpu-total. node_exporter has per-mode counters only,
+    # and these are telegraf's own percentages between samples.
+    fields:
+      usage_idle: {copy: cpu_usage_idle}
+      usage_user: {copy: cpu_usage_user}
+      usage_system: {copy: cpu_usage_system}
+      usage_iowait: {copy: cpu_usage_iowait}
+
+  - measurement: mem
+    where: {role: cube}
+    job: node
+    labels: {host: instance}
+    fields:
+      available: {metric: node_memory_MemAvailable_bytes}
+      total: {metric: node_memory_MemTotal_bytes}
+      # telegraf's used is total - free - buffers - cached, cached counting SReclaimable
+      used: {promql: 'node_memory_MemTotal_bytes - node_memory_MemFree_bytes - node_memory_Buffers_bytes - node_memory_Cached_bytes - node_memory_SReclaimable_bytes'}
+      used_percent: {promql: '100 * (node_memory_MemTotal_bytes - node_memory_MemFree_bytes - node_memory_Buffers_bytes - node_memory_Cached_bytes - node_memory_SReclaimable_bytes) / node_memory_MemTotal_bytes'}
+      available_percent: {promql: '100 * node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes'}
+
+  - measurement: disk
+    where: {role: cube}
+    job: node
+    # telegraf reports / only on the nodes (mount_points), and its device without /dev/
+    labels: {host: instance, path: mountpoint, device: device, fstype: fstype}
+    device_prefix: /dev/
+    fields:
+      total: {metric: node_filesystem_size_bytes}
+      used: {promql: 'node_filesystem_size_bytes - node_filesystem_free_bytes'}
+      # used over what users can use: telegraf's used_percent counts the root reserve as neither
+      used_percent: {promql: '100 * (node_filesystem_size_bytes - node_filesystem_free_bytes) / (node_filesystem_size_bytes - node_filesystem_free_bytes + node_filesystem_avail_bytes)'}
+
+  - measurement: diskio
+    where: {role: cube}
+    job: node
+    # partitions included: config_prometheus widens node_exporter's diskstats device-exclude
+    labels: {host: instance, name: device}
+    fields:
+      read_bytes: {metric: node_disk_read_bytes_total}
+      write_bytes: {metric: node_disk_written_bytes_total}
+      reads: {metric: node_disk_reads_completed_total}
+      writes: {metric: node_disk_writes_completed_total}
+      read_time: {metric: node_disk_read_time_seconds_total, scale: 0.001}
+      write_time: {metric: node_disk_write_time_seconds_total, scale: 0.001}
+
+  - measurement: net
+    where: {role: cube}
+    job: node
+    labels: {host: instance, interface: device}
+    fields:
+      bytes_recv: {metric: node_network_receive_bytes_total}
+      bytes_sent: {metric: node_network_transmit_bytes_total}
+      packets_recv: {metric: node_network_receive_packets_total}
+      packets_sent: {metric: node_network_transmit_packets_total}
+      drop_in: {metric: node_network_receive_drop_total}
+      drop_out: {metric: node_network_transmit_drop_total}
+      err_in: {metric: node_network_receive_errs_total}
+      err_out: {metric: node_network_transmit_errs_total}
+
+  - measurement: system
+    where: {role: cube}
+    job: node
+    labels: {host: instance}
+    fields:
+      load1: {metric: node_load1}
+      load5: {metric: node_load5}
+      load15: {metric: node_load15}
+      n_cpus: {promql: 'count by (instance) (node_cpu_seconds_total{mode="idle"})'}
+      uptime: {promql: 'node_time_seconds - node_boot_time_seconds'}
+
+  - measurement: swap
+    where: {role: cube}
+    job: node
+    labels: {host: instance}
+    fields:
+      total: {metric: node_memory_SwapTotal_bytes}
+      used: {promql: 'node_memory_SwapTotal_bytes - node_memory_SwapFree_bytes'}
+
+  - measurement: processes
+    where: {role: cube}
+    job: telegraf
+    # node_exporter counts running and blocked only; telegraf's total counts every state
+    fields:
+      total: {copy: processes_total}
+
+  # ---- the cluster's nodes: telegraf's own measurements ------------------------------------
+
+  - measurement: ipmi_sensor
+    job: telegraf
+    # The nodes' telegraf reads its own BMC (role=cube) and, over lanplus, the devices' BMCs
+    # (hostname set to the device). ipmi_exporter names sensors as freeipmi does, telegraf as
+    # ipmitool does, so the history would not line up with ipmi_exporter's series.
+    # name=ping_checker carries resp: network_host_ping's reachability of the BMCs.
+    fields:
+      value: {copy: ipmi_sensor_value}
+      resp: {copy: ipmi_sensor_resp}
+
+  - measurement: gpu.host
+    job: telegraf
+    fields:
+      mem_total: {copy: gpu_host_mem_total}
+      mem_used: {copy: gpu_host_mem_used}
+      util_gpu: {copy: gpu_host_util_gpu}
+      util_decoder: {copy: gpu_host_util_decoder}
+      util_encoder: {copy: gpu_host_util_encoder}
+
+  - measurement: gpu.vm
+    job: telegraf
+    fields:
+      mem_total: {copy: gpu_vm_mem_total}
+      mem_used: {copy: gpu_vm_mem_used}
+      util_gpu: {copy: gpu_vm_util_gpu}
+      util_decoder: {copy: gpu_vm_util_decoder}
+      util_encoder: {copy: gpu_vm_util_encoder}
+
+  - measurement: node.health
+    job: telegraf
+    fields:
+      status: {copy: node_health_status}
+
+  - measurement: host.health
+    job: telegraf
+    # host is the node pinged, checker the node that pinged it
+    fields:
+      resp: {copy: host_health_resp}
+
+  - measurement: vm.health
+    job: telegraf
+    fields:
+      resp: {copy: vm_health_resp}
+
+  - measurement: system.services
+    job: telegraf
+    fields:
+      status: {copy: system_services_status}
+
+  - measurement: system.usage
+    job: telegraf
+    fields:
+      mb: {copy: system_usage_mb}
+
+  - measurement: system.disk.usage
+    job: telegraf
+    fields:
+      size: {copy: system_disk_usage_size}
+
+  - measurement: vrouter.stats
+    job: telegraf
+    fields:
+      sess_count: {copy: vrouter_stats_sess_count}
+      sess_pcnt: {copy: vrouter_stats_sess_pcnt}
+
+  - measurement: vrouter.top
+    rp: hc
+    job: telegraf
+    fields:
+      count: {copy: vrouter_top_count}
+
+  # ---- ceph: the mgr's prometheus module ---------------------------------------------------
+  # The controls' telegraf all report the same cluster, each with its own host tag; the import
+  # takes one control's points, and the series carries no host.
+
+  - measurement: ceph_health
+    job: ceph
+    fields:
+      # telegraf counts up (2 HEALTH_OK, 1 HEALTH_WARN, 0 HEALTH_ERR), the mgr down (0, 1, 2)
+      status_code: {promql: '2 - ceph_health_status'}
+      # the state as a string: 0 HEALTH_OK, 1 HEALTH_WARN, 2 HEALTH_ERR
+      status: {promql: 'ceph_health_status'}
+
+  - measurement: ceph_usage
+    job: ceph
+    fields:
+      total_bytes: {metric: ceph_cluster_total_bytes}
+      total_used_bytes: {metric: ceph_cluster_total_used_bytes}
+      total_avail_bytes: {promql: 'ceph_cluster_total_bytes - ceph_cluster_total_used_raw_bytes'}
+
+  - measurement: ceph_osdmap
+    job: ceph
+    fields:
+      num_in_osds: {promql: 'sum(ceph_osd_in)'}
+
+  - measurement: ceph_osdmap_cmd
+    job: ceph
+    fields:
+      num_osds: {promql: 'count(ceph_osd_metadata)'}
+      num_in_osds: {promql: 'sum(ceph_osd_in)'}
+      num_up_osds: {promql: 'sum(ceph_osd_up)'}
+
+  - measurement: ceph_osd_usage
+    job: ceph
+    # ceph_check_usage rounds both to a whole percent
+    fields:
+      used_percent:
+        - where: {component: cluster}
+          promql: '100 * ceph_cluster_total_used_raw_bytes / ceph_cluster_total_bytes'
+        - where: {component: 'osd.*'}
+          labels: {component: ceph_daemon}
+          promql: '100 * ceph_osd_stat_bytes_used / ceph_osd_stat_bytes'
+
+  # ---- instances and storage: hex_sdk's textfile, served by node_exporter ------------------
+  # instance_metrics_collect and storage_usage_collect write each figure to the textfile on
+  # the node that holds it and post the same read to InfluxDB. The InfluxDB VM rates were
+  # pre-divided only because InfluxQL had no rate operator; the textfile keeps the counters.
+
+  - measurement: vm.cpu.utilization_norm_perc
+    job: node
+    labels: {resource_id: resource, tenant_id: project, tenant_name: project_name, vm_name: name}
+    fields:
+      value: {promql: 'clamp_max(rate(cube_instance_vcpu_time[5m]) / 1e9 * 100 / ceilometer_vcpus, 100)'}
+
+  - measurement: vm.mem.free_perc
+    job: node
+    labels: {resource_id: resource, tenant_id: project, tenant_name: project_name, vm_name: name}
+    fields:
+      value: {promql: '100 * cube_instance_memory_usable_mb / cube_instance_memory_visible_mb'}
+
+  - measurement: vm.host_alive_status
+    job: node
+    labels: {resource_id: resource, tenant_id: project, tenant_name: project_name, vm_name: name}
+    # 0 for every running domain; a missing series is a domain that stopped
+    fields:
+      value: {promql: 'ceilometer_vcpus * 0'}
+
+  - measurement: vm.io.read_bytes_sec
+    job: node
+    labels: {resource_id: resource, tenant_id: project, tenant_name: project_name, vm_name: name, device: device}
+    fields:
+      value: {promql: 'rate(ceilometer_disk_device_read_bytes[5m])'}
+
+  - measurement: vm.io.write_bytes_sec
+    job: node
+    labels: {resource_id: resource, tenant_id: project, tenant_name: project_name, vm_name: name, device: device}
+    fields:
+      value: {promql: 'rate(ceilometer_disk_device_write_bytes[5m])'}
+
+  - measurement: vm.net.in_bytes_sec
+    job: node
+    labels: {resource_id: resource, tenant_id: project, tenant_name: project_name, vm_name: name, device: device}
+    fields:
+      value: {promql: 'rate(ceilometer_network_incoming_bytes[5m])'}
+
+  - measurement: vm.net.out_bytes_sec
+    job: node
+    labels: {resource_id: resource, tenant_id: project, tenant_name: project_name, vm_name: name, device: device}
+    fields:
+      value: {promql: 'rate(ceilometer_network_outgoing_bytes[5m])'}
+
+  - measurement: vm.net.in_packets_sec
+    job: node
+    labels: {resource_id: resource, tenant_id: project, tenant_name: project_name, vm_name: name, device: device}
+    # CubeCMP's auto-scaling rules name this measurement
+    fields:
+      value: {promql: 'rate(ceilometer_network_incoming_packets[5m])'}
+
+  - measurement: vm.disk.usage_perc
+    job: node
+    labels: {resource_id: resource, tenant_id: project, tenant_name: project_name, vm_name: name, mountpoint: mountpoint, device: device}
+    fields:
+      value:
+        # the guest agent's figure, per filesystem; device - in InfluxDB is no device label
+        - where: {source: guest}
+          metric: cube_instance_fs_used_percent
+        # no guest agent: the disk's allocated share of its size, mountpoint holding the disk_id
+        - where: {source: block}
+          labels: {mountpoint: disk_id}
+          promql: 'floor(100 * cube_storage_disk_allocated_bytes / cube_storage_disk_provisioned_bytes)'
+
+  - measurement: storage_usage
+    job: node
+    labels: {resource_id: resource, project_id: project, project_name: project_name, vm_name: name, backend: backend, pool: pool, kind: kind}
+    # disk_id is a string field in InfluxDB and a label in Prometheus
+    field_labels: {disk_id: disk_id}
+    fields:
+      provisioned_bytes: {metric: cube_storage_disk_provisioned_bytes}
+      allocated_bytes: {metric: cube_storage_disk_allocated_bytes}
+      snapshot_bytes: {metric: cube_storage_disk_snapshot_bytes}
+
+  # ceph pools: storage_usage_ceph_pools computes them from ceph_pool_*, the pool's name joined
+  # from ceph_pool_metadata, so the textfile leaves them out
+  - measurement: storage_pool_usage
+    where: {backend_type: ceph}
+    job: ceph
+    labels: {pool: pool}
+    fields:
+      capacity_bytes: {promql: 'label_replace((ceph_pool_stored + ceph_pool_max_avail) * on(pool_id) group_left(name) ceph_pool_metadata, "pool", "$1", "name", "(.*)")'}
+      stored_bytes: {promql: 'label_replace(ceph_pool_stored * on(pool_id) group_left(name) ceph_pool_metadata, "pool", "$1", "name", "(.*)")'}
+      raw_used_bytes: {promql: 'label_replace(ceph_pool_bytes_used * on(pool_id) group_left(name) ceph_pool_metadata, "pool", "$1", "name", "(.*)")'}
+      # summed from the pool's disks, as storage_usage_collect does; a pool without disks is 0
+      provisioned_bytes:
+        promql: >-
+          sum by (pool) (cube_storage_disk_provisioned_bytes)
+          or sum by (pool) (label_replace(0 * ceph_pool_metadata, "pool", "$1", "name", "(.*)"))
+      # a replicated pool's configured size, which the mgr carries only as the description label;
+      # raw over stored for the others, as the collector does (it reads off on a near-empty pool)
+      replication_factor:
+        promql: >-
+          label_replace(
+            ceph_pool_metadata{description="replica:1"}
+            or 2 * ceph_pool_metadata{description="replica:2"}
+            or 3 * ceph_pool_metadata{description="replica:3"}
+            or 4 * ceph_pool_metadata{description="replica:4"}
+            or round(ceph_pool_bytes_used / ceph_pool_stored) * on(pool_id) group_left(name) ceph_pool_metadata{type!="replicated"},
+            "pool", "$1", "name", "(.*)")
+
+  # every other backend: the textfile
+  - measurement: storage_pool_usage
+    where: {backend_type: '!ceph'}
+    job: node
+    labels: {backend: backend, backend_type: backend_type, pool: pool}
+    fields:
+      capacity_bytes: {metric: cube_storage_pool_capacity_bytes}
+      provisioned_bytes: {metric: cube_storage_pool_provisioned_bytes}
+      raw_used_bytes: {metric: cube_storage_pool_raw_used_bytes}
+      stored_bytes: {metric: cube_storage_pool_stored_bytes}
+      replication_factor: {metric: cube_storage_pool_replication_factor}
+
+  - measurement: storage_usage_guest
+    job: node
+    labels: {resource_id: resource, project_id: project, project_name: project_name, vm_name: name}
+    fields:
+      guest_used_bytes: {metric: cube_instance_guest_used_bytes}
+      guest_total_bytes: {metric: cube_instance_guest_total_bytes}
+
+  # ---- external devices: the controls' telegraf, from Kafka -------------------------------
+  # No exporter runs on a device, so each series is telegraf's copy, job devices.
+
+  - measurement: cpu
+    where: {role: absent}
+    job: devices
+    fields:
+      usage_idle: {copy: cpu_usage_idle}
+      usage_user: {copy: cpu_usage_user}
+      usage_system: {copy: cpu_usage_system}
+      usage_iowait: {copy: cpu_usage_iowait}
+
+  - measurement: mem
+    where: {role: absent}
+    job: devices
+    fields:
+      available: {copy: mem_available}
+      available_percent: {copy: mem_available_percent}
+      total: {copy: mem_total}
+      used: {copy: mem_used}
+
+  - measurement: disk
+    where: {role: absent}
+    job: devices
+    fields:
+      total: {copy: disk_total}
+      used: {copy: disk_used}
+      used_percent: {copy: disk_used_percent}
+
+  - measurement: diskio
+    where: {role: absent}
+    job: devices
+    fields:
+      read_bytes: {copy: diskio_read_bytes}
+      write_bytes: {copy: diskio_write_bytes}
+      reads: {copy: diskio_reads}
+      writes: {copy: diskio_writes}
+      read_time: {copy: diskio_read_time}
+      write_time: {copy: diskio_write_time}
+
+  - measurement: net
+    where: {role: absent}
+    job: devices
+    fields:
+      bytes_recv: {copy: net_bytes_recv}
+      bytes_sent: {copy: net_bytes_sent}
+      packets_recv: {copy: net_packets_recv}
+      packets_sent: {copy: net_packets_sent}
+      drop_in: {copy: net_drop_in}
+      drop_out: {copy: net_drop_out}
+      err_in: {copy: net_err_in}
+      err_out: {copy: net_err_out}
+
+  - measurement: system
+    where: {role: absent}
+    job: devices
+    fields:
+      load1: {copy: system_load1}
+      load5: {copy: system_load5}
+      load15: {copy: system_load15}
+      n_cpus: {copy: system_n_cpus}
+      uptime: {copy: system_uptime}
+
+  - measurement: swap
+    where: {role: absent}
+    job: devices
+    fields:
+      total: {copy: swap_total}
+      used: {copy: swap_used}
+
+  - measurement: processes
+    where: {role: absent}
+    job: devices
+    fields:
+      total: {copy: processes_total}

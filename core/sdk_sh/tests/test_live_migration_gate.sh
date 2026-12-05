@@ -19,6 +19,7 @@ CALLS=$T/calls
 is_control_node(){ return 0; }
 log_info(){ :; }; log_warning(){ :; }; log_error(){ :; }; Quiet(){ :; }
 _live_migration_repair(){ echo "repair $1" >> $CALLS; }
+influx_event(){ echo "$# $1" >> $T/influx; }
 sleep(){ :; }
 # fixture state
 MYSQL_RC=0 RMQ_RC=0 UNSYNC=0 CEPH_HEALTH=HEALTH_OK CEPH_CHECKS={} INDOWN=0 DELAY=0
@@ -49,7 +50,7 @@ os_stub(){ echo "os $*" >> $CALLS; command sleep $DELAY
         "network agent") echo $NEUTRON ;;
     esac; }
 remote_run(){ echo "rr $1" >> $CALLS; case " $MOUNTED " in *" $1 "*) return 0 ;; esac; return 1; }
-gate(){ : > $CALLS; live_migration_gate "${1:-1}" "${2:-}" "${3:-}" 2>/dev/null && echo pass || echo blocked; }
+gate(){ : > $CALLS; : > $T/influx; live_migration_gate "${1:-1}" "${2:-}" "${3:-}" 2>/dev/null && echo pass || echo blocked; }
 n(){ grep -c -- "$1" $CALLS; }
 
 # 1. healthy: passes, one compute service list for all nova checks
@@ -66,6 +67,7 @@ chk "2 no openstack probe"       "$(n '^os ')" 0
 MYSQL_RC=0; RMQ_RC=1
 gate 1 c1 repair >/dev/null
 chk "2 rabbitmq named (repair)"  "$(grep -m1 repair $CALLS)" "repair rabbitmq"
+chk "2 repairing line goes whole" "$(head -1 $T/influx)" "1 insert health,component=live_migration_gate,node=$HOSTNAME,code=0 description=\"repairing\",detail=\"rabbitmq\""
 RMQ_RC=0 UNSYNC=2;  gate 1 c1 repair >/dev/null; chk "2 rabbitmq-sync named" "$(grep -m1 repair $CALLS)" "repair rabbitmq-sync"
 UNSYNC=0 CEPH_HEALTH="HEALTH_WARN 3 pgs peering"; chk "2 ceph peering blocks" "$(gate 1 c1)" blocked
 CEPH_HEALTH=HEALTH_OK INDOWN=2;                    chk "2 osd in-but-down blocks" "$(gate 1 c1)" blocked

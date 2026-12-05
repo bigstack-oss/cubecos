@@ -357,15 +357,17 @@ api_fqdn_reset()
 # the admin project id.
 #
 # Idempotent: safe to run on every commit.
+# The secret may come in $API_S3_SECRET instead of as an argument, which is how config_api
+# passes it: an argument shows in ps to every local user and in hex_config.log.
 api_s3_user_setup()
 {
     local user=$1
-    local secret=$2
+    local secret=${2:-$API_S3_SECRET}
     local domain=${3:-default}
     local project=${4:-admin}
 
     if [ "x$user" = "x" -o "x$secret" = "x" ] ; then
-        log_error "api_s3_user_setup: usage: api_s3_user_setup <user> <secret> [domain] [project]"
+        log_error "api_s3_user_setup: usage: API_S3_SECRET=<secret> api_s3_user_setup <user> [\"\" [domain] [project]]"
         return 1
     fi
 
