@@ -410,9 +410,14 @@ WriteExporterDefaults(bool control, const std::string& myIp)
 {
     std::string fsError;
 
+    // Partitions as well as whole disks: telegraf's diskio reports both and the host and device
+    // dashboards let a partition be picked, so its series has to exist here too (#674,
+    // core/prometheus/influxdb-map.yaml). The default exclude also drops sdaN, vdaN and nvme
+    // partitions; this keeps only RAM, loop and floppy devices out.
     const std::vector<std::string> node = {
         "ARGS='--web.listen-address=" + myIp + ":" NODE_EXPORTER_PORT
-        " --collector.textfile.directory=" NODE_TEXTFILE_DIR "'\n",
+        " --collector.textfile.directory=" NODE_TEXTFILE_DIR
+        " --collector.diskstats.device-exclude=^(z?ram|loop|fd)\\d+$'\n",
     };
     if (!WriteFile(fsError, NODE_EXPORTER_DEF, node)) {
         HexLogError("%s", fsError.c_str());
