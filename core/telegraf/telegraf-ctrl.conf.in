@@ -44,3 +44,30 @@ ceph_user = "client.admin"
 ceph_config = "/etc/ceph/ceph.conf"
 gather_admin_socket_stats = false
 gather_cluster_stats = true
+
+# External devices (#674): their telegraf agents push to Kafka only, so the controls read their
+# points back and serve them for Prometheus (job devices). One consumer group, so each point is
+# read by one control. tagdrop keeps the cluster's own nodes out; cube_source marks the points
+# so the Kafka outputs drop them and only the devices output serves them.
+[[inputs.kafka_consumer]]
+brokers = [ @KAFKA_HOSTS@ ]
+topics = [ "telegraf-metrics" ]
+consumer_group = "telegraf-devices"
+offset = "newest"
+data_format = "influx"
+namepass = [ "cpu", "disk", "diskio", "mem", "net", "processes", "swap", "system" ]
+[inputs.kafka_consumer.tagdrop]
+  role = [ "cube" ]
+[inputs.kafka_consumer.tags]
+  cube_source = "devices"
+
+[[outputs.prometheus_client]]
+listen = "@MGMT_ADDR@:9274"
+metric_version = 2
+# no Go runtime or process figures: with instance dropped, every control's would collide
+collectors_exclude = [ "gocollector", "process" ]
+# the agents report every minute
+expiration_interval = "5m"
+tagexclude = [ "cube_source" ]
+[outputs.prometheus_client.tagpass]
+  cube_source = [ "devices" ]
