@@ -153,6 +153,9 @@ static const char NAME[] = "prometheus";
 // means that lands with no further change here. Until then it costs one scrape and reports
 // influxd's garbage collector.
 #define INFLUXDB_TARGETS "/etc/prometheus/targets/influxdb.json"
+// telegraf's outputs.prometheus_client (#674): on every node, the series no exporter has (the
+// copy rows of core/prometheus/influxdb-map.yaml).
+#define TELEGRAF_TARGETS "/etc/prometheus/targets/telegraf.json"
 
 static CubeRole_e s_eCubeRole;
 
@@ -323,6 +326,7 @@ WriteConf(bool ha, const std::string& sharedId, const std::string& ctrlAddrs,
         { "apache",    APACHE_TARGETS },
         { "rabbitmq",  RABBITMQ_TARGETS },
         { "influxdb",  INFLUXDB_TARGETS },
+        { "telegraf",  TELEGRAF_TARGETS },
     };
     for (const auto& job : sdJobs) {
         fprintf(fout, "  - job_name: '%s'\n", job.first.c_str());

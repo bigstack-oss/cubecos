@@ -61,7 +61,8 @@ before() { local a b; a=$(at "$1"); b=$(at "$2"); [ -n "$a" ] && [ -n "$b" ] && 
 BASE=('cubesys.controller.ip=10.32.150.1' 'cubesys.control.vip=10.32.150.10')
 echo '-p tcp --dport 22 -j ACCEPT' > "$T/ipt_rc"
 ETCD='-p tcp --match multiport --dports 12379,12380 -j DROP'
-RULES=('-p tcp --match multiport --dports 6640,6641,6642 -j DROP'
+RULES=('-p tcp --dport 9273 -j DROP'
+       '-p tcp --match multiport --dports 6640,6641,6642 -j DROP'
        '-p tcp --match multiport --dports 4369,15692 -j DROP'
        '-p tcp --match multiport --dports 9117,9150,9283,9290,9587 -j DROP'
        '-p tcp --dport 9100 -j DROP'
@@ -90,7 +91,7 @@ done
 
 # 4. nothing opens these ports, and k3s (6443, 10250, its etcd on 2379/2380), DNS (53) and
 #    OpenSearch Dashboards (5601, on loopback) are not dropped
-for p in 6640 6641 6642 4369 15692 9117 9150 9283 9290 9587 9100 2224 2181 9095 9090 953 5354 7442 7443 8086 8890 9092 5353 ; do
+for p in 9273 6640 6641 6642 4369 15692 9117 9150 9283 9290 9587 9100 2224 2181 9095 9090 953 5354 7442 7443 8086 8890 9092 5353 ; do
     chk "4 no accept for $p"                 "$(grep -cE -- "--dports? ([0-9]+[,:])*$p\b.*-j ACCEPT" "$T/rules")" "0"
 done
 for p in 6443 10250 2379 2380 53 5601 ; do

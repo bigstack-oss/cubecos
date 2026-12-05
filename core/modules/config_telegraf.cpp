@@ -46,6 +46,8 @@ static Configs cfg;
 // external global variables
 CONFIG_GLOBAL_STR_REF(CTRL_IP);
 CONFIG_GLOBAL_STR_REF(SHARED_ID);
+// outputs.prometheus_client listens here, where the controls' Prometheus scrapes it (#674)
+CONFIG_GLOBAL_STR_REF(MGMT_ADDR);
 
 // using external tunings
 CONFIG_TUNING_SPEC_STR(CUBESYS_ROLE);
@@ -221,7 +223,7 @@ CommitCheck(bool modified, int dryLevel)
         return true;
     }
 
-    s_bConfigChanged = modified | s_bCubeModified | G_MOD(CTRL_IP) | G_MOD(SHARED_ID);
+    s_bConfigChanged = modified | s_bCubeModified | G_MOD(CTRL_IP) | G_MOD(SHARED_ID) | G_MOD(MGMT_ADDR);
 
     return s_bConfigChanged;
 }
@@ -248,9 +250,10 @@ Commit(bool modified, int dryLevel)
         std::string ctrlIp = G(CTRL_IP);
         std::string sharedId = G(SHARED_ID);
         std::string qkafkaHosts = KafkaServers(false, sharedId, "", true);
+        std::string mgmtAddr = G(MGMT_ADDR);
 
-        if (HexSystemF(0, "sed -e 's/@KAFKA_HOSTS@/%s/' %s > %s",
-                       qkafkaHosts.c_str(),
+        if (HexSystemF(0, "sed -e 's/@KAFKA_HOSTS@/%s/' -e 's/@MGMT_ADDR@/%s/' %s > %s",
+                       qkafkaHosts.c_str(), mgmtAddr.c_str(),
                        CONF IN_EXT, CONF) != 0) {
             HexLogError("failed to update %s", CONF);
             return false;
@@ -272,8 +275,13 @@ Commit(bool modified, int dryLevel)
 
         WriteDeviceConfig();
 
-        if (IsControl(s_eCubeRole))
-            HexSystemF(0, "cat %s >> %s", CTRL_CONF IN_EXT, CONF);
+        if (IsControl(s_eCubeRole) &&
+            HexSystemF(0, "sed -e 's/@KAFKA_HOSTS@/%s/' -e 's/@MGMT_ADDR@/%s/' %s >> %s",
+                       qkafkaHosts.c_str(), mgmtAddr.c_str(),
+                       CTRL_CONF IN_EXT, CONF) != 0) {
+            HexLogError("failed to update %s", CONF);
+            return false;
+        }
     }
 
     SystemdCommitService(true, NAME);
