@@ -154,8 +154,10 @@ static const char NAME[] = "prometheus";
 // influxd's garbage collector.
 #define INFLUXDB_TARGETS "/etc/prometheus/targets/influxdb.json"
 // telegraf's outputs.prometheus_client (#674): on every node, the series no exporter has (the
-// copy rows of core/prometheus/influxdb-map.yaml).
+// copy rows of core/prometheus/influxdb-map.yaml); on the controls, a second endpoint serving
+// what external devices' agents push to Kafka.
 #define TELEGRAF_TARGETS "/etc/prometheus/targets/telegraf.json"
+#define DEVICES_TARGETS "/etc/prometheus/targets/devices.json"
 
 static CubeRole_e s_eCubeRole;
 
@@ -334,6 +336,17 @@ WriteConf(bool ha, const std::string& sharedId, const std::string& ctrlAddrs,
         fprintf(fout, "    - files:\n");
         fprintf(fout, "      - '%s'\n", job.second.c_str());
     }
+
+    // A device's points reach whichever control's telegraf consumed them from Kafka, so the
+    // target says nothing about the device: drop instance and fqdn, and the device's series is
+    // the same whichever control served it. Its host label names the device.
+    fprintf(fout, "  - job_name: 'devices'\n");
+    fprintf(fout, "    file_sd_configs:\n");
+    fprintf(fout, "    - files:\n");
+    fprintf(fout, "      - '" DEVICES_TARGETS "'\n");
+    fprintf(fout, "    metric_relabel_configs:\n");
+    fprintf(fout, "    - action: labeldrop\n");
+    fprintf(fout, "      regex: instance|fqdn\n");
 
     // haproxy needs no exporter -- see HAPROXY_STATS_PORT. The per-node local instance is
     // listed from cubesys.control.addrs rather than file_sd, because haproxy only runs where
