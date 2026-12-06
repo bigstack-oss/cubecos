@@ -4547,25 +4547,55 @@ health_opensearch-dashboards_report()
     _health_report ${FUNCNAME[0]}
 }
 
-# curl's exit code from the node itself: OpenSearch Dashboards listens on its loopback only
-_health_osd_probe()
+# HTTP status of the node's own instance, asked over ssh since OpenSearch Dashboards
+# listens on its loopback only; 000 when nothing answers
+_health_dashboards_http()
 {
-    remote_run $1 "curl -s -m 5 -o /dev/null http://127.0.0.1:5601"
+    local code=$(remote_run $1 "curl -s -m 10 -o /dev/null -w '%{http_code}' http://127.0.0.1:5601/opensearch-dashboards/api/status")
+    case "$code" in
+        [0-9][0-9][0-9]) echo "$code" ;;
+        *) echo 000 ;;
+    esac
+}
+
+# With .kibana_1 present and no .kibana alias, every Dashboards waits forever for a
+# migration that is not running. Prints the newest .kibana_N to point the alias back to.
+# A first migration creates .kibana_1 and points the alias in the same second, so a
+# .kibana_1 older than 10 minutes without the alias is not being migrated.
+_health_dashboards_lost_alias()
+{
+    local url=${OPENSEARCH_URL:-http://localhost:9200}
+    local created newest
+    [ "$($CURL -s -m 10 -o /dev/null -w '%{http_code}' "$url/_alias/.kibana" 2>/dev/null)" = 404 ] || return 1
+    [ "$($CURL -s -m 10 -o /dev/null -w '%{http_code}' "$url/.kibana" 2>/dev/null)" = 404 ] || return 1
+    created=$($CURL -sf -m 10 "$url/_cat/indices/.kibana_1?h=creation.date" 2>/dev/null) || return 1
+    case "$created" in
+        ''|*[!0-9]*) return 1 ;;
+    esac
+    [ "$created" -lt $((($(date +%s) - 600) * 1000)) ] || return 1
+    newest=$($CURL -sf -m 10 "$url/_cat/indices/.kibana_*?h=index" 2>/dev/null | grep -E '^\.kibana_[0-9]+$' | sort -t_ -k2 -n | tail -1)
+    [ -n "$newest" ] || return 1
+    echo "$newest"
 }
 
 health_opensearch-dashboards_check()
 {
+    local code
     for node in "${CUBE_NODE_CONTROL_HOSTNAMES[@]}" ; do
         if ! is_remote_running $node opensearch-dashboards ; then
             ERR_CODE=1
             ERR_MSG+="opensearch-dashboards on $node is not running\n"
             ERR_LOG="journalctl -n $ERR_LOGSIZE -u opensearch-dashboards"
         fi
-        _health_osd_probe $node
-        if [ $? -eq 7 ] ; then
+        code=$(_health_dashboards_http "$node")
+        if [ "$code" = 000 ] ; then
             ERR_CODE=2
             ERR_MSG+="opensearch-dashboards on $node doesn't respond\n"
             ERR_LOG="netstat -tunpl | grep 5601"
+        elif [ "$code" != 200 ] ; then
+            ERR_CODE=3
+            ERR_MSG+="opensearch-dashboards on $node is not ready (HTTP $code)\n"
+            ERR_LOG="/var/log/opensearch-dashboards/opensearch-dashboards.log"
         fi
     done
 
@@ -4574,15 +4604,49 @@ health_opensearch-dashboards_check()
 
 health_opensearch-dashboards_repair()
 {
+    local url=${OPENSEARCH_URL:-http://localhost:9200}
+    local index reply waited
     for node in "${CUBE_NODE_CONTROL_HOSTNAMES[@]}" ; do
         if ! is_remote_running $node opensearch-dashboards ; then
             remote_systemd_restart $node opensearch-dashboards
         fi
-        _health_osd_probe $node
-        if [ $? -eq 7 ] ; then
+        if [ "$(_health_dashboards_http "$node")" = 000 ] ; then
             remote_systemd_restart $node opensearch-dashboards
         fi
     done
+
+    if index=$(_health_dashboards_lost_alias) ; then
+        log_error "opensearch-dashboards lost the .kibana alias, pointing it back to $index"
+        reply=$($CURL -s -m 30 -X POST -H 'Content-Type: application/json' \
+            -d "{\"actions\":[{\"add\":{\"index\":\"$index\",\"alias\":\".kibana\"}}]}" \
+            "$url/_aliases" 2>/dev/null)
+        if ! echo "$reply" | jq -e '.acknowledged == true' >/dev/null 2>&1 ; then
+            log_error "opensearch-dashboards failed to restore the .kibana alias: $reply"
+            return 1
+        fi
+        # Adding the alias alone leaves running instances waiting. Restart one to
+        # migrate the index if it needs to; the others follow without a restart.
+        remote_systemd_restart $HOSTNAME opensearch-dashboards
+        for ((waited=0; waited<120; waited+=5)) ; do
+            if [ "$(_health_dashboards_http "$HOSTNAME")" = 200 ] ; then
+                opensearch_ops_reqid_search >/dev/null 2>&1
+                return 0
+            fi
+            sleep 5
+        done
+        log_error "opensearch-dashboards on $HOSTNAME is not ready 120s after restoring the .kibana alias"
+        return 1
+    fi
+}
+
+_health_opensearch-dashboards_auto_repair()
+{
+    # Codes 1 and 2 keep having no auto repair; only one control acts.
+    if [ "$ERR_CODE" = 3 ] && [ "$HOSTNAME" = "${CUBE_NODE_CONTROL_HOSTNAMES[0]}" ] ; then
+        health_opensearch-dashboards_repair
+    else
+        return 0
+    fi
 }
 
 _health_neutron_deep_repair()

@@ -303,7 +303,9 @@ eval for idx in \"\${!ERR_DESC_${SRV}[@]}\" \; do ERR_CODE[${SRV},\$idx]=\"\${ER
 SRV="opensearch_dashboards"
 eval "ERR_DESC_$SRV[1]='daemon down'"
 eval "ERR_DESC_$SRV[2]='port not responding'"
-eval for idx in \"\${!ERR_DESC_${SRV}[@]}\" \; do ERR_CODE[${SRV},\$idx]=\"\${ERR_DESC_${SRV}[\$idx]}\" \; done
+eval "ERR_DESC_$SRV[3]='not ready'"
+# keyed by the component name, which a bash array name cannot carry
+for idx in "${!ERR_DESC_opensearch_dashboards[@]}" ; do ERR_CODE[opensearch-dashboards,$idx]="${ERR_DESC_opensearch_dashboards[$idx]}" ; done
 
 SRV="zookeeper"
 eval "ERR_DESC_$SRV[1]='daemon down'"
