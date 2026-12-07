@@ -46,13 +46,16 @@ gather_admin_socket_stats = false
 gather_cluster_stats = true
 
 # External devices (#674): their telegraf agents push to Kafka only, so the controls read their
-# points back and serve them for Prometheus (job devices). One consumer group, so each point is
-# read by one control. tagdrop keeps the cluster's own nodes out; cube_source marks the points
-# so the Kafka outputs drop them and only the devices output serves them.
+# points back and serve them for Prometheus (job devices). Each control reads every device's
+# points, in a consumer group of its own, and its Prometheus scrapes only it: an agent's points
+# are spread over the topic's partitions, so with one group the controls would each serve some
+# of a device's points, and their copies of one series would collide. tagdrop keeps the
+# cluster's own nodes out; cube_source marks the points so the Kafka outputs drop them and only
+# the devices output serves them.
 [[inputs.kafka_consumer]]
 brokers = [ @KAFKA_HOSTS@ ]
 topics = [ "telegraf-metrics" ]
-consumer_group = "telegraf-devices"
+consumer_group = "telegraf-devices-@MGMT_ADDR@"
 offset = "newest"
 data_format = "influx"
 namepass = [ "cpu", "disk", "diskio", "mem", "net", "processes", "swap", "system" ]

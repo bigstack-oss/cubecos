@@ -68,10 +68,10 @@ prometheus_exporter_targets()
     _prometheus_targets_write $dir/rabbitmq.json control 15692 || rc=1
     _prometheus_targets_write $dir/influxdb.json control 8086 || rc=1
 
-    # telegraf's prometheus_client (#674): on every node, the series no exporter has; on the
-    # controls, a second endpoint with what external devices push to Kafka.
+    # telegraf's prometheus_client (#674): on every node, the series no exporter has. The
+    # controls' second endpoint, with what external devices push to Kafka, has no targets file:
+    # each control's Prometheus scrapes only its own (config_prometheus.cpp).
     _prometheus_targets_write $dir/telegraf.json "" 9273 || rc=1
-    _prometheus_targets_write $dir/devices.json control 9274 || rc=1
 
     return $rc
 }

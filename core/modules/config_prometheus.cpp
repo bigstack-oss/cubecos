@@ -157,7 +157,7 @@ static const char NAME[] = "prometheus";
 // copy rows of core/prometheus/influxdb-map.yaml); on the controls, a second endpoint serving
 // what external devices' agents push to Kafka.
 #define TELEGRAF_TARGETS "/etc/prometheus/targets/telegraf.json"
-#define DEVICES_TARGETS "/etc/prometheus/targets/devices.json"
+#define DEVICES_PORT "9274"
 
 static CubeRole_e s_eCubeRole;
 
@@ -337,16 +337,18 @@ WriteConf(bool ha, const std::string& sharedId, const std::string& ctrlAddrs,
         fprintf(fout, "      - '%s'\n", job.second.c_str());
     }
 
-    // A device's points reach whichever control's telegraf consumed them from Kafka, so the
-    // target says nothing about the device: drop instance and fqdn, and the device's series is
-    // the same whichever control served it. Its host label names the device.
+    // Every control's telegraf reads every external device's points from Kafka
+    // (telegraf-ctrl.conf.in), so each Prometheus scrapes only its own control and holds each
+    // device's series whole; Thanos deduplicates the replicas as it does for every job. The
+    // target names the control, not the device: instance is dropped, so a device's series is
+    // the same on every replica. Its host label names the device.
+    std::string myIp = G(MGMT_ADDR);
     fprintf(fout, "  - job_name: 'devices'\n");
-    fprintf(fout, "    file_sd_configs:\n");
-    fprintf(fout, "    - files:\n");
-    fprintf(fout, "      - '" DEVICES_TARGETS "'\n");
+    fprintf(fout, "    static_configs:\n");
+    fprintf(fout, "    - targets: ['%s:" DEVICES_PORT "']\n", myIp.c_str());
     fprintf(fout, "    metric_relabel_configs:\n");
     fprintf(fout, "    - action: labeldrop\n");
-    fprintf(fout, "      regex: instance|fqdn\n");
+    fprintf(fout, "      regex: instance\n");
 
     // haproxy needs no exporter -- see HAPROXY_STATS_PORT. The per-node local instance is
     // listed from cubesys.control.addrs rather than file_sd, because haproxy only runs where
