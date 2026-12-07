@@ -10,10 +10,10 @@ import (
 )
 
 var (
-	Binary            = "/usr/bin/docker"
+	Skopeo            = "/usr/bin/skopeo"
 	LocalRegistryPort = "5080"
-	// localhost is plain http to docker (127.0.0.0/8 is insecure by default)
-	// and is the endpoint k3s pulls from (registries.yaml).
+	// the node's registry serves plain http; localhost is the endpoint k3s pulls
+	// from (registries.yaml)
 	LocalRegistry = "localhost:" + LocalRegistryPort
 )
 
@@ -24,14 +24,6 @@ type Image struct {
 	LocalTar string
 }
 
-// CAUTION:
-// The function below are not the best practice to operate docker in Go.
-// The reason we use os/exec to call docker is because "github.com/docker/docker/client" has terrible package conflicts
-// with etcd, grpc lib, and other pretty old stuff in this project which causes a lot of trouble.
-//
-// for example:
-// docker requires google.golang.org/grpc >= 1.27.1, but etcd and other libs require google.golang.org/grpc < 1.27.1
-// at this moment, we don't have much time to resolve the issue becuase it requires a lot of effort to upgrade and test all existing behaviors.
 var manifestTypes = "application/vnd.docker.distribution.manifest.v2+json," +
 	"application/vnd.docker.distribution.manifest.list.v2+json," +
 	"application/vnd.oci.image.manifest.v1+json," +
@@ -73,20 +65,14 @@ func CubeRegistryReachable() error {
 	return nil
 }
 
+// PushImageToCubeRegistry copies the image from its saved tarball to the node's
+// registry over plain http, as the other components' copy-images.sh do. docker
+// push is not used: with docker 29.10 part of a push to localhost:5080 goes over
+// https, which the registry does not serve.
 func PushImageToCubeRegistry(image Image) error {
-	_, outErr, err := util.ExecCmd(Binary, "load", "-i", image.LocalTar)
-	if err != nil {
-		return errors.Wrap(err, outErr)
-	}
-
-	officialImage := fmt.Sprintf("%s/%s:%s", image.Registry, image.Name, image.Tag)
-	localImage := fmt.Sprintf("%s/%s:%s", LocalRegistry, image.Name, image.Tag)
-	_, outErr, err = util.ExecCmd(Binary, "tag", officialImage, localImage)
-	if err != nil {
-		return errors.Wrap(err, outErr)
-	}
-
-	_, outErr, err = util.ExecCmd(Binary, "push", localImage)
+	src := fmt.Sprintf("docker-archive:%s:%s/%s:%s", image.LocalTar, image.Registry, image.Name, image.Tag)
+	dst := fmt.Sprintf("docker://%s/%s:%s", LocalRegistry, image.Name, image.Tag)
+	_, outErr, err := util.ExecCmd(Skopeo, "copy", "--dest-tls-verify=false", "--retry-times", "3", src, dst)
 	if err != nil {
 		return errors.Wrap(err, outErr)
 	}
