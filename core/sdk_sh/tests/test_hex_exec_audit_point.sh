@@ -2,7 +2,8 @@
 #
 # Unit test for the audit point _hex_exec (../../main/proj_functions) writes on every hex_sdk
 # call: the per-call values (pid, ppid, gpid, the ssh peer's port) are fields, so calls from
-# the same caller share one series instead of adding one each.
+# the same caller share one series instead of adding one each; and no tag is empty or unescaped,
+# which would make InfluxDB refuse the point.
 #   Run: bash test_hex_exec_audit_point.sh
 #
 set -u
@@ -25,6 +26,8 @@ ps() {
         "-o comm= $PPID") echo "$PCMD" ;;
         "-o ppid= -p $PPID") echo "$GPID" ;;
         "-o comm= $GPID") [ -n "$GPID" ] && echo "$GCMD" ;;
+        # given no pid, ps lists every process
+        "-o comm=") printf 'systemd\nkthreadd\n' ;;
         "-o user= -p $GPID") [ -n "$GPID" ] && echo admin ;;
         "-p ") return 1 ;;
         "-p "*) return 0 ;;
@@ -58,6 +61,22 @@ check "the command does not inherit a fields variable" "$(cat $T/callee_fields)"
 GPID=
 run
 check "no grandparent: no empty gpid field" "$(echo "$P" | grep -c gpid)" 0
+
+# a parent that has exited: no grandparent, and its own command is gone too
+PCMD= GCMD=sudo GPID=
+run
+check "parent gone: no empty tag, and not every process" "$TAGS" "audit,node=n1,pusr=root,usr=root"
+
+# a parent that systemd started is PID 1, whose parent is 0
+PCMD=systemd GCMD=sudo GPID=0
+run
+check "parent is PID 1: no empty grandparent tags" "$TAGS" "audit,node=n1,pusr=root,pcmd=systemd,usr=root"
+check "parent is PID 1: gpid field" "$(has "$FIELDS" "gpid=0i")" yes
+
+# a space, a comma or an = in a tag value is escaped
+PCMD="gunicorn: worker" GCMD="a,b=c" GPID=4242
+run
+check "tag values are escaped" "$(case "$P" in 'audit,node=n1,gusr=admin,gcmd=a\,b\=c,pusr=root,pcmd=gunicorn:\ worker,usr=root cmd="audit_probe",'*) echo yes ;; *) echo "no: $P" ;; esac)" yes
 
 PCMD=sshd-session GCMD=sshd-session GPID=4242 PEER=10.32.42.2:51848 GPEER=10.32.42.2:51848
 run

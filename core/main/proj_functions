@@ -79,8 +79,13 @@ _hex_exec()
     local pcmd=$(ps -o comm= $PPID 2>/dev/null | xargs)
     local pusr=$(ps -o user= -p $PPID 2>/dev/null | xargs)
     local gpid=$(ps -o ppid= -p $PPID 2>/dev/null | xargs)
-    local gcmd=$(ps -o comm= $gpid 2>/dev/null | xargs)
-    local gusr=$(ps -o user= -p $gpid 2>/dev/null | xargs)
+    # A parent that systemd started is PID 1, whose parent is 0, and a parent that has exited
+    # has none: ps finds no 0, and given no pid at all it lists every process.
+    local gcmd= gusr=
+    if [[ "$gpid" =~ ^[1-9][0-9]*$ ]] ; then
+        gcmd=$(ps -o comm= $gpid 2>/dev/null | xargs)
+        gusr=$(ps -o user= -p $gpid 2>/dev/null | xargs)
+    fi
 
     # Values that differ per call are fields: a tag value makes a new series, and InfluxDB
     # keeps every series in its index until the shard expires.
@@ -108,7 +113,17 @@ _hex_exec()
             gcmd+="(unknown)"
         fi
     fi
-    influx_event "insert audit,node=$HOSTNAME,gusr=$gusr,gcmd=$gcmd,pusr=$pusr,pcmd=$pcmd,usr=$usr $audit_fields"
+    # InfluxDB refuses a point with an empty tag, and a space, comma or = in a tag value ends
+    # it unless escaped (gunicorn names its processes "gunicorn: worker"). So an empty tag is
+    # left out, and the others are escaped.
+    local tags="node=$HOSTNAME" tag value
+    for tag in gusr gcmd pusr pcmd usr ; do
+        value=${!tag}
+        [ -n "$value" ] || continue
+        value=${value// /\\ } ; value=${value//,/\\,} ; value=${value//=/\\=}
+        tags+=",$tag=$value"
+    done
+    influx_event "insert audit,$tags $audit_fields"
 
     if echo "$cmd" | grep -q "health_.*_check$" ; then
         local srv=$(echo $cmd | sed -e "s/^health_//" -e "s/_check$//")
