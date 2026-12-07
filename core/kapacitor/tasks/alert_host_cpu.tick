@@ -17,7 +17,7 @@ data
     .infoReset(lambda: int("used") <= 65)
     .stateChangesOnly()
     .noRecoveries()
-    .message('host,category=CPU,severity=I,key=CPU00001I,host={{ .Tags.host }} message="host "{{ .Tags.host }}" cpu usage {{ .Fields.used }}% exceeds threshold 75%",metadata="{ "category": "cpu", "host: "{{ .Tags.host }}" }" {{ .Fields.ts }}')
+    .message('host,category=CPU,severity=I,key=CPU00001I,host={{ .Tags.host }} message="host "{{ .Tags.host }}" cpu usage {{ .Fields.used }}% exceeds threshold 75%",metadata="{ "category": "cpu", "host": "{{ .Tags.host }}" }" {{ .Fields.ts }}')
     .post()
       .endpoint('events')
 
