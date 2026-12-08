@@ -1,0 +1,46 @@
+--- api/openstack/compute/volumes.py
++++ api/openstack/compute/volumes.py
+@@ -386,12 +386,27 @@
+             _check_request_version(req, '2.20', 'attach_volume',
+                                    server_id, instance.vm_state)
+ 
++        # cube: a CD-ROM (cubecos#2294) goes on the SATA bus, as q35 gives one
++        # at boot. Without a bus, libvirt reads one off the /dev/sdX name nova
++        # picks, and sd* reads as SCSI. libvirt cannot hot-plug a SATA disk,
++        # so a CD-ROM is only attached to a stopped instance.
++        device_type = body['volumeAttachment'].get('device_type')
++        if (device_type == 'cdrom' and
++                instance.vm_state != vm_states.STOPPED):
++            msg = _("A volume can be attached as a CD-ROM only while the "
++                    "instance is stopped.")
++            raise exc.HTTPConflict(explanation=msg)
++        cube_kwargs = {'device_type': device_type} if device_type else {}
++        if device_type == 'cdrom':
++            cube_kwargs['disk_bus'] = 'sata'
++
+         try:
+             supports_multiattach = common.supports_multiattach_volume(req)
+             device = self.compute_api.attach_volume(
+                 context, instance, volume_id, device, tag=tag,
+                 supports_multiattach=supports_multiattach,
+-                delete_on_termination=delete_on_termination)
++                delete_on_termination=delete_on_termination,
++                **cube_kwargs)
+         except exception.VolumeNotFound as e:
+             raise exc.HTTPNotFound(explanation=e.format_message())
+         except (exception.InstanceIsLocked,
+@@ -569,6 +584,14 @@
+         if bdm.is_root:
+             msg = _("Cannot detach a root device volume")
+             raise exc.HTTPBadRequest(explanation=msg)
++
++        # cube: libvirt cannot detach a SATA CD-ROM from a running domain
++        # (cubecos#2294).
++        if (bdm.device_type == 'cdrom' and
++                instance.vm_state != vm_states.STOPPED):
++            msg = _("A CD-ROM can be detached only while the instance is "
++                    "stopped.")
++            raise exc.HTTPConflict(explanation=msg)
+ 
+         try:
+             self.compute_api.detach_volume(context, instance, volume)
