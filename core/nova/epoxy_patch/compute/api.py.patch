@@ -8,7 +8,45 @@
  import nova.conf
  from nova import context as nova_context
  from nova import crypto
-@@ -788,7 +789,8 @@
+@@ -336,6 +337,37 @@
+         msg = _('Invalid image metadata. Error: %s') % str(e)
+         raise exception.InvalidRequest(msg)
+     return image_meta
++
++
++def cube_check_cdrom_image(context, image):
++    """Refuse a CD-ROM image the project neither owns nor gets as public.
++
++    cubecos#2294: a project mounts only its own ISOs or public ones. Glance
++    also shows the project images shared with it and community images;
++    those can still be used as disks.
++    """
++    if image.get('is_public') or image.get('owner') == context.project_id:
++        return
++    raise exception.ImageUnacceptable(image_id=image.get('id'), reason=_(
++        "it is neither public nor owned by this project, so it cannot be "
++        "mounted as a CD-ROM"))
++
++
++def cube_check_cdrom_volume(context, image_api, volume):
++    """cube_check_cdrom_image for the image a volume was made from.
++
++    A volume not made from an image is the project's own data.
++    """
++    image_id = (volume.get('volume_image_metadata') or {}).get('image_id')
++    if not image_id:
++        return
++    try:
++        image = image_api.get(context, image_id)
++    except exception.ImageNotFound:
++        raise exception.ImageUnacceptable(image_id=image_id, reason=_(
++            "this project cannot see it, so volume %s, made from it, cannot "
++            "be mounted as a CD-ROM") % volume.get('id'))
++    cube_check_cdrom_image(context, image)
+ 
+ 
+ def block_accelerators(until_service=None):
+@@ -788,7 +820,8 @@
  
          # Target disk is a volume. Don't check flavor disk size because it
          # doesn't make sense, and check min_disk against the volume size.
@@ -18,10 +56,67 @@
              # There are 2 possibilities here:
              #
              # 1. The target volume already exists but bdm.volume_size is not
-@@ -4192,12 +4194,66 @@
+@@ -1045,6 +1078,10 @@
+         self._check_metadata_properties_quota(context, metadata)
+         self._check_injected_file_quota(context, files_to_inject)
+         self._detect_nonbootable_image_from_properties(image_id, image)
++        # cube: libvirt puts an ISO boot image in as a CD-ROM
++        # (blockinfo.get_root_info), so it is checked like one.
++        if image_id and image.get('disk_format') == 'iso':
++            cube_check_cdrom_image(context, image)
+         self._validate_flavor_image(context, image_id, image,
+                                     flavor, root_bdm,
+                                     validate_numa=validate_numa)
+@@ -1978,8 +2015,11 @@
+             snapshot_id = bdm.snapshot_id
+             volume_id = bdm.volume_id
+             image_id = bdm.image_id
++            # cube: a CD-ROM's image is checked below, so it is fetched even
++            # when it is also the boot image.
++            is_cdrom = 'device_type' in bdm and bdm.device_type == 'cdrom'
+             if image_id is not None:
+-                if (image_id != instance.get('image_ref') and
++                if ((image_id != instance.get('image_ref') or is_cdrom) and
+                         image_id not in image_cache):
+                     try:
+                         # Cache the results of the image GET so we do not make
+@@ -1989,6 +2029,8 @@
+                             context, image_id)
+                     except Exception:
+                         raise exception.InvalidBDMImage(id=image_id)
++                if is_cdrom:
++                    cube_check_cdrom_image(context, image_cache[image_id][1])
+                 if (bdm.source_type == 'image' and
+                         bdm.destination_type == 'volume' and
+                         not bdm.volume_size):
+@@ -1996,6 +2038,11 @@
+                         "destination_type 'volume' need to have a non-zero "
+                         "size specified"))
+             elif volume_id is not None:
++                # cube: before the volume is reserved below, so a refused
++                # CD-ROM leaves no attachment behind.
++                if is_cdrom:
++                    cube_check_cdrom_volume(context, self.image_api,
++                                            volumes.get(volume_id, {}))
+                 try:
+                     volume = volumes[volume_id]
+                     # We do not validate the instance and volume AZ here
+@@ -2022,6 +2069,10 @@
+                     raise
+                 except Exception:
+                     raise exception.InvalidBDMSnapshot(id=snapshot_id)
++                if is_cdrom:
++                    cube_check_cdrom_volume(
++                        context, self.image_api,
++                        self.volume_api.get(context, snap['volume_id']))
+             elif (bdm.source_type == 'blank' and
+                     bdm.destination_type == 'volume' and
+                     not bdm.volume_size):
+@@ -4191,13 +4242,67 @@
+                 context, host_name, use_slave=True)
  
          return node
- 
++
 +    def _lr_validate(self, context, instance, old, new, is_bfv):
 +        # cube live-resize preconditions (grow-only, within the ceiling)
 +        def _bad(reason):
@@ -56,7 +151,7 @@
 +        if new.memory_mb > old.memory_mb and new.memory_mb > max_mem:
 +            _bad(_("target memory exceeds this instance's hotplug "
 +                   "ceiling (%d MB)") % max_mem)
-+
+ 
 +    @check_instance_lock
 +    @check_instance_state(vm_state=[vm_states.ACTIVE], task_state=[None])
 +    @check_instance_host(check_is_up=True)
@@ -86,3 +181,19 @@
      @check_instance_lock
      @check_instance_state(vm_state=[vm_states.ACTIVE, vm_states.STOPPED])
      @check_instance_host(check_is_up=True)
+@@ -4817,6 +4922,15 @@
+                             "image properties set")
+                 raise exception.UnsupportedRescueImage(
+                     image=rescue_image_ref)
++            # cube: a rescue image that goes in as a CD-ROM is checked like
++            # one.
++            if image_meta.properties.get('hw_rescue_device') == 'cdrom':
++                try:
++                    cube_check_cdrom_image(
++                        context, self.image_api.get(context, rescue_image_ref))
++                except exception.ImageUnacceptable as e:
++                    raise exception.InstanceNotRescuable(
++                        instance_id=instance.uuid, reason=e.format_message())
+         else:
+             image_meta = instance.image_meta
+ 

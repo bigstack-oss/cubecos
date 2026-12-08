@@ -1,6 +1,23 @@
 --- api/openstack/compute/volumes.py
 +++ api/openstack/compute/volumes.py
-@@ -386,12 +386,27 @@
+@@ -295,6 +295,16 @@
+         self.compute_api = compute.API()
+         self.volume_api = cinder.API()
+         super(VolumeAttachmentController, self).__init__()
++
++    def _cube_check_cdrom_volume(self, context, volume_id):
++        # cube: a volume made from an image goes in as a CD-ROM only if the
++        # project could mount that image (cubecos#2294).
++        try:
++            compute.cube_check_cdrom_volume(
++                context, self.compute_api.image_api,
++                self.volume_api.get(context, volume_id))
++        except exception.ImageUnacceptable as e:
++            raise exc.HTTPBadRequest(explanation=e.format_message())
+ 
+     @wsgi.expected_errors(404)
+     @validation.query_schema(volumes_schema.index_query_275, '2.75')
+@@ -386,12 +396,29 @@
              _check_request_version(req, '2.20', 'attach_volume',
                                     server_id, instance.vm_state)
  
@@ -20,6 +37,8 @@
 +
          try:
              supports_multiattach = common.supports_multiattach_volume(req)
++            if device_type == 'cdrom':
++                self._cube_check_cdrom_volume(context, volume_id)
              device = self.compute_api.attach_volume(
                  context, instance, volume_id, device, tag=tag,
                  supports_multiattach=supports_multiattach,
@@ -29,7 +48,7 @@
          except exception.VolumeNotFound as e:
              raise exc.HTTPNotFound(explanation=e.format_message())
          except (exception.InstanceIsLocked,
-@@ -569,6 +584,14 @@
+@@ -569,6 +596,14 @@
          if bdm.is_root:
              msg = _("Cannot detach a root device volume")
              raise exc.HTTPBadRequest(explanation=msg)
