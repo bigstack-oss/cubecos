@@ -783,6 +783,26 @@ liftQuotaForVolumeImage()
     return true;
 }
 
+// The virtio-win drivers as a public ISO image, for a Windows install to mount as a
+// second CD (#2294). Once per virtio-win release; sdk_glance.sh says how it is made.
+static bool
+importVirtioWin()
+{
+    HexLogInfo("glance: import the virtio-win ISO");
+    ExecSyncResult r = ExecBashSync(
+        0,
+        false,
+        false,
+        {},
+        std::string(HEX_SDK) + " glance_virtio_win_import");
+    if (r.exitCode != 0) {
+        HexLogError("glance: failed to import the virtio-win ISO");
+        return false;
+    }
+
+    return true;
+}
+
 static int
 ClusterStartMain(int argc, char** argv)
 {
@@ -791,6 +811,7 @@ ClusterStartMain(int argc, char** argv)
     }
 
     liftQuotaForVolumeImage();
+    importVirtioWin();
 
     return EXIT_SUCCESS;
 }
