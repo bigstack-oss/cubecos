@@ -3874,6 +3874,21 @@ health_zookeeper_report()
     _health_report ${FUNCNAME[0]}
 }
 
+# Count $1's registered brokers, retrying a lost or short reply; empty if never answered
+_health_zookeeper_brokers()
+{
+    local node=$1 want=$2 out n="" try
+    for try in 1 2 3 ; do
+        out=$(printf dump | nc -w 5 $node 2181 2>/dev/null)
+        if [ -n "$out" ] ; then
+            n=$(grep -c brokers <<< "$out")
+            [ "$n" = "$want" ] && break
+        fi
+        [ $try -lt 3 ] && sleep 2
+    done
+    echo $n
+}
+
 health_zookeeper_check()
 {
     local node_total=$(cubectl node list -r control | wc -l)
@@ -3884,8 +3899,11 @@ health_zookeeper_check()
             ERR_CODE=1
             ERR_MSG+="zookeeper on $node is not running\n"
         fi
-        local online=$(echo dump | nc $node 2181 | grep brokers | wc -l)
-        if [ "$node_total" != "$online" ] ; then
+        local online=$(_health_zookeeper_brokers $node $node_total)
+        if [ -z "$online" ] ; then
+            ERR_CODE=2
+            ERR_MSG+="zookeeper on $node did not answer the broker probe\n"
+        elif [ "$node_total" != "$online" ] ; then
             ERR_CODE=2
             ERR_MSG+="$online/$node_total brokers are online\n"
         fi
@@ -3903,7 +3921,7 @@ _health_datapipe_up()
     for node in "${CUBE_NODE_CONTROL_HOSTNAMES[@]}" ; do
         is_local_node $node || is_sshable $node || return 1
         is_remote_running $node zookeeper && is_remote_running $node kafka || return 1
-        [ "$(echo dump | nc -w 5 $node 2181 2>/dev/null | grep brokers | wc -l)" -eq "$total" ] || return 1
+        [ "$(_health_zookeeper_brokers $node $total)" = "$total" ] || return 1
     done
 }
 

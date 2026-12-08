@@ -21,6 +21,7 @@
 #   R2-S2 the wait is bounded in wall-clock time, and an unreachable peer does
 #      not stretch the round past telegraf's 10-minute timeout.
 # and #2429: the zookeeper repair reaches the deep repair, even on a lost snapshot.
+# and #2497: a lost dump reply is retried, and is not reported as "0 brokers".
 #
 # Self-contained: extracts the functions and stubs is_remote_running,
 # remote_systemd_start/restart, nc (zookeeper's dump), sleep, journalctl,
@@ -49,7 +50,8 @@ load() { # load <file> <function>...
 }
 load "$SRC" health_kafka_check _health_kafka_auto_repair health_kafka_repair health_zookeeper_repair \
             _health_zookeeper_snapshot_lost \
-            _health_datapipe_start_stopped _health_datapipe_up _health_datapipe_try_start _health_kafka_queues_ok
+            _health_datapipe_start_stopped _health_datapipe_up _health_datapipe_try_start _health_kafka_queues_ok \
+            _health_zookeeper_brokers health_zookeeper_check
 
 ERR_LOGSIZE=200
 Quiet() { [ "$1" = "-n" ] && shift; "$@"; }
@@ -80,9 +82,14 @@ remote_systemd_start() {
 }
 remote_systemd_restart() { remote_systemd_start "$@"; }
 sleep() { SLEPT=$((SLEPT+1)) ; SECONDS=$((SECONDS + ${1:-0})) ; [ -z "$CRASH" ] || STOPPED+=" $CRASH" ; }
-# zookeeper's dump: one /brokers/ids line per running broker (none with NOREG=1)
+# zookeeper's dump: one /brokers/ids line per running broker (none with NOREG=1).
+# The first $NCDROP calls get no reply; calls are counted in $NCF (nc runs in a subshell).
+NCDROP=0
 nc() {
-    local node
+    local node calls
+    echo x >> "$NCF" ; calls=$(wc -l < "$NCF")
+    [ "$calls" -le "$NCDROP" ] && return 1
+    echo "SessionTracker dump:"
     [ "$NOREG" = "1" ] && return 0
     for node in "${CUBE_NODE_CONTROL_HOSTNAMES[@]}" ; do
         is_remote_running $node kafka && echo "/brokers/ids/$node"
@@ -91,9 +98,10 @@ nc() {
 
 # kafka_stats runs in a pipeline (a subshell), so its calls are counted in a file
 STATSF=$(mktemp)
+NCF=$(mktemp)
 BASE_SRC=$(mktemp)
 _DP_START_MARK=$(mktemp -u)
-trap 'rm -f "$STATSF" "$BASE_SRC" "$_DP_START_MARK"' EXIT
+trap 'rm -f "$STATSF" "$NCF" "$BASE_SRC" "$_DP_START_MARK"' EXIT
 QUEUES=6 HEXCFG="" DEEP=0 DEEPARG="" GUARDED=0
 # $HEX_SDK health_*_repair during a repair is skipped by the guard: counted, not run
 fake_sdk() {
@@ -115,9 +123,9 @@ age_mark() { echo $(( $(date +%s) - $1 )) > "$_DP_START_MARK" ; }
 
 reset() { # reset <stopped entries...>
     STOPPED="$*" NOSTART="" CRASH="" STARTED="" HEXCFG="" DEEP=0 SLEPT=0 NOREG=0 HANG="" SLOWUP=0
-    SNAPLOST="" DEEPARG="" GUARDED=0
+    SNAPLOST="" DEEPARG="" GUARDED=0 NCDROP=0
     rm -f "$_DP_START_MARK"
-    : > "$STATSF"
+    : > "$STATSF" ; : > "$NCF"
     ERR_CODE=0 ERR_LOG="" ERR_MSG="" SEEN_CODE=""
 }
 check() { # check <stopped entries...>: the check, then the auto-repair it gates
@@ -377,6 +385,43 @@ else
     echo "SKIP: negative control needs git object $FIRST_REF"
 fi
 
+# ---- #2497: the broker probe ----
+cubectl() { printf '%s\n' "${CUBE_NODE_CONTROL_HOSTNAMES[@]}" ; }
+zkcheck() { # zkcheck <drops> <stopped entries...>
+    local drops=$1 ; shift
+    reset "$@" ; NCDROP=$drops
+    health_zookeeper_check 2>/dev/null
+}
+CUBE_NODE_CONTROL_HOSTNAMES=(cc1)
+
+zkcheck 0
+ck "$SEEN_CODE|$(wc -l < "$NCF")" "0|1" "2497 healthy: ok on one probe"
+
+zkcheck 1
+ck "$SEEN_CODE|$(wc -l < "$NCF")" "0|2" "2497 one lost reply: retried, ok"
+
+zkcheck 2
+ck "$SEEN_CODE" 0 "2497 two lost replies: third try ok"
+
+zkcheck 3
+ck "$SEEN_CODE" 2 "2497 no reply at all: NG"
+ck "$(printf "$ERR_MSG" | grep -c 'did not answer')|$(printf "$ERR_MSG" | grep -c 'brokers are online')" "1|0" \
+   "2497 no reply at all: probe failure, not 0 brokers"
+
+zkcheck 0 cc1:kafka
+ck "$SEEN_CODE|$(printf "$ERR_MSG" | grep -o '0/1 brokers are online')" "2|0/1 brokers are online" \
+   "2497 broker really down: still 0/1 brokers"
+
+CUBE_NODE_CONTROL_HOSTNAMES=(cc1 cc2 cc3)
+zkcheck 1
+ck "$SEEN_CODE" 0 "2497 3cc one lost reply: ok"
+
+# a lost reply must not make the repair think the datapipe is down (and deep-repair it)
+CUBE_NODE_CONTROL_HOSTNAMES=(cc1)
+reset ; NCDROP=1 ; QUEUES=6
+_health_datapipe_try_start
+ck "$?|$DEEP" "0|0" "2497 lost reply: datapipe up, no deep repair"
+
 SECOND_REF=4ace38bc
 if git -C "$DIR" show "$SECOND_REF:core/sdk_sh/modules/sdk_health.sh" > "$BASE_SRC" 2>/dev/null; then
     load "$BASE_SRC" health_kafka_check health_zookeeper_repair _health_datapipe_try_start \
@@ -405,6 +450,17 @@ if git -C "$DIR" show "$PRE2429_REF:core/sdk_sh/modules/sdk_health.sh" > "$BASE_
     ck "$DEEP$GUARDED" "01" "negative control 2429: deep repair goes through \$HEX_SDK and is skipped"
 else
     echo "SKIP: negative control needs git object $PRE2429_REF"
+fi
+
+PRE2497_REF=20205c0c
+if git -C "$DIR" show "$PRE2497_REF:core/sdk_sh/modules/sdk_health.sh" > "$BASE_SRC" 2>/dev/null; then
+    load "$BASE_SRC" health_zookeeper_check
+    CUBE_NODE_CONTROL_HOSTNAMES=(cc1)
+    zkcheck 1
+    ck "$SEEN_CODE|$(printf "$ERR_MSG" | grep -o '0/1 brokers are online')" "2|0/1 brokers are online" \
+       "negative control 2497: one lost reply reads as 0/1 brokers"
+else
+    echo "SKIP: negative control needs git object $PRE2497_REF"
 fi
 
 echo "pass=$pass fail=$fail"
