@@ -67,10 +67,18 @@ rootfs_install::
 	$(Q)# the wheel does not carry it (#1611).
 	$(Q)cp -f $(COREDIR)/glance/glance.bash_completion $(ROOTDIR)/usr/share/bash-completion/completions/glance
 
-# Carried glance_store fixes, as reviewable unified diffs (<rel>.py.patch beside the
-# pristine 4.9.1 <rel>.py.orig, nova.mk's convention). A failed hunk -- a constraint
-# that moves glance-store off 4.9.1 -- aborts the build instead of shipping drift.
-# _drivers/cinder/store.py: _open_cinder_volume opens an NFS volume's file with r+b
+# Carried glance and glance_store fixes, as reviewable unified diffs (<rel>.py.patch
+# beside the pristine <rel>.py.orig, nova.mk's convention), laid out as in site-packages
+# under $(OPENSTACK_RELEASE)_patch. A failed hunk -- a constraint that moves glance off
+# 30.2.0 or glance-store off 4.9.1 -- aborts the build instead of shipping drift.
+# glance/location.py: set_data takes an upload the format inspector reads as both
+#   ISO and GPT as an ISO when its disk_format is iso (#2294). Installer ISOs are
+#   commonly hybrid -- a GPT boot sector in front of the ISO 9660 image, so the same
+#   file also boots from a USB stick -- and 30.2.0 refuses every multi-format match,
+#   so their upload failed with 415. Upstream's fix for bug 2127789, as backported to
+#   unmaintained/2025.1 in 03e16c842a after the last 2025.1 release; any other
+#   multi-format match is still refused.
+# glance_store/_drivers/cinder/store.py: _open_cinder_volume opens an NFS volume's file with r+b
 #   instead of the caller's wb (#1260). For NFS the attached "device" is the volume's
 #   regular file on the share, and wb truncates it: an upload whose size reaches the
 #   store as 0 -- the stock Epoxy glance CLI's does -- extends the volume one GiB at a
@@ -79,12 +87,12 @@ rootfs_install::
 #   stream) still matching. Even one pass left the file shorter than its cinder size,
 #   so cinder then refused to attach it for reading. wb still selects the rw
 #   attachment. Not fixed upstream (master still opens with the caller's mode)
-GLANCE_STORE_SRCDIR := $(ROOTDIR)$(OPENSTACK_HOME_DIR)/lib/python$(PYTHON_VER)/site-packages/glance_store
-GLANCE_STORE_PATCHDIR := $(COREDIR)/glance/$(OPENSTACK_RELEASE)_patch/glance_store
+GLANCE_SITEDIR := $(ROOTDIR)$(OPENSTACK_HOME_DIR)/lib/python$(PYTHON_VER)/site-packages
+GLANCE_PATCHDIR := $(COREDIR)/glance/$(OPENSTACK_RELEASE)_patch
 rootfs_install::
-	$(Q)set -e; for p in $$(find $(GLANCE_STORE_PATCHDIR) -name '*.py.patch' 2>/dev/null | sort); do \
-		rel=$${p#$(GLANCE_STORE_PATCHDIR)/}; tgt=$(GLANCE_STORE_SRCDIR)/$${rel%.patch}; \
-		echo "  PATCH glance_store/$${rel%.patch}"; \
+	$(Q)set -e; for p in $$(find $(GLANCE_PATCHDIR) -name '*.py.patch' 2>/dev/null | sort); do \
+		rel=$${p#$(GLANCE_PATCHDIR)/}; tgt=$(GLANCE_SITEDIR)/$${rel%.patch}; \
+		echo "  PATCH $${rel%.patch}"; \
 		patch --forward --no-backup-if-mismatch -r - "$$tgt" < "$$p" \
 			|| { echo "glance: failed to apply $$p to $$tgt" >&2; exit 1; }; \
 	done
