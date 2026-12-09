@@ -336,7 +336,11 @@ PYTHON3_SAML_REQUIRE := libxml2-devel xmlsec1-devel xmlsec1-openssl-devel libtoo
 # in the download directory once. installdnf's duplicate pass settles two copies of a package and
 # stops the build at three: 3.0.7-168.el9 here, Rocky's 168.el9_8 and Stream's 170.el9 were three.
 # It is not in LOCKED_DNF, since the duplicate pass keeps a locked copy over a newer one.
-RUBY := ruby-3.0.7-170.el9
+# It has to move with Stream: the gems built from the same source still resolve to the newest build,
+# so a name left behind splits the set. With 170 named after Stream shipped 3.0.7-171.el9, a clean
+# build put ruby and ruby-libs 170 under 171's rubygems and rubygem-*, and missed the ruby-libs fix
+# that 171 carries (CVE-2026-132825).
+RUBY := ruby-3.0.7-171.el9
 
 # python3-numpy-1:1.23.5-1.el9.x86_64 from @commandline and python3-numpy-1:1.20.1-5.el9.x86_64 from appstream
 # PYTHON3-NUMPY := python3-numpy-1:1.20.1-5.el9
