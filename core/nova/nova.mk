@@ -17,26 +17,46 @@
 # libvirt-client-11.10.0-14.el9 from appstream".
 #
 # So the whole tree has to be listed, the way core/heavyfs/Makefile does it for
-# qemu and core/pacemaker/pacemaker.mk for pacemaker. ROOTFS_DNF installs, and
-# LOCKED_DNF is what makes the duplicate pass drop -16 instead of -14.
+# qemu and core/pacemaker/pacemaker.mk for pacemaker. LOCKED_DNF is what makes the
+# duplicate pass drop -16 instead of -14.
+#
+# The c9s mirror keeps only its newest builds, and it has rotated -14 away (it
+# carries -16 to -21 now), so every image build stopped in heavy_base with "No
+# package libvirt-11.10.0-14.el9.x86_64 available". kojihub keeps every build, so
+# the tree is fetched from there the way core/heavyfs/Makefile fetches qemu, and the
+# pin stays as it is. The copies come from data/signed/8483c65d: they carry the
+# CentOS key the rootfs already trusts and the same sha256 as the -14 the mirror
+# served (libvirt-libs 2f55826b...). The rpms at the top of the build directory are
+# unsigned, and checkrpms refuses them.
+#
+# The names go into ROOTFS_DNF without a version, as qemu-kvm does. installdnf
+# looks for a locked name only in the workspace's RPMS archive, not among the
+# downloads, and hands a name it does not find there to `dnf download` as it is,
+# so a versioned name the mirror no longer carries fails the build. Unversioned,
+# the download takes the mirror's newest build, and the duplicate pass drops it for
+# the -14 copy that LOCKED_DNF names.
 LIBVIRT_VER := -11.10.0-14.el9
-LIBVIRT_LOCKED_RPMS := libvirt$(LIBVIRT_VER) libvirt-libs$(LIBVIRT_VER) libvirt-devel$(LIBVIRT_VER)
-LIBVIRT_LOCKED_RPMS += libvirt-client$(LIBVIRT_VER) libvirt-client-qemu$(LIBVIRT_VER)
-LIBVIRT_LOCKED_RPMS += libvirt-daemon$(LIBVIRT_VER) libvirt-daemon-common$(LIBVIRT_VER)
-LIBVIRT_LOCKED_RPMS += libvirt-daemon-lock$(LIBVIRT_VER) libvirt-daemon-log$(LIBVIRT_VER)
-LIBVIRT_LOCKED_RPMS += libvirt-daemon-proxy$(LIBVIRT_VER) libvirt-daemon-plugin-lockd$(LIBVIRT_VER)
-LIBVIRT_LOCKED_RPMS += libvirt-daemon-config-network$(LIBVIRT_VER) libvirt-daemon-config-nwfilter$(LIBVIRT_VER)
-LIBVIRT_LOCKED_RPMS += libvirt-daemon-driver-interface$(LIBVIRT_VER) libvirt-daemon-driver-network$(LIBVIRT_VER)
-LIBVIRT_LOCKED_RPMS += libvirt-daemon-driver-nodedev$(LIBVIRT_VER) libvirt-daemon-driver-nwfilter$(LIBVIRT_VER)
-LIBVIRT_LOCKED_RPMS += libvirt-daemon-driver-qemu$(LIBVIRT_VER) libvirt-daemon-driver-secret$(LIBVIRT_VER)
-LIBVIRT_LOCKED_RPMS += libvirt-daemon-driver-storage$(LIBVIRT_VER) libvirt-daemon-driver-storage-core$(LIBVIRT_VER)
-LIBVIRT_LOCKED_RPMS += libvirt-daemon-driver-storage-disk$(LIBVIRT_VER) libvirt-daemon-driver-storage-iscsi$(LIBVIRT_VER)
-LIBVIRT_LOCKED_RPMS += libvirt-daemon-driver-storage-logical$(LIBVIRT_VER) libvirt-daemon-driver-storage-mpath$(LIBVIRT_VER)
-LIBVIRT_LOCKED_RPMS += libvirt-daemon-driver-storage-rbd$(LIBVIRT_VER) libvirt-daemon-driver-storage-scsi$(LIBVIRT_VER)
+LIBVIRT_NVR := 11.10.0-14.el9
+LIBVIRT_URL := $(KOJIHUB_DL_HOST)/kojifiles/packages/libvirt/11.10.0/14.el9/data/signed/8483c65d/x86_64
+LIBVIRT_PKGS := libvirt libvirt-libs libvirt-devel
+LIBVIRT_PKGS += libvirt-client libvirt-client-qemu
+LIBVIRT_PKGS += libvirt-daemon libvirt-daemon-common
+LIBVIRT_PKGS += libvirt-daemon-lock libvirt-daemon-log
+LIBVIRT_PKGS += libvirt-daemon-proxy libvirt-daemon-plugin-lockd
+LIBVIRT_PKGS += libvirt-daemon-config-network libvirt-daemon-config-nwfilter
+LIBVIRT_PKGS += libvirt-daemon-driver-interface libvirt-daemon-driver-network
+LIBVIRT_PKGS += libvirt-daemon-driver-nodedev libvirt-daemon-driver-nwfilter
+LIBVIRT_PKGS += libvirt-daemon-driver-qemu libvirt-daemon-driver-secret
+LIBVIRT_PKGS += libvirt-daemon-driver-storage libvirt-daemon-driver-storage-core
+LIBVIRT_PKGS += libvirt-daemon-driver-storage-disk libvirt-daemon-driver-storage-iscsi
+LIBVIRT_PKGS += libvirt-daemon-driver-storage-logical libvirt-daemon-driver-storage-mpath
+LIBVIRT_PKGS += libvirt-daemon-driver-storage-rbd libvirt-daemon-driver-storage-scsi
+LIBVIRT_LOCKED_RPMS := $(foreach p,$(LIBVIRT_PKGS),$(p)$(LIBVIRT_VER))
 LOCKED_DNF += $(LIBVIRT_LOCKED_RPMS)
+$(foreach p,$(LIBVIRT_PKGS),$(eval ROOTFS_DNF_DL_FROM += $(LIBVIRT_URL)/$(p)-$(LIBVIRT_NVR).x86_64.rpm))
 
 # Core hypervisor and system dependencies from the Antelope spec
-ROOTFS_DNF += $(LIBVIRT_LOCKED_RPMS) dosfstools python3-libvirt ksmtuned virt-v2v qemu-kvm ipmitool openssh-clients rsync xorriso sudo
+ROOTFS_DNF += $(LIBVIRT_PKGS) dosfstools python3-libvirt ksmtuned virt-v2v qemu-kvm ipmitool openssh-clients rsync xorriso sudo
 # handled elsewhere: iptables
 ROOTFS_DNF_NOARCH += iptables-services novnc
 
