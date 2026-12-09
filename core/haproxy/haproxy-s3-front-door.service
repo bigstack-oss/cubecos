@@ -1,0 +1,15 @@
+[Unit]
+Description=HAProxy S3 front door on the customer network
+After=network.target
+
+[Service]
+Environment="CONFIG=/etc/haproxy/s3-front-door.cfg" "PIDFILE=/run/haproxy-s3-front-door.pid"
+ExecStartPre=/usr/sbin/haproxy -f $CONFIG -c -q
+ExecStart=/usr/sbin/haproxy -Ws -f $CONFIG -p $PIDFILE
+ExecReload=/usr/sbin/haproxy -f $CONFIG -c -q
+ExecReload=/bin/kill -USR2 $MAINPID
+SuccessExitStatus=143
+KillMode=mixed
+Type=notify
+Restart=on-failure
+RestartSec=5

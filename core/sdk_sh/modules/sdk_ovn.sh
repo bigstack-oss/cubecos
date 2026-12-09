@@ -145,7 +145,8 @@ ovn_bridge_phy_port_add_v4()
     $VSCTL --may-exist add-br $bridge
 
     # clear target bridge for target port
-    for p in $($VSCTL list-ports $bridge | grep -v "patch-provnet-.*-to-br-int") ; do
+    # s3fd0 is the S3 front door (sdk_s3_front_door.sh), which lives on this bridge
+    for p in $($VSCTL list-ports $bridge | grep -v -e "patch-provnet-.*-to-br-int" -e "^s3fd0$") ; do
         if [ "$p" != "$port" ] ; then
             $VSCTL --if-exists del-port $bridge $p
         fi
