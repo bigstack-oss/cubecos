@@ -245,7 +245,7 @@ RSYNC_NVR := 3.2.7-1.el9_8
 ROOTFS_DNF_DL_FROM += $(ROCKY_DL_HOST)/$(ROCKY_PATH)/BaseOS/x86_64/os/Packages/r/rsync-$(RSYNC_NVR).x86_64.rpm
 PINNED_DNF += c10dd298e3d664a0dcc18fc3aeb3273745ef55d9745f1b73e8f35e5a90c6e245 rsync-$(RSYNC_NVR).x86_64.rpm
 
-# pcre2, librabbitmq, python3-tornado, sqlite, libevent, gnupg2, protobuf, python3-urllib3 and
+# pcre2, librabbitmq, python3-tornado, libevent, gnupg2, protobuf, python3-urllib3 and
 # python3-lxml come from Rocky 9 the same way. RHEL fixed a known vulnerability in each in a
 # z-stream build -- el9_8 (el9_8.1 for librabbitmq, python3-tornado and python3-lxml), or el9_7 for
 # gnupg2 and protobuf -- and Stream's newest builds carry the same version and release without that
@@ -262,8 +262,11 @@ PINNED_DNF += c10dd298e3d664a0dcc18fc3aeb3273745ef55d9745f1b73e8f35e5a90c6e245 r
 # onto OpenSSL 3.5.9, which carries the fix RHEL had backported into 3.5.8-2.el9_8. ruby, libreswan
 # and brotli were here until Stream's 3.0.7-170.el9, 4.15-11.el9 and 1.0.9-11.el9, each with the fix
 # of the Rocky build it replaced, and expat, taken from Rocky 9.9's 2.5.0-9.el9_9.4, until Stream's
-# 2.5.0-13.el9, which carries all of that build's fixes. Each entry has its PINNED_DNF line below, as
-# rsync has.
+# 2.5.0-13.el9, which carries all of that build's fixes. sqlite was here at 3.34.1-11.el9_8 until
+# Stream's 3.34.1-12.el9, which carries both of its fixes (CVE-2026-11822 and CVE-2026-11824): with
+# Stream's sqlite and sqlite-libs already in the rootfs, Rocky's were dropped and Rocky's
+# sqlite-devel, which needs sqlite at its exact release, kept, so heavy_base's localinstall failed.
+# Each entry has its PINNED_DNF line below, as rsync has.
 ROCKY_ERRATA_RPMS := \
 	BaseOS/p/pcre2-10.40-7.el9_8.x86_64 \
 	BaseOS/p/pcre2-syntax-10.40-7.el9_8.noarch \
@@ -272,10 +275,6 @@ ROCKY_ERRATA_RPMS := \
 	AppStream/p/pcre2-devel-10.40-7.el9_8.x86_64 \
 	AppStream/l/librabbitmq-0.11.0-7.el9_8.1.x86_64 \
 	AppStream/p/python3-tornado-6.5.10-1.el9_8.1.x86_64 \
-	AppStream/s/sqlite-3.34.1-11.el9_8.x86_64 \
-	AppStream/s/sqlite-devel-3.34.1-11.el9_8.x86_64 \
-	BaseOS/s/sqlite-libs-3.34.1-11.el9_8.x86_64 \
-	BaseOS/s/sqlite-libs-3.34.1-11.el9_8.i686 \
 	BaseOS/l/libevent-2.1.13-1.el9_8.x86_64 \
 	BaseOS/g/gnupg2-2.3.3-5.el9_7.x86_64 \
 	AppStream/p/protobuf-3.14.0-17.el9_7.x86_64 \
@@ -292,10 +291,6 @@ PINNED_DNF += dbc674d263c71d34a35fd4e87d384ff528183344901cbac977fd01118d4e5d84 p
 PINNED_DNF += 892b094be072d15dab5f2f29c16586730b918b5d3bf52d94d09e7341643febd0 pcre2-devel-10.40-7.el9_8.x86_64.rpm
 PINNED_DNF += 4bfe6fa6d1834f712db7343a26abc74919fb76db5820624ab741f43bc7db9988 librabbitmq-0.11.0-7.el9_8.1.x86_64.rpm
 PINNED_DNF += 9c8562e43c43ccc35cd614ab5f63342e4cbfa97f53a1d2d824d19d7db7cf8630 python3-tornado-6.5.10-1.el9_8.1.x86_64.rpm
-PINNED_DNF += afaf7567658d1c4dc70c682fe95b686a0986b0a85f3e2caa7a4bbf5eeeee5300 sqlite-3.34.1-11.el9_8.x86_64.rpm
-PINNED_DNF += 8a60c4a6c3b5931fe7a4151e507d716acc5482d8182d567f67b26c89e6ab6d48 sqlite-devel-3.34.1-11.el9_8.x86_64.rpm
-PINNED_DNF += 7150f09994a94181f9c6d3fce29abf922c20ae3d90683d2f0e535fa72ec04876 sqlite-libs-3.34.1-11.el9_8.x86_64.rpm
-PINNED_DNF += 4d6ddf6805b679f75b7182d986dbb71acea7e3cd4959e5604c5fede82e1b45ab sqlite-libs-3.34.1-11.el9_8.i686.rpm
 PINNED_DNF += 3f5dec4cb901f21e0cd20bdca2a7a30cf2cc1973faa79896c19676dcb75e563b libevent-2.1.13-1.el9_8.x86_64.rpm
 PINNED_DNF += 47ecef51db73418e387d06247eb44e440f62d65e193673f3d2712d73bc569fa4 gnupg2-2.3.3-5.el9_7.x86_64.rpm
 PINNED_DNF += fa56a95f91886936b60bbf3264f2374ffe991efa16963c63eb6be949ee5c552f protobuf-3.14.0-17.el9_7.x86_64.rpm
