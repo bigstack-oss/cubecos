@@ -1111,11 +1111,11 @@ _advisor_sso_file_changed()
     [ "$(cat "$path")" != "$content" ]
 }
 
-# advisor_enroll <server> <token-file> <version>
+# advisor_enroll <server> <version> [<ca-file>] [force]
 #
 # Fetch the release, verify it against the image's key, install the agent, enrol
-# this cluster. The token comes from a file: on a command line it is visible in
-# ps. Every step fails closed -- a half-install is worse than a clean failure.
+# this cluster. The token's secret comes on stdin: never argv, the environment
+# or a file. Every step fails closed -- a half-install is worse than a clean failure.
 # advisor_trust_ca <ca-file>
 #
 # Installs the Advisor's CA into the system trust store: curl and the agent
@@ -1202,18 +1202,19 @@ EOF
     return 0
 }
 
-# _advisor_token_decode <token-string> <out-dir>
+# _advisor_token_decode <out-dir>
 #
-# Splits a pasted token into url, secret, ca and console files. python, not
-# cut: the token is gzipped JSON behind "cubeadv1.", a format not a delimiter.
+# Reads a pasted token on stdin, writes its url, ca and console files and
+# prints its secret, which is never written. python, not cut: the token is
+# gzipped JSON behind "cubeadv1.", a format not a delimiter.
 _advisor_token_decode()
 {
-    local token=$1 dir=$2
+    local dir=$1
 
-    ADV_TOKEN="$token" ADV_DIR="$dir" python3 -c '
+    ADV_DIR="$dir" python3 -c '
 import base64, gzip, json, os, sys
 
-tok = "".join(os.environ["ADV_TOKEN"].split())
+tok = "".join(sys.stdin.read(65536).split())
 prefix = "cubeadv1."
 if not tok.startswith(prefix):
     sys.stderr.write("not an enrolment token\n"); sys.exit(1)
@@ -1236,33 +1237,51 @@ def put(name, text, mode):
         f.write(text)
 
 put("url", url, 0o600)
-put("secret", secret, 0o600)
 put("console", "true" if e.get("console") else "false", 0o600)
 # Optional: a deployment behind a real terminator is covered by the system
 # store and the token says nothing here.
 if e.get("serverCa"):
     put("ca", e["serverCa"], 0o600)
+print(secret)
 ' || return 1
 }
 
-# advisor_enroll_token <token-file> [<version>] [force]
+# advisor_enroll_token [force] [<version>]
 #
-# Enrol from what the operator pasted: the token names the Advisor, carries the
+# Enrol from the token on stdin, which the operator pasted: the token names the Advisor, carries the
 # certificate to verify it and holds the secret, and the node asserts its own
 # cluster id (cube-ai-advisor#242). A blank <version> asks the Advisor which
 # release is current -- the token cannot name one, it is issued earlier.
-# advisor_current_release <server> <token-file>
+# advisor_current_release <server> [<ca-file>]
 #
-# GET /api/v1/releases/current, authenticated by the pairing token, which
-# asking does not spend.
+# GET /api/v1/releases/current, authenticated by the token's secret on stdin,
+# which asking does not spend. <ca-file> verifies the Advisor without trusting it.
+#
+# Returns 1 when no release is named, else as _advisor_fetch.
 advisor_current_release()
 {
-    local server=$1 token_file=$2 out
+    local server=$1 ca=${2:-} secret body rc cacert=()
 
-    out=$(_advisor_curl -fsS --max-time 30 \
-            -H "Authorization: Bearer $(cat "$token_file")" \
-            "$server/api/v1/releases/current") || return 1
-    printf '%s' "$out" | python3 -c 'import json,sys; v=json.load(sys.stdin).get("version",""); print(v) if v else sys.exit(1)'
+    IFS= read -r secret
+    [ -n "$ca" ] && cacert=(--cacert "$ca")
+    body=$(mktemp) || return 1
+    # The header comes from a pipe: never in curl's argv.
+    _advisor_fetch "$body" "the token" --max-time 30 "${cacert[@]}" \
+        -H @<(printf 'Authorization: Bearer %s\n' "$secret") \
+        "$server/api/v1/releases/current"
+    rc=$?
+    if [ $rc -eq 0 ] ; then
+        python3 -c '
+import json, sys
+try:
+    v = json.load(sys.stdin).get("version", "")
+except Exception:
+    v = ""
+print(v) if v else sys.exit(1)
+' < "$body" || rc=1
+    fi
+    rm -f "$body"
+    return $rc
 }
 
 # advisor_fingerprint [<fingerprint>]
@@ -1551,18 +1570,13 @@ advisor_enroll_peers()
             echo "Error: the Advisor issued no node token; is this node's identity verified?" >&2
             failed+=("${todo[@]:$i}") ; rc=1 ; break
         }
-        # The token travels over the cluster's own ssh and lands in a root-only
-        # file the peer removes when done; never an argument, never in ps.
-        if ! printf '%s\n' "$tok" | remote_run $node "umask 077 && mkdir -p /run/advisor-peer && cat > /run/advisor-peer/token" ; then
-            echo "   Error: could not deliver the token to $node" >&2
-            failed+=("$node") ; rc=1 ; continue
-        fi
         # A revoked identity is still on disk: replacing it needs force.
         nforce=$force
         [ -n "${replace[$node]:-}" ] && nforce=force
-        # remote_run drops ssh's stderr, so the peer's errors go to stdout.
-        remote_run $node "$HEX_SDK advisor_enroll_token /run/advisor-peer/token '' $nforce 2>&1; rc=\$?; rm -f /run/advisor-peer/token; exit \$rc" | sed 's/^/   /'
-        if [ "${PIPESTATUS[0]}" -ne 0 ] ; then
+        # The token goes over the cluster's own ssh on stdin: never an argument
+        # or a file. remote_run drops ssh's stderr, so errors go to stdout.
+        printf '%s\n' "$tok" | remote_run $node "$HEX_SDK advisor_enroll_token $nforce 2>&1" | sed 's/^/   /'
+        if [ "${PIPESTATUS[1]}" -ne 0 ] ; then
             failed+=("$node") ; rc=1
         fi
     done
@@ -1701,24 +1715,67 @@ advisor_unenroll()
     echo "This cluster is cut off from the Advisor. Run 'advisor enroll' to return."
 }
 
+# advisor_enroll_prompt [force] -- the CLI's 'advisor enroll'.
+#
+# Reads the enrolment token on stdin and enrols this node; no token on an
+# enrolled node enrols its peers.
+advisor_enroll_prompt()
+{
+    local force=${1:-} token=""
+
+    # Hidden on a terminal; piped input is read as it comes.
+    if [ -t 0 ] ; then
+        IFS= read -r -s -p "Enrolment token: " token
+        echo >&2
+    else
+        IFS= read -r token
+    fi
+    token=${token//[[:space:]]/}
+    if [ -z "$token" ] ; then
+        # No token on an enrolled node: enrol the peers that have no identity
+        # yet, over this node's certificate.
+        if [ -r "$ADVISOR_AGENT_CERT" ] ; then
+            advisor_enroll_peers "$force"
+            return
+        fi
+        echo "An enrolment token is required. Issue one from the Advisor: Fleet -> Enrol cluster." >&2
+        return 1
+    fi
+    case $token in
+        cubeadv1.*) ;;
+        *) echo "That is not an enrolment token: one starts with 'cubeadv1.' and is issued from the Advisor's Fleet -> Enrol cluster page." >&2
+           return 1 ;;
+    esac
+    # A blank version: the Advisor's current release.
+    printf '%s\n' "$token" | advisor_enroll_token ${force:+"$force"}
+}
+
 advisor_enroll_token()
 {
-    local token_file=$1 version=${2:-} force=${3:-} dir rc
+    local version="" force="" a dir rc
 
-    if [ -z "$token_file" ] ; then
-        echo "Error: advisor_enroll_token: usage <token-file> [<version>] [force]" >&2
-        return 1
-    fi
-    if [ ! -r "$token_file" ] ; then
-        echo "Error: cannot read the token file: $token_file" >&2
-        return 1
-    fi
-
+    # In any order: hex_sdk drops an empty argument.
+    for a in "$@" ; do
+        case $a in
+            force) force=force ;;
+            ?*) version=$a ;;
+        esac
+    done
+    # The token's url, CA and console flag land here; its secret never does.
     dir=$(mktemp -d /run/advisor-token.XXXXXX) || return 1
-    # The secret and the certificate land here; do not leave either behind.
-    trap 'rm -rf "$dir"' RETURN
+    # Not a RETURN trap, which advisor_enroll's own trap would replace.
+    _advisor_enroll_token_in "$dir" "$version" "$force"
+    rc=$?
+    rm -rf "$dir"
+    return $rc
+}
 
-    if ! _advisor_token_decode "$(cat "$token_file")" "$dir" ; then
+# _advisor_enroll_token_in <dir> <version> <force> -- the token on stdin.
+_advisor_enroll_token_in()
+{
+    local dir=$1 version=$2 force=$3 secret rc
+
+    if ! secret=$(_advisor_token_decode "$dir") || [ -z "$secret" ] ; then
         echo "Error: that does not look like an Advisor enrolment token" >&2
         return 1
     fi
@@ -1726,57 +1783,58 @@ advisor_enroll_token()
     local server ca_file=""
     server=$(cat "$dir/url")
     [ -r "$dir/ca" ] && ca_file="$dir/ca"
-    _advisor_write_file "$ADVISOR_URL_FILE" "$server" || return 1
 
     # The token names the service, not the agent: which build pairs with the
     # service changes after the token is issued, so the service is asked.
+    # Nothing is written or trusted until advisor_enroll has checked the token.
     if [ -z "$version" ] ; then
-        advisor_trust_ca "$ca_file" || return 1
-        version=$(advisor_current_release "$server" "$dir/secret") || {
-            echo "Error: the Advisor did not name an agent release; pass a version explicitly" >&2
-            return 1
-        }
+        version=$(printf '%s\n' "$secret" | advisor_current_release "$server" "$ca_file")
+        rc=$?
+        if [ $rc -ne 0 ] ; then
+            # 4/5: the refusal or the outage is already printed.
+            [ $rc -eq 1 ] && echo "Error: the Advisor did not name an agent release; pass a version explicitly" >&2
+            echo "Nothing was changed on this node." >&2
+            return $rc
+        fi
         echo "Advisor's current agent release: $version"
     fi
 
-    advisor_enroll "$server" "$dir/secret" "$version" "$ca_file" "$force"
-    rc=$?
+    # Kept to read the agent's console line; it holds no secret.
+    printf '%s\n' "$secret" | advisor_enroll "$server" "$version" "$ca_file" "$force" | tee "$dir/enrol.out"
+    rc=${PIPESTATUS[1]}
     [ $rc -eq 0 ] || return $rc
 
-    # Console access was decided when the token was issued; say what this node
-    # was granted rather than leaving the operator to infer it. The Advisor
-    # hands its console CA back with the identity (agent 0.4.14); a node that
-    # was granted console access trusts it here, so nothing is carried by hand.
-    if [ "$(cat "$dir/console")" = true ] ; then
-        if [ -r "$ADVISOR_IDENTITY_DIR/console-ca.pub" ] ; then
-            advisor_console_trust "$ADVISOR_IDENTITY_DIR/console-ca.pub" || \
-                echo "Warning: console access was granted but this node could not trust the Advisor's console CA; see the journal, then re-run enroll" >&2
-        else
-            echo "console access: granted, but this Advisor does not send its console CA (it predates agent 0.4.14); upgrade the Advisor and re-run enroll" >&2
-        fi
+    # The Advisor decides console access at enrolment, not the token: a
+    # connected cluster keeps its choice (ENROL-R7c). The agent reports a
+    # refusal and writes the console CA only when it is granted.
+    local denied="Console access: not granted by the Advisor for this cluster"
+    if grep -q "^Console access: not granted" "$dir/enrol.out" ; then
+        grep -qxF "$denied" "$dir/enrol.out" || echo "$denied"
+    elif [ -r "$ADVISOR_IDENTITY_DIR/console-ca.pub" ] ; then
+        advisor_console_trust "$ADVISOR_IDENTITY_DIR/console-ca.pub" || \
+            echo "Warning: console access was granted but this node could not trust the Advisor's console CA; see the journal, then re-run enroll" >&2
         echo "console access: enabled for this cluster"
+    elif [ "$(cat "$dir/console")" = true ] ; then
+        echo "Warning: console access was asked for but the Advisor sent no console CA, so this node does not trust console logins; check console access on the Advisor's cluster settings, then re-run enroll" >&2
     else
-        echo "console access: not granted"
+        echo "$denied"
     fi
 }
 
 advisor_enroll()
 {
-    local server=$1 token_file=$2 version=$3 ca_file=${4:-} force=${5:-}
-    local arch artifact tmp rc
+    local server=$1 version=$2 ca_file=${3:-} force=${4:-}
+    local arch artifact tmp rc secret
 
-    if [ -z "$server" ] || [ -z "$token_file" ] || [ -z "$version" ] ; then
-        echo "Error: advisor_enroll: usage <server> <token-file> <version>" >&2
+    IFS= read -r secret
+    if [ -z "$server" ] || [ -z "$version" ] ; then
+        echo "Error: advisor_enroll: usage <server> <version> [<ca-file>] [force], the secret on stdin" >&2
         return 1
     fi
-    if [ ! -r "$token_file" ] ; then
-        echo "Error: cannot read the pairing token file: $token_file" >&2
+    if [ -z "$secret" ] ; then
+        echo "Error: advisor_enroll: no token secret on stdin" >&2
         return 1
     fi
-
-    # Before anything reaches the network: the fetch below and the agent that
-    # follows both verify against the system store.
-    advisor_trust_ca "$ca_file" || return 1
 
     # Enrolment is a cluster-level act, and the agent's tools are the control
     # plane's: cluster check, the CLI, the cube-cos-api reads. A compute or
@@ -1797,21 +1855,27 @@ advisor_enroll()
     # about to be trusted; do not leave it lying around either way.
     trap 'rm -rf "$tmp"' RETURN
 
+    # The token's CA verifies the Advisor here; it is trusted only after the
+    # token is checked.
+    local cacert=()
+    [ -n "$ca_file" ] && cacert=(--cacert "$ca_file")
     local url="$server/api/v1/releases/$version"
     local f
     for f in "$ADVISOR_MANIFEST_NAME" "$ADVISOR_SIGNATURE_NAME" "$ADVISOR_MLDSA_SIGNATURE_NAME" "$artifact" ; do
-        if ! _advisor_curl -fsS --max-time 120 \
-                -H "Authorization: Bearer $(cat "$token_file")" \
-                -o "$tmp/$f" "$url/$f" ; then
-            echo "Error: cannot fetch $f from $url" >&2
-            return 1
-        fi
+        _advisor_fetch "$tmp/$f" "the token" --max-time 120 "${cacert[@]}" \
+                -H @<(printf 'Authorization: Bearer %s\n' "$secret") "$url/$f" || {
+            rc=$?
+            echo "Error: cannot fetch $f from $url. Nothing was changed on this node." >&2
+            return $rc
+        }
     done
 
     # Verification happens before anything is installed or executed, which is
     # the entire point of the chain: the artifact is untrusted until the image's
     # own public key says otherwise.
-    advisor_install_release "$tmp" "$artifact" /usr/local/bin/cube-advisor-agent || return 1
+    advisor_verify_release "$tmp" "$artifact" || return 1
+    # curl saves it 0644; it runs only after the signature check above.
+    chmod 0700 "$tmp/$artifact" || return 1
 
     # A rebuilt Advisor signs with a new CA, leaving every identity
     # valid-looking and useless. The agent will not replace one unasked, so
@@ -1821,8 +1885,32 @@ advisor_enroll()
     # The agent's enrol call reads HTTPS_PROXY, not the proxy file.
     proxy=$(_advisor_proxy)
     [ -n "$proxy" ] && penv=(env "HTTPS_PROXY=$proxy")
-    "${penv[@]}" /usr/local/bin/cube-advisor-agent enroll \
-        -server "$server" -token-file "$token_file" -cluster "$cluster" $force_arg
+
+    # The token is checked by the downloaded agent before anything on this
+    # node changes (ENROL-R2c). 2: the agent predates -check; 8: the Advisor
+    # does; either way enrolment goes on as before.
+    local cenv=(env)
+    [ -n "$proxy" ] && cenv+=("HTTPS_PROXY=$proxy")
+    [ -n "$ca_file" ] && cenv+=("SSL_CERT_FILE=$ca_file")
+    printf '%s\n' "$secret" | "${cenv[@]}" "$tmp/$artifact" enroll -check \
+        -server "$server" -token-stdin -cluster "$cluster" $force_arg
+    rc=$?
+    case $rc in
+        0|2|8) ;;
+        3) echo "This node is already enrolled. Nothing was changed on this node." >&2
+           echo "If the Advisor was rebuilt, this node's identity was signed by a CA that no longer exists; re-run with the force argument to replace it." >&2
+           return $rc ;;
+        4) echo "Nothing was changed on this node." >&2 ; return $rc ;;
+        5) echo "The Advisor service was unreachable from this node. Nothing was changed on this node." >&2 ; return $rc ;;
+        *) echo "Error: the enrolment token could not be checked (exit $rc). Nothing was changed on this node." >&2 ; return $rc ;;
+    esac
+
+    _advisor_write_file "$ADVISOR_URL_FILE" "$server" || return 1
+    advisor_trust_ca "$ca_file" || return 1
+    advisor_install_release "$tmp" "$artifact" /usr/local/bin/cube-advisor-agent || return 1
+
+    printf '%s\n' "$secret" | "${penv[@]}" /usr/local/bin/cube-advisor-agent enroll \
+        -server "$server" -token-stdin -cluster "$cluster" $force_arg
     rc=$?
     case $rc in
         0)

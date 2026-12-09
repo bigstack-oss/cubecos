@@ -58,9 +58,11 @@ remote_run() {
     case "$*" in
         *is_control_node) return 0 ;;
         *advisor_identity_check*) echo "${STATE[$node]:-unknown}" ;;
-        *"cat > /run/advisor-peer/token"*) echo "token $node $(cat)" >> "$LOG" ;;
         *advisor_enroll_token*)
-            local f=no ; [[ "$*" == *"'' force"* ]] && f=force
+            # The token arrives on stdin, never in the command.
+            echo "token $node $(cat)" >> "$LOG"
+            [[ "$*" == *cubeadv1* || "$*" == */run/* ]] && echo "token in argv: $*" >> "$LOG"
+            local f=no ; [[ "$*" == *"advisor_enroll_token force"* ]] && f=force
             echo "enrol $node $f" >> "$LOG"
             echo "fingerprint of $node"
             return "${ENROL_RC[$node]:-0}" ;;
@@ -99,6 +101,7 @@ check "revoked enrolments" "$(grep ^enrol "$LOG")" $'enrol cube46 force\nenrol c
 check "one token per peer" "$(grep ^token "$LOG" | awk '{print $3}' | sort -u | wc -l)" 2
 has "revoked said" "$out" "Identity revoked by the Advisor, replacing: cube46 cube47"
 has "agent count line" "$out" "Enrolling 2 node(s): cube46 cube47"
+check "token on stdin only" "$(grep -c "token in argv" "$LOG")" 0
 
 # ---- fresh fan-out, second pass: peers await verification, left alone ----
 STATE=([cube46]="refused 2100" [cube47]="refused 2100")

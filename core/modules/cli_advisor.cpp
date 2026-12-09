@@ -1,5 +1,8 @@
 // CUBE SDK
 
+#include <cstdio>
+#include <cstdlib>
+
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -33,46 +36,13 @@
 static const char* ADVISOR_AGENT = ADVISOR_ROOT "/usr/local/bin/cube-advisor-agent";
 static const char* ADVISOR_AGENT_CERT = ADVISOR_ROOT "/etc/cube/advisor-agent/agent.crt";
 
-// Writes the pairing token to a file only its owner can read, and returns the
-// path.
-//
-// The token is deliberately never an argv element. A token passed as an
-// argument appears in `ps` for every user on the box and in the CLI's own
-// history, and enrolment is precisely when a working credential exists to leak.
-// It lives on tmpfs and is removed as soon as enrolment returns.
-static bool
-WriteTokenFile(const std::string& token, std::string* path)
+// hex_cli -c exits 0 whatever a command returns; exit here so a failed
+// enrolment exits non-zero. The sdk has already said why.
+[[noreturn]] static void
+EnrollFailed()
 {
-    char tmpl[] = "/run/advisor-token.XXXXXX";
-    int fd = mkstemp(tmpl);
-    if (fd < 0) {
-        CliPrintf("Could not create a temporary file for the pairing token.");
-        return false;
-    }
-    if (fchmod(fd, 0600) != 0) {
-        close(fd);
-        unlink(tmpl);
-        return false;
-    }
-    ssize_t n = write(fd, token.c_str(), token.size());
-    close(fd);
-    if (n != (ssize_t)token.size()) {
-        unlink(tmpl);
-        return false;
-    }
-    *path = tmpl;
-    return true;
-}
-
-// An enrolment token from the Advisor's Fleet -> Enrol cluster page: the
-// envelope prefix (version 1, then the dot) in front of the URL, the CA and
-// the secret. Anything else pasted here is refused before it touches the sdk.
-static const std::string ENROLMENT_TOKEN_PREFIX = "cubeadv1.";
-
-static bool
-IsEnrolmentToken(const std::string& token)
-{
-    return token.compare(0, ENROLMENT_TOKEN_PREFIX.size(), ENROLMENT_TOKEN_PREFIX) == 0;
+    fflush(stdout);
+    exit(1);
 }
 
 static int
@@ -94,39 +64,11 @@ EnrollMain(int argc, const char** argv)
         force = "force";
     }
 
-    // Prompted, never taken from argv -- see WriteTokenFile.
-    std::string token;
-    if (!CliReadLine("Enrolment token: ", token) || token.length() <= 0) {
-        // No token on an already-enrolled node means: enrol the peers that
-        // have no identity yet. The node fetches its own token from the
-        // Advisor over its certificate; nothing is typed here.
-        if (access(ADVISOR_AGENT_CERT, R_OK) == 0) {
-            if (HexSpawn(0, HEX_SDK, "advisor_enroll_peers", force.c_str(), NULL) != 0)
-                return CLI_FAILURE;
-            return CLI_SUCCESS;
-        }
-        CliPrintf("An enrolment token is required. Issue one from the Advisor: Fleet -> Enrol cluster.");
-        return CLI_INVALID_ARGS;
-    }
-    if (!IsEnrolmentToken(token)) {
-        CliPrintf("That is not an enrolment token: one starts with 'cubeadv1.' and is issued from the Advisor's Fleet -> Enrol cluster page.");
-        return CLI_INVALID_ARGS;
-    }
-
-    std::string tokenPath;
-    if (!WriteTokenFile(token, &tokenPath))
-        return CLI_UNEXPECTED_ERROR;
-
-    // A blank version: the Advisor's current release.
-    int rc = HexSpawn(0, HEX_SDK, "advisor_enroll_token", tokenPath.c_str(), "", force.c_str(), NULL);
-
-    // Removed whatever happened. A pairing token left on disk after a failed
-    // enrolment is a credential nobody is watching.
-    unlink(tokenPath.c_str());
-
-    if (rc != 0) {
-        CliPrintf("Enrolment did not complete. Nothing was changed on this node.");
-        return CLI_FAILURE;
+    // The sdk prompts for the token on this stdin, hidden on a terminal. It
+    // never passes through here, argv, the environment or a file.
+    if (HexSpawn(0, HEX_SDK, "advisor_enroll_prompt", force.c_str(), NULL) != 0) {
+        CliPrintf("Enrolment did not complete.");
+        EnrollFailed();
     }
     return CLI_SUCCESS;
 }
