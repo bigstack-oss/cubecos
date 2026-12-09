@@ -1157,15 +1157,16 @@ if e.get("serverCa"):
 # certificate to verify it and holds the secret, and the node asserts its own
 # cluster id (cube-ai-advisor#242). A blank <version> asks the Advisor which
 # release is current -- the token cannot name one, it is issued earlier.
-# advisor_current_release <server> <token-file>
+# advisor_current_release <server> <token-file> [<ca-file>]
 #
 # GET /api/v1/releases/current, authenticated by the pairing token, which
-# asking does not spend.
+# asking does not spend. <ca-file> verifies the Advisor without trusting it.
 advisor_current_release()
 {
-    local server=$1 token_file=$2 out
+    local server=$1 token_file=$2 ca=${3:-} out cacert=()
 
-    out=$(_advisor_curl -fsS --max-time 30 \
+    [ -n "$ca" ] && cacert=(--cacert "$ca")
+    out=$(_advisor_curl -fsS --max-time 30 "${cacert[@]}" \
             -H "Authorization: Bearer $(cat "$token_file")" \
             "$server/api/v1/releases/current") || return 1
     printf '%s' "$out" | python3 -c 'import json,sys; v=json.load(sys.stdin).get("version",""); print(v) if v else sys.exit(1)'
@@ -1512,6 +1513,15 @@ advisor_unenroll()
     echo "This cluster is cut off from the Advisor. Run 'advisor enroll' to return."
 }
 
+# Whether the installed agent reads the Advisor's consoleAccess flag
+# (cube-advisor-agent#100, which added -console-ca with it).
+_advisor_agent_states_console_access()
+{
+    local usage
+    usage=$("$ADVISOR_AGENT_BIN" enroll -h 2>&1)
+    [[ "$usage" == *-console-ca* ]]
+}
+
 advisor_enroll_token()
 {
     local token_file=$1 version=${2:-} force=${3:-} dir rc
@@ -1526,8 +1536,18 @@ advisor_enroll_token()
     fi
 
     dir=$(mktemp -d /run/advisor-token.XXXXXX) || return 1
-    # The secret and the certificate land here; do not leave either behind.
-    trap 'rm -rf "$dir"' RETURN
+    # Holds the token's secret: removed on every path. Not a RETURN trap, which
+    # advisor_enroll's own trap would replace.
+    _advisor_enroll_token_in "$dir" "$token_file" "$version" "$force"
+    rc=$?
+    rm -rf "$dir"
+    return $rc
+}
+
+# _advisor_enroll_token_in <dir> <token-file> <version> <force>
+_advisor_enroll_token_in()
+{
+    local dir=$1 token_file=$2 version=$3 force=$4 rc
 
     if ! _advisor_token_decode "$(cat "$token_file")" "$dir" ; then
         echo "Error: that does not look like an Advisor enrolment token" >&2
@@ -1537,13 +1557,12 @@ advisor_enroll_token()
     local server ca_file=""
     server=$(cat "$dir/url")
     [ -r "$dir/ca" ] && ca_file="$dir/ca"
-    _advisor_write_file "$ADVISOR_URL_FILE" "$server" || return 1
 
     # The token names the service, not the agent: which build pairs with the
     # service changes after the token is issued, so the service is asked.
+    # Nothing is written or trusted until advisor_enroll has checked the token.
     if [ -z "$version" ] ; then
-        advisor_trust_ca "$ca_file" || return 1
-        version=$(advisor_current_release "$server" "$dir/secret") || {
+        version=$(advisor_current_release "$server" "$dir/secret" "$ca_file") || {
             echo "Error: the Advisor did not name an agent release; pass a version explicitly" >&2
             return 1
         }
@@ -1562,10 +1581,14 @@ advisor_enroll_token()
         if [ -r "$ADVISOR_IDENTITY_DIR/console-ca.pub" ] ; then
             advisor_console_trust "$ADVISOR_IDENTITY_DIR/console-ca.pub" || \
                 echo "Warning: console access was granted but this node could not trust the Advisor's console CA; see the journal, then re-run enroll" >&2
+            echo "console access: enabled for this cluster"
+        elif _advisor_agent_states_console_access ; then
+            # The Advisor holds no console access for this cluster.
+            echo "Console access is not granted for this cluster."
         else
             echo "console access: granted, but this Advisor does not send its console CA (it predates agent 0.4.14); upgrade the Advisor and re-run enroll" >&2
+            echo "console access: enabled for this cluster"
         fi
-        echo "console access: enabled for this cluster"
     else
         echo "console access: not granted"
     fi
@@ -1584,10 +1607,6 @@ advisor_enroll()
         echo "Error: cannot read the pairing token file: $token_file" >&2
         return 1
     fi
-
-    # Before anything reaches the network: the fetch below and the agent that
-    # follows both verify against the system store.
-    advisor_trust_ca "$ca_file" || return 1
 
     # Enrolment is a cluster-level act, and the agent's tools are the control
     # plane's: cluster check, the CLI, the cube-cos-api reads. A compute or
@@ -1608,10 +1627,14 @@ advisor_enroll()
     # about to be trusted; do not leave it lying around either way.
     trap 'rm -rf "$tmp"' RETURN
 
+    # The token's CA verifies the Advisor here; it is trusted only after the
+    # token is checked.
+    local cacert=()
+    [ -n "$ca_file" ] && cacert=(--cacert "$ca_file")
     local url="$server/api/v1/releases/$version"
     local f
     for f in "$ADVISOR_MANIFEST_NAME" "$ADVISOR_SIGNATURE_NAME" "$ADVISOR_MLDSA_SIGNATURE_NAME" "$artifact" ; do
-        if ! _advisor_curl -fsS --max-time 120 \
+        if ! _advisor_curl -fsS --max-time 120 "${cacert[@]}" \
                 -H "Authorization: Bearer $(cat "$token_file")" \
                 -o "$tmp/$f" "$url/$f" ; then
             echo "Error: cannot fetch $f from $url" >&2
@@ -1622,7 +1645,9 @@ advisor_enroll()
     # Verification happens before anything is installed or executed, which is
     # the entire point of the chain: the artifact is untrusted until the image's
     # own public key says otherwise.
-    advisor_install_release "$tmp" "$artifact" /usr/local/bin/cube-advisor-agent || return 1
+    advisor_verify_release "$tmp" "$artifact" || return 1
+    # curl saves it 0644; it runs only after the signature check above.
+    chmod 0700 "$tmp/$artifact" || return 1
 
     # A rebuilt Advisor signs with a new CA, leaving every identity
     # valid-looking and useless. The agent will not replace one unasked, so
@@ -1632,6 +1657,30 @@ advisor_enroll()
     # The agent's enrol call reads HTTPS_PROXY, not the proxy file.
     proxy=$(_advisor_proxy)
     [ -n "$proxy" ] && penv=(env "HTTPS_PROXY=$proxy")
+
+    # The token is checked by the downloaded agent before anything on this
+    # node changes (ENROL-R2c). 2: the agent predates -check; 8: the Advisor
+    # does; either way enrolment goes on as before.
+    local cenv=(env)
+    [ -n "$proxy" ] && cenv+=("HTTPS_PROXY=$proxy")
+    [ -n "$ca_file" ] && cenv+=("SSL_CERT_FILE=$ca_file")
+    "${cenv[@]}" "$tmp/$artifact" enroll -check \
+        -server "$server" -token-file "$token_file" -cluster "$cluster" $force_arg
+    rc=$?
+    case $rc in
+        0|2|8) ;;
+        3) echo "This node is already enrolled. Nothing was changed on this node." >&2
+           echo "If the Advisor was rebuilt, this node's identity was signed by a CA that no longer exists; re-run with the force argument to replace it." >&2
+           return $rc ;;
+        4) echo "Nothing was changed on this node." >&2 ; return $rc ;;
+        5) echo "The Advisor service was unreachable from this node. Nothing was changed on this node." >&2 ; return $rc ;;
+        *) echo "Error: the enrolment token could not be checked (exit $rc). Nothing was changed on this node." >&2 ; return $rc ;;
+    esac
+
+    _advisor_write_file "$ADVISOR_URL_FILE" "$server" || return 1
+    advisor_trust_ca "$ca_file" || return 1
+    advisor_install_release "$tmp" "$artifact" /usr/local/bin/cube-advisor-agent || return 1
+
     "${penv[@]}" /usr/local/bin/cube-advisor-agent enroll \
         -server "$server" -token-file "$token_file" -cluster "$cluster" $force_arg
     rc=$?

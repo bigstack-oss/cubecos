@@ -94,9 +94,12 @@ EnrollMain(int argc, const char** argv)
         force = "force";
     }
 
-    // Prompted, never taken from argv -- see WriteTokenFile.
+    // Prompted, never taken from argv -- see WriteTokenFile. Not echoed on a
+    // terminal; CliReadPassword loops on EOF, so piped input keeps CliReadLine.
     std::string token;
-    if (!CliReadLine("Enrolment token: ", token) || token.length() <= 0) {
+    bool read = isatty(STDIN_FILENO) ? CliReadPassword("Enrolment token: ", token)
+                                     : CliReadLine("Enrolment token: ", token);
+    if (!read || token.length() <= 0) {
         // No token on an already-enrolled node means: enrol the peers that
         // have no identity yet. The node fetches its own token from the
         // Advisor over its certificate; nothing is typed here.
@@ -124,8 +127,9 @@ EnrollMain(int argc, const char** argv)
     // enrolment is a credential nobody is watching.
     unlink(tokenPath.c_str());
 
+    // The sdk says whether the node was changed; hex_cli -c exits 0 either way.
     if (rc != 0) {
-        CliPrintf("Enrolment did not complete. Nothing was changed on this node.");
+        CliPrintf("Enrolment did not complete.");
         return CLI_FAILURE;
     }
     return CLI_SUCCESS;
