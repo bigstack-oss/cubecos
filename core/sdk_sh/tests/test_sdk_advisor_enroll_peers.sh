@@ -64,8 +64,9 @@ remote_run() {
         "stat $ADVISOR_PROXY_FILE") [[ " $HAVE_PROXY " == *" $node "* ]] ;;
         *"cat > $ADVISOR_PROXY_FILE") echo "$node $(cat)" >> "$COPIED" ;;
         *advisor_identity_check) [[ " $HAVE_ID " == *" $node "* ]] && echo live || echo none ;;
-        *"cat > /run/advisor-peer/token") echo "$node $(cat)" >> "$DELIVERED" ;;
         *advisor_enroll_token*)
+            echo "$node $(cat)" >> "$DELIVERED"
+            [[ "$*" == *advisor-peer* || "$*" == *tok[0-9]* ]] && echo "token in a file or argv: $*" >> "$DELIVERED"
             echo "$node" >> "$ENROLLED"
             echo "fingerprint of $node"
             [[ " $FAIL_ON " == *" $node "* ]] && return 4

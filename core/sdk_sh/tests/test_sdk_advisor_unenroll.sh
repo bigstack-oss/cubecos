@@ -237,7 +237,9 @@ print(base64.urlsafe_b64encode(gzip.compress(json.dumps(
     {"url": "https://advisor.example", "s": "secret", "level": "operate", "consent": "never"}
 ).encode())).decode().rstrip("="))')"
 mkdir "$WORK/tok"
-_advisor_token_decode "$tok" "$WORK/tok" || fail "a token with level/consent was refused"
+secret=$(printf '%s' "$tok" | _advisor_token_decode "$WORK/tok") || fail "a token with level/consent was refused"
+[ "$secret" = secret ] || fail "token secret not printed"
+[ -e "$WORK/tok/secret" ] && fail "the token secret was written"
 [ "$(cat "$WORK/tok/url")" = "https://advisor.example" ] || fail "token url not decoded"
 [ -e "$WORK/tok/level" ] || [ -e "$WORK/tok/consent" ] && fail "level/consent were taken from the token"
 
