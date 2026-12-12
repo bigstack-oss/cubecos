@@ -24,7 +24,7 @@ for f in _advisor_target_name_valid _advisor_target_address_valid \
          advisor_discovered_set advisor_discovered_list \
          advisor_targets_init advisor_targets_list advisor_targets_set \
          advisor_targets_unset advisor_targets_discover \
-         _advisor_discard_kubeconfig ; do
+         _advisor_discard_kubeconfig _advisor_cmp_kubeconfig ; do
     fn="$(awk -v want="^$f\\\\(\\\\)" '$0 ~ want {f=1} f{print} f&&/^}/{exit}' "$SRC")"
     [ -n "$fn" ] || { echo "FAIL: $f not found in $SRC"; exit 1; }
     eval "$fn"
@@ -52,24 +52,35 @@ check() { if [ "$2" = "$3" ] ; then ok ; else bad "$1: got '$2', want '$3'" ; fi
 # module; this just answers from variables, so no app framework, no kubectl
 # and no helm are needed. MOCK_RELEASES is the deployed release list the
 # cluster would report.
+# MOCK_FRAMEWORKS lists the app frameworks; MOCK_FW_RELEASES and
+# MOCK_FW_INGRESS override the releases and the ingress of one of them.
 MOCK_INGRESS_ADDR=""
 MOCK_RELEASES=""
+MOCK_FRAMEWORKS="appfw"
+declare -A MOCK_FW_RELEASES=() MOCK_FW_INGRESS=()
+mock_fw() { local f=${APPFW_KUBECONFIG##*/kubeconfig.} ; echo "${f:-appfw}" ; }
 mock_hex_sdk()
 {
     case "$1" in
+        app_framework_names)
+            [ -n "$MOCK_FRAMEWORKS" ] || return 1
+            printf '%s\n' $MOCK_FRAMEWORKS
+            ;;
         app_kubeconfig)
             # The real one fetches from rancher; the test only needs a path
-            # that exists, since the helpers it feeds are stubbed here too.
-            MOCK_KUBECONFIG="$WORK/kubeconfig.$$"
+            # that exists and names its framework.
+            MOCK_KUBECONFIG="$WORK/kubeconfig.${2:-appfw}"
             : > "$MOCK_KUBECONFIG"
             echo "$MOCK_KUBECONFIG"
             ;;
         app_ingress_address)
-            [ -n "$MOCK_INGRESS_ADDR" ] || return 1
-            echo "$MOCK_INGRESS_ADDR"
+            local addr=${MOCK_FW_INGRESS[$(mock_fw)]:-$MOCK_INGRESS_ADDR}
+            [ -n "$addr" ] || return 1
+            echo "$addr"
             ;;
         app_helm_release_deployed)
-            case " $MOCK_RELEASES " in
+            local rel=${MOCK_FW_RELEASES[$(mock_fw)]-$MOCK_RELEASES}
+            case " $rel " in
                 *" $2 "*) return 0 ;;
                 *) return 1 ;;
             esac
@@ -221,6 +232,43 @@ check "cube-cmp is gone after an operator unset" \
 advisor_targets_discover
 check "cube-cmp comes back after the next discover" \
       "$(advisor_targets_list | sed -n 's/^cube-cmp //p')" "10.32.1.101:443"
+
+# --- several app frameworks: the one CMP runs on is used (#203) --------------
+# The R730 shape: cmp-test2 listed before appfw. Taking the first framework
+# pointed cube-cmp at cmp-test2's ingress while the Advisor fronts appfw's.
+CUBE_NODE_LIST_HOSTNAMES=(cube1)
+ADVISOR_TARGETS_FILE="$WORK/multi.json"
+advisor_targets_init >/dev/null
+MOCK_FW_INGRESS=([cmp-test2]=10.91.0.249 [appfw]=10.32.1.82 [other]=10.9.9.9)
+
+MOCK_FRAMEWORKS="cmp-test2 appfw"
+MOCK_FW_RELEASES=([cmp-test2]="keycloak cube-portal" [appfw]="keycloak cube-portal")
+REMOTE_LOG=""
+advisor_targets_discover
+check "two frameworks with CMP: appfw, the installer's name, wins" "$(published)" \
+      "mock_hex_sdk advisor_discovered_set app-fw-idp 10.32.1.82:443 cube-cmp 10.32.1.82:443"
+
+MOCK_FRAMEWORKS="other cmp-test2"
+MOCK_FW_RELEASES=([other]="keycloak" [cmp-test2]="keycloak cube-portal")
+REMOTE_LOG=""
+advisor_targets_discover
+check "CMP on the second framework only: that one is used" "$(published)" \
+      "mock_hex_sdk advisor_discovered_set app-fw-idp 10.91.0.249:443 cube-cmp 10.91.0.249:443"
+
+MOCK_FRAMEWORKS="other appfw"
+MOCK_FW_RELEASES=([other]="keycloak" [appfw]="keycloak")
+REMOTE_LOG=""
+advisor_targets_discover
+check "no framework runs CMP: appfw still first, for its Keycloak" "$(published)" \
+      "mock_hex_sdk advisor_discovered_set app-fw-idp 10.32.1.82:443"
+check "the kubeconfigs not used are removed" "$(ls "$WORK" | grep -c '^kubeconfig\.')" "0"
+
+MOCK_FRAMEWORKS=""
+REMOTE_LOG=""
+advisor_targets_discover
+check "no framework at all: nothing is published" "$(published)" ""
+MOCK_FRAMEWORKS="appfw"
+MOCK_FW_RELEASES=() MOCK_FW_INGRESS=()
 
 echo "----"
 echo "pass=$pass fail=$fail"

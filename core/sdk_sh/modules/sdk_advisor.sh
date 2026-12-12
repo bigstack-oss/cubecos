@@ -603,6 +603,29 @@ _advisor_discard_kubeconfig()
     unset APPFW_KUBECONFIG
 }
 
+# _advisor_cmp_kubeconfig
+#
+# A kubeconfig for the app framework CMP runs on, for a cluster with several:
+# the first with cube-portal deployed, trying "appfw" (the installer's name)
+# first; with none, the first framework, for its own Keycloak.
+_advisor_cmp_kubeconfig()
+{
+    local names fw kc first=""
+
+    names=$($HEX_SDK app_framework_names) || return 1
+    for fw in $(printf '%s\n' "$names" | grep -x appfw) $(printf '%s\n' "$names" | grep -vx appfw) ; do
+        kc=$($HEX_SDK app_kubeconfig "$fw") || continue
+        if APPFW_KUBECONFIG=$kc $HEX_SDK app_helm_release_deployed cube-portal ; then
+            [ -n "$first" ] && rm -f "$first"
+            echo "$kc"
+            return 0
+        fi
+        if [ -z "$first" ] ; then first=$kc ; else rm -f "$kc" ; fi
+    done
+    [ -n "$first" ] || return 1
+    echo "$first"
+}
+
 advisor_targets_discover()
 {
     local addr node pairs="" kc=""
@@ -612,7 +635,7 @@ advisor_targets_discover()
     # fetched its own would authenticate to rancher three times per call.
     # Exported because that is how those processes receive it.
     if [ -z "${APPFW_KUBECONFIG:-}" ] ; then
-        kc=$($HEX_SDK app_kubeconfig) || return 0
+        kc=$(_advisor_cmp_kubeconfig) || return 0
         export APPFW_KUBECONFIG=$kc
     fi
 

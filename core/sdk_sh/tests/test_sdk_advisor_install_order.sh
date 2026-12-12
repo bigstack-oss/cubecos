@@ -31,7 +31,7 @@ for f in _advisor_target_name_valid _advisor_target_address_valid \
          advisor_discovered_set advisor_discovered_list \
          advisor_targets_init advisor_targets_list advisor_targets_set \
          advisor_targets_unset advisor_targets_discover \
-         _advisor_discard_kubeconfig ; do
+         _advisor_discard_kubeconfig _advisor_cmp_kubeconfig ; do
     fn="$(awk -v want="^$f\\\\(\\\\)" '$0 ~ want {f=1} f{print} f&&/^}/{exit}' "$SRC")"
     [ -n "$fn" ] || { echo "FAIL: $f not found in $SRC"; exit 1; }
     eval "$fn"
@@ -70,6 +70,7 @@ MOCK_RELEASES=""
 mock_hex_sdk()
 {
     case "$1" in
+        app_framework_names) echo appfw ;;
         app_kubeconfig)
             # The real one fetches from rancher; the test only needs a path
             # that exists, since the helpers it feeds are stubbed here too.
