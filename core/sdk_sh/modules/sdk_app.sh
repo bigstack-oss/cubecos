@@ -19,6 +19,16 @@ APPFW_KUBECONFIG=${APPFW_KUBECONFIG:-}
 # unexercised in the first place.
 APPFW_RANCHER=${APPFW_RANCHER:-/usr/local/bin/rancher}
 
+# app_framework_names
+#
+# The app frameworks rancher knows, one per line, never "local".
+app_framework_names()
+{
+    [ -x "$APPFW_RANCHER" ] || return 1
+    timeout 30 sudo "$APPFW_RANCHER" cluster ls \
+        --format '{{.Cluster.Name}}' 2>/dev/null | grep -vx local
+}
+
 # app_kubeconfig [framework]
 #
 # Fetches a kubeconfig from rancher (no credentials are on disk), prints its
