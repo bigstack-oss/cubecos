@@ -56,6 +56,9 @@ WATCHER_RUN_DIR := /var/run/watcher
 #       the CubeCOS strategy, installed verbatim and byte-identical to caracal's. It
 #       has no upstream counterpart; strategies/base.py is unchanged between 12.1.0
 #       and 14.1.2 and the model methods it calls kept their signatures.
+#   decision_engine/strategy/strategies/vm_placement_rules.py
+#       the CubeCOS strategy that keeps VM placement rules (#2295), new in 14.1.2,
+#       installed verbatim.
 #   db/sqlalchemy/api.py
 #       a service looked up by name returns the latest-seen row instead of a 500 when
 #       an HA cluster has one row per host under that name.
@@ -193,8 +196,8 @@ rootfs_install::
 # config diffs remain reviewable. It is oslo-config-generator run over
 # oslo-config-generator/watcher.conf, which is still byte-identical to upstream's
 # copy -- the file did not change between the 10.0.0 and 14.1.2 tags -- over pristine
-# upstream sources: the carried .orig files put back and the allocation_balance entry
-# point left out, so the sample is upstream's alone. Two adjustments the RDO spec also
+# upstream sources: the carried .orig files put back and the allocation_balance and
+# vm_placement_rules entry points left out, so the sample is upstream's alone. Two adjustments the RDO spec also
 # makes or needs:
 #   - #pybasedir is stripped; its default is the build path and is meaningless here.
 #   - watcher.objects.register_all() is called before the generator, otherwise
@@ -248,10 +251,12 @@ rootfs_install::
 	$(Q)cd $(WATCHER_PATCHDIR) && find . -type f ! -name '*.patch' ! -name '*.orig' \
 		! -name '*.pyc' ! -path '*/__pycache__/*' | \
 		while read f; do install -D -m 644 "$$f" $(WATCHER_SRCDIR)/"$$f"; done
-	$(Q)# Register the CubeCOS allocation_balance strategy entry point (idempotent).
+	$(Q)# Register the CubeCOS strategy entry points (idempotent).
 	$(Q)# pip installs a wheel, so the metadata directory is .dist-info; the
 	$(Q)# python_watcher-*.egg-info the yoga rpm carried does not exist in the venv.
 	$(Q)ep=$(WATCHER_SRCDIR)/python_watcher-$(WATCHER_VER).dist-info/entry_points.txt; \
-		[ -f "$$ep" ] || { echo "watcher: $$ep not found, cannot register allocation_balance" >&2; exit 1; }; \
+		[ -f "$$ep" ] || { echo "watcher: $$ep not found, cannot register the cube strategies" >&2; exit 1; }; \
 		grep -q '^allocation_balance =' "$$ep" || \
-			sed -i '/^\[watcher_strategies\]/a allocation_balance = watcher.decision_engine.strategy.strategies.allocation_balance:AllocationBalance' "$$ep"
+			sed -i '/^\[watcher_strategies\]/a allocation_balance = watcher.decision_engine.strategy.strategies.allocation_balance:AllocationBalance' "$$ep"; \
+		grep -q '^vm_placement_rules =' "$$ep" || \
+			sed -i '/^\[watcher_strategies\]/a vm_placement_rules = watcher.decision_engine.strategy.strategies.vm_placement_rules:VMPlacementRules' "$$ep"
