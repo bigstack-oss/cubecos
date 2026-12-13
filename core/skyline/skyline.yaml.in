@@ -33,6 +33,7 @@ openstack:
     identity: keystone
     image: glance
     ha: masakari
+    infra-optim: watcher
     key-manager: barbican
     load-balancer: octavia
     network: neutron
