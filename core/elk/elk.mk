@@ -330,8 +330,8 @@ rootfs_install::
 
 # Logstash's Gemfile.lock pins gems with known vulnerabilities, and 9.5.6, the newest release,
 # still pins them:
-# - rack 3.2.7, which logstash-core needs (~> 3) and the monitoring API is served through. 3.2.8
-#   fixes it, and every gem that needs rack accepts 3.2.8.
+# - rack 3.2.7, which logstash-core needs (~> 3) and the monitoring API is served through. 3.2.9
+#   fixes it and the flaw found in 3.2.8, and every gem that needs rack accepts 3.2.9.
 # - mustache 0.99.8, fixed in 1.1.3. pleaserun requires exactly 0.99.8 up to 0.0.34, and 0.0.35
 #   takes ~> 1.1, >= 1.1.3, so pleaserun moves to 0.0.35 with it and its line for mustache in the
 #   lock moves too. Only bin/system-install loads pleaserun, to write a service unit, and
@@ -348,7 +348,7 @@ rootfs_install::
 LOGSTASH_BUNDLE := $(LOGSTASH_HOME)/vendor/bundle/jruby/3.4.0
 LOGSTASH_LOCK := $(LOGSTASH_HOME)/Gemfile.lock
 LOGSTASH_GEM_REFRESH := \
-	rack:3.2.7:3.2.8:1fecc85e463ebc7a2a945fff829ffcd549babeb1556384796fad946c28dc4ec7 \
+	rack:3.2.7:3.2.9:8235c1d08f0c461bedcff4413bbeba888173e5b09e1332ae951c98f0ee460dcc \
 	mustache:0.99.8:1.1.3:75bdfeaa17e4af168fae2c262867b2992087aef39d8580965cb90d37a7d093c2 \
 	pleaserun:0.0.34:0.0.35:8bd5ab4281cf8a094e709ef64d26da6f488a7dc45508958c9c20097dcbe21781
 # pleaserun's line for mustache in the lock, before and after.
