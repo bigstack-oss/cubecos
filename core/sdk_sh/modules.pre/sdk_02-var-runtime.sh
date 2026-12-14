@@ -24,8 +24,12 @@ CUBE_NODE_STORAGE_HOSTNAMES=($(echo "$CUBE_NODE_STORAGE_JSON" | jq -r .[].hostna
 if [ -f /etc/appliance/state/configured ] ; then
     INFLUX="timeout $SRVTO /usr/bin/influx -host $(shared_id)"
 fi
+# $MONGODB talks to the replica set and fails while it has no primary; $MONGODB_LOCAL talks to
+# this node's mongod only, whatever its state
 if [ -z "$MONGODB_ADMIN_ACCESS" ]; then
     MONGODB="timeout $SRVTO /usr/bin/mongosh mongodb://$(mgmt_ip)/?replicaSet=cube-cos-rs"
+    MONGODB_LOCAL="timeout $SRVTO /usr/bin/mongosh mongodb://$(mgmt_ip)/?directConnection=true"
 else
     MONGODB="timeout $SRVTO /usr/bin/mongosh mongodb://admin:$MONGODB_ADMIN_ACCESS@$(mgmt_ip)/?replicaSet=cube-cos-rs"
+    MONGODB_LOCAL="timeout $SRVTO /usr/bin/mongosh mongodb://admin:$MONGODB_ADMIN_ACCESS@$(mgmt_ip)/?directConnection=true"
 fi

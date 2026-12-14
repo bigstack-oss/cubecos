@@ -4875,23 +4875,26 @@ health_nodelist_check()
 
 health_mongodb_report()
 {
-    ERR_MSG+="`$MONGODB --quiet --eval 'rs.status().members.map(member => ({name: member.name, health: member.health, stateStr: member.stateStr, lastHeartbeatMessage: member.lastHeartbeatMessage, syncSourceHost: member.syncSourceHost, uptime: member.uptime}))'`\n"
+    ERR_MSG+="`$MONGODB_LOCAL --quiet --eval 'rs.status().members.map(member => ({name: member.name, health: member.health, stateStr: member.stateStr, lastHeartbeatMessage: member.lastHeartbeatMessage, syncSourceHost: member.syncSourceHost, uptime: member.uptime}))'`\n"
     _health_report ${FUNCNAME[0]}
 }
 
 health_mongodb_check()
 {
+    # Ask this node's own mongod. Through the replica set the shell needs a primary, so while
+    # there is none (an election, or a lost quorum) every running member read as not running
+    # (code 1), and code 1's repair restarted the members that were fine.
     # check the mongodb ping-pong
-    local is_connected="$($MONGODB --quiet --eval 'db.adminCommand("ping").ok' 2>/dev/null)"
+    local is_connected="$($MONGODB_LOCAL --quiet --eval 'db.adminCommand("ping").ok' 2>/dev/null)"
     # check the mongodb quorum status which will impact the read/write operation
-    local primary_count="$($MONGODB --quiet --eval 'rs.status().members.filter(member => member.stateStr === "PRIMARY").length' 2>/dev/null)"
+    local primary_count="$($MONGODB_LOCAL --quiet --eval 'rs.status().members.filter(member => member.stateStr === "PRIMARY").length' 2>/dev/null)"
     # check the overall node status between the registered nodes and the actual nodes
     local node_total=${#CUBE_NODE_CONTROL_HOSTNAMES[@]}
-    local registered_node_count="$($MONGODB --quiet --eval 'rs.status().members.length' 2>/dev/null)"
+    local registered_node_count="$($MONGODB_LOCAL --quiet --eval 'rs.status().members.length' 2>/dev/null)"
     # check if any node is unavailable
     # the case here usually means the read/write is fine for whole cluster,
     # just some nodes are not reachable but which will not impact the cluster quorum
-    local unavailable_count="$($MONGODB --quiet --eval 'rs.status().members.filter(member => member.stateStr === "(not reachable/healthy)").length' 2>/dev/null)"
+    local unavailable_count="$($MONGODB_LOCAL --quiet --eval 'rs.status().members.filter(member => member.stateStr === "(not reachable/healthy)").length' 2>/dev/null)"
 
     ERR_LOG="journalctl -n $ERR_LOGSIZE -u mongodb"
     if [ $? -ne 0 -o -z "$is_connected" ] ; then
@@ -4910,7 +4913,7 @@ health_mongodb_check()
         ERR_CODE=4
         ERR_MSG+="$unavailable_count nodes are unavailable\n"
     else
-        $MONGODB --quiet --eval 'JSON.stringify(db.getSiblingDB("admin").getUser("admin"))' 2>/dev/null | jq -r '.roles[].role' | grep -q "readWriteAnyDatabase"
+        $MONGODB_LOCAL --quiet --eval 'JSON.stringify(db.getSiblingDB("admin").getUser("admin"))' 2>/dev/null | jq -r '.roles[].role' | grep -q "readWriteAnyDatabase"
         local could_read_write_db=$?
         if [ ${could_read_write_db:-0} -ne 0 ] ; then
             ERR_CODE=5
@@ -4930,16 +4933,21 @@ _health_mongodb_auto_repair()
     # true_fail:  when this value is not zero, it means the previous repair process was continuously unsuccessful.
     #             therefore, it is better not to perform any auto-repair until the issue is investigated and fixed manually.
     # auto repair for the cases like:
-    # code 1: mongodb is not running well
+    # code 1: this node's mongodb is not running well
     # code 2: mongodb quorum is lost, but the database can still be read
     # code 4: mongodb quorum is fine, but some nodes are not reachable
     # code 5: user admin needs role readWriteAnyDatabase
+    #
+    # Only the members that are down get restarted: the other members run this check too and
+    # look after themselves. Restarting a healthy member forces an election when it is the
+    # primary, and holds up the one under way when there is none.
 
-    if [ "$ERR_CODE" == "1" -o "$ERR_CODE" == "2" ] ; then
-        health_mongodb_repair
-    elif [ "$ERR_CODE" == "4" ] ; then
-        # code 4: mongodb quorum is fine, but some nodes are not reachable
-        result="$($MONGODB --quiet --eval 'rs.status().members.filter(member => member.stateStr === "(not reachable/healthy)").map(member => member.name).join(" ")')"
+    if [ "$ERR_CODE" == "1" ] ; then
+        $HEX_SDK mongodb_repair_keyfile_ownership
+        $HEX_CFG restart_mongodb
+    elif [ "$ERR_CODE" == "2" -o "$ERR_CODE" == "4" ] ; then
+        # restart the members this node cannot reach; with none, an election is under way
+        result="$($MONGODB_LOCAL --quiet --eval 'rs.status().members.filter(member => member.stateStr === "(not reachable/healthy)").map(member => member.name).join(" ")')"
         IFS=' ' read -r -a unavailable_nodes <<< "$result"
         for node in "${unavailable_nodes[@]}"; do
             hostname="$(echo "$node" | sed 's/:.*//')"
