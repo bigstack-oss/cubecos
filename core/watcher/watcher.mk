@@ -59,6 +59,11 @@ WATCHER_RUN_DIR := /var/run/watcher
 #   decision_engine/strategy/strategies/vm_placement_rules.py
 #       the CubeCOS strategy that keeps VM placement rules (#2295), new in 14.1.2,
 #       installed verbatim.
+#   decision_engine/model/collector/base.py
+#       upstream 5431c5af: the model lock is released when building the model raises.
+#       14.1.2 keeps it when an audit's first read of the model fails (nova unreachable),
+#       and a later failed sync then blocks marking the model stale; audit runs and syncs
+#       stop and the continuous audit stays ONGOING.
 #   db/sqlalchemy/api.py
 #       a service looked up by name returns the latest-seen row instead of a 500 when
 #       an HA cluster has one row per host under that name.
