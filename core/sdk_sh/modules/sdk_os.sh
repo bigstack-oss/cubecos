@@ -2544,6 +2544,494 @@ os_s3_object_delete()
     os_s3_cmd_by_name $user del s3://${path#s3://}
 }
 
+# The S3 front door: one address on the customer network that reaches RGW's S3 port and
+# nothing else (cubecos#2508). It is built the way the app framework reaches the management
+# network: a network of its own holds an Octavia load balancer, one router joins that network
+# to the customer network and a second to the management network, and the load balancer's
+# address is a floating IP from the customer network. Every piece is an OpenStack resource in
+# the project s3-front-door, so a network commit or an upgrade leaves it alone.
+#
+# The load balancer forwards to each RGW, never to the VIP: haproxy behind the VIP shows RGW
+# the controller's address for every caller, so RGW could not tell a caller from outside,
+# which arrives as the management router's address, from one inside.
+S3FD_PROJECT=s3-front-door
+S3FD_TAG=cube-s3-front-door
+S3FD_SERVICE=s3-front-door
+S3FD_CIDR=100.127.254.0/24
+S3FD_GATEWAY=100.127.254.1
+S3FD_POOL=start=100.127.254.2,end=100.127.254.253
+S3FD_MGMT_HOP=100.127.254.254
+S3FD_PORT=8888
+S3FD_WAIT=600
+S3FD_DATA_TIMEOUT=600000
+S3FD_LOCK=/run/s3_front_door.lock
+S3FD_FAILOVER_MARK=/etc/appliance/state/s3_front_door_failover
+
+# Run a list and echo the one id it answers. rc 1 when it answers none, 2 when it fails or
+# answers several, since a name that matches twice cannot be acted on.
+_s3fd_one()
+{
+    local ids
+    ids=$("$@") || return 2
+    case $(printf '%s' "$ids" | grep -c .) in
+        0) return 1 ;;
+        1) echo $ids ; return 0 ;;
+        *) return 2 ;;
+    esac
+}
+
+# params:
+# $1: an address
+# $2: a CIDR
+_s3fd_in_cidr()
+{
+    python3 -I -c 'import ipaddress,sys; sys.exit(0 if ipaddress.ip_address(sys.argv[1]) in ipaddress.ip_network(sys.argv[2], strict=False) else 1)' "$1" "$2"
+}
+
+# params:
+# $1: a CIDR
+# $2: a CIDR
+_s3fd_overlap()
+{
+    python3 -I -c 'import ipaddress,sys; a,b=(ipaddress.ip_network(c, strict=False) for c in sys.argv[1:]); sys.exit(0 if a.version == b.version and a.overlaps(b) else 1)' "$1" "$2"
+}
+
+# Echo the external network that holds every address. rc 1 when no one network holds them
+# all, 2 when the networks cannot be read.
+# params:
+# $1: the addresses, space separated
+_s3fd_holding()
+{
+    local addrs=$1
+    local nets net cidrs cidr addr held
+    nets=$($OPENSTACK network list --external -f value -c ID) || return 2
+    for net in $nets ; do
+        cidrs=$($OPENSTACK subnet list --network $net -f value -c Subnet) || return 2
+        held=0
+        for addr in $addrs ; do
+            for cidr in $cidrs ; do
+                if _s3fd_in_cidr $addr $cidr ; then
+                    held=$((held + 1))
+                    break
+                fi
+            done
+        done
+        if [ $held -eq $(echo $addrs | wc -w) ] ; then
+            echo $net
+            return 0
+        fi
+    done
+    return 1
+}
+
+# Echo one host route per address, through the hop to the management router, sorted.
+# params:
+# $1: the addresses, space separated
+_s3fd_host_routes()
+{
+    local addr
+    for addr in $1 ; do
+        echo "destination=$addr/32,gateway=$S3FD_MGMT_HOP"
+    done | sort
+}
+
+# Echo the customer network: the only external network that is not the management one, or
+# among several the one marked default (openstack network set --default), or else the one the
+# front door is already built on. rc 1 when there is none, 2 when the networks cannot be read,
+# 3 when there are several and none of them is chosen.
+# params:
+# $1: the management network
+# $2: the network the front door is built on, or empty
+_s3fd_customer()
+{
+    local mgmt=$1
+    local built_on=$2
+    local candidates net
+    candidates=$($OPENSTACK network list --external -f value -c ID) || return 2
+    candidates=$(echo "$candidates" | grep -vx "$mgmt" | grep .)
+    case $(printf '%s' "$candidates" | grep -c .) in
+        0) return 1 ;;
+        1) echo $candidates ; return 0 ;;
+    esac
+    local flag
+    for net in $candidates ; do
+        flag=$($OPENSTACK network show $net -f value -c is_default) || return 2
+        if [ "$flag" = "True" ] ; then
+            echo $net
+            return 0
+        fi
+    done
+    if [ -n "$built_on" ] && echo "$candidates" | grep -qx "$built_on" ; then
+        echo $built_on
+        return 0
+    fi
+    return 3
+}
+
+# Echo the front door project's id. Only a project carrying the front door's tag is its own,
+# so a project someone else named s3-front-door is never touched. rc 1 when there is none, 2
+# when it cannot be read.
+_s3fd_project()
+{
+    _s3fd_one $OPENSTACK project list --domain default --tags $S3FD_TAG -f value -c ID
+}
+
+# params:
+# $1: the load balancer
+_s3fd_wait_active()
+{
+    local lb=$1
+    local waited=0 status
+    while [ $waited -lt $S3FD_WAIT ] ; do
+        status=$($OPENSTACK loadbalancer show $lb -f value -c provisioning_status 2>/dev/null)
+        case "$status" in
+            ACTIVE) return 0 ;;
+            ERROR) return 1 ;;
+        esac
+        sleep 5
+        waited=$((waited + 5))
+    done
+    return 1
+}
+
+# params:
+# $1: the load balancer
+_s3fd_delete_lb()
+{
+    local lb=$1
+    local waited=0 ids
+    $OPENSTACK loadbalancer delete --cascade $lb || return 1
+    # Only a list that answers without it proves it gone; a failed lookup proves nothing.
+    while [ $waited -lt $S3FD_WAIT ] ; do
+        if ids=$($OPENSTACK loadbalancer list -f value -c id) && ! echo "$ids" | grep -qx "$lb" ; then
+            return 0
+        fi
+        sleep 5
+        waited=$((waited + 5))
+    done
+    return 1
+}
+
+# Echo the catalogue's service id for the front door. rc 1 when there is none.
+_s3fd_service()
+{
+    local rows
+    rows=$($OPENSTACK service list -f value -c ID -c Type) || return 2
+    _s3fd_one awk -v type=$S3FD_SERVICE '$2 == type {print $1}' <<< "$rows"
+}
+
+_s3fd_catalogue_remove()
+{
+    local service rc endpoints endpoint
+    service=$(_s3fd_service) ; rc=$?
+    [ $rc -eq 1 ] && return 0
+    [ $rc -eq 0 ] || return 1
+    endpoints=$($OPENSTACK endpoint list --service $service -f value -c ID) || return 1
+    for endpoint in $endpoints ; do
+        $OPENSTACK endpoint delete $endpoint || return 1
+    done
+    $OPENSTACK service delete $service
+}
+
+# Leave the catalogue with one entry for the front door: public, in the region, at the URL.
+# params:
+# $1: region
+# $2: the front door's URL
+_s3fd_catalogue_set()
+{
+    local region=$1
+    local url=$2
+    local service rc endpoints keep endpoint
+    service=$(_s3fd_service) ; rc=$?
+    if [ $rc -eq 1 ] ; then
+        service=$($OPENSTACK service create --name $S3FD_SERVICE --description "S3 front door" -f value -c id $S3FD_SERVICE) || return 1
+    elif [ $rc -ne 0 ] ; then
+        return 1
+    fi
+    endpoints=$($OPENSTACK endpoint list --service $service -f json) || return 1
+    keep=$(echo "$endpoints" | jq -r --arg region "$region" 'first(.[] | select(.Interface == "public" and .Region == $region) | .ID) // empty')
+    if [ -n "$keep" ] ; then
+        $OPENSTACK endpoint set --url $url $keep || return 1
+    else
+        $OPENSTACK endpoint create --region $region $S3FD_SERVICE public $url >/dev/null || return 1
+    fi
+    for endpoint in $(echo "$endpoints" | jq -r --arg keep "$keep" '.[] | select(.ID != $keep) | .ID') ; do
+        $OPENSTACK endpoint delete $endpoint || return 1
+    done
+}
+
+# Make a router of the project, or find it, with its gateway on a network. Echo its id.
+# params:
+# $1: project
+# $2: name
+# $3: the network of its gateway
+_s3fd_router()
+{
+    local project=$1
+    local name=$2
+    local gateway=$3
+    local router rc
+    router=$(_s3fd_one $OPENSTACK router list --project $project --name $name -f value -c ID) ; rc=$?
+    if [ $rc -eq 1 ] ; then
+        router=$($OPENSTACK router create --project $project $name -f value -c id) || return 1
+    elif [ $rc -ne 0 ] ; then
+        return 1
+    fi
+    local shown
+    shown=$($OPENSTACK router show $router -f json) || return 1
+    if [ "$(echo "$shown" | jq -r '.external_gateway_info.network_id // empty')" != "$gateway" ] ; then
+        $OPENSTACK router set --external-gateway $gateway $router || return 1
+    fi
+    echo $router
+}
+
+# Remove everything the front door made, the catalogue entry first so no one is sent to an
+# address that is going away.
+os_s3_front_door_remove()
+{
+    local project rc ids id
+    _s3fd_catalogue_remove || return 1
+    project=$(_s3fd_project) ; rc=$?
+    [ $rc -eq 1 ] && return 0
+    [ $rc -eq 0 ] || return 1
+    ids=$($OPENSTACK floating ip list --project $project -f value -c ID) || return 1
+    for id in $ids ; do
+        $OPENSTACK floating ip delete $id || return 1
+    done
+    ids=$($OPENSTACK loadbalancer list --project $project -f value -c id) || return 1
+    for id in $ids ; do
+        _s3fd_delete_lb $id || return 1
+    done
+    $HEX_SDK os_purge_project -y $project
+}
+
+# Build the front door, or repair it, and list it in the catalogue. Remove it when the cloud
+# has no customer network to put it on. A cloud that cannot be read is left as it is. One sync
+# runs at a time: cluster_start and cron both call it, and two at once would build two doors.
+# params:
+# $1: the addresses RGW answers S3 on, on the management network, comma separated
+# $2: region
+os_s3_front_door_sync()
+{
+    if [ $# -ne 2 ] ; then
+        echo "usage: $0 ${FUNCNAME[0]} <s3 address>[,<s3 address>...] <region>"
+        return 1
+    fi
+    (
+        flock -n 9 || { log_info "s3 front door: a sync is already running" ; exit 0 ; }
+        _s3fd_sync "$@"
+    ) 9>$S3FD_LOCK
+}
+
+# params:
+# $1: the addresses RGW answers S3 on, comma separated
+# $2: region
+_s3fd_sync()
+{
+    local rgws=$(echo ${1//,/ } | tr ' ' '\n' | grep . | sort -u | xargs)
+    local region=$2
+    if [ -z "$rgws" ] ; then
+        log_error "s3 front door: no S3 address given"
+        return 1
+    fi
+
+    local rc mgmt project built_on= customer router cidr cidrs
+    mgmt=$(_s3fd_holding "$rgws") ; rc=$?
+    if [ $rc -eq 1 ] ; then
+        log_warning "s3 front door: no external network holds $rgws, removing the front door"
+        os_s3_front_door_remove
+        return
+    elif [ $rc -ne 0 ] ; then
+        log_error "s3 front door: the external networks cannot be read"
+        return 1
+    fi
+
+    project=$(_s3fd_project) ; rc=$?
+    [ $rc -le 1 ] || { log_error "s3 front door: project $S3FD_PROJECT cannot be read" ; return 1 ; }
+    if [ -n "$project" ] ; then
+        router=$(_s3fd_one $OPENSTACK router list --project $project --name s3fd-customer -f value -c ID) ; rc=$?
+        [ $rc -le 1 ] || return 1
+        if [ -n "$router" ] ; then
+            built_on=$($OPENSTACK router show $router -f json) || return 1
+            built_on=$(echo "$built_on" | jq -r '.external_gateway_info.network_id // empty')
+        fi
+    fi
+
+    customer=$(_s3fd_customer $mgmt "$built_on") ; rc=$?
+    case $rc in
+        0) ;;
+        1)
+            log_info "s3 front door: no customer network apart from the management one, removing the front door"
+            os_s3_front_door_remove
+            return ;;
+        3)
+            log_warning "s3 front door: several customer networks and none marked default, removing the front door"
+            os_s3_front_door_remove
+            return ;;
+        *)
+            log_error "s3 front door: the external networks cannot be read"
+            return 1 ;;
+    esac
+
+    cidrs=$($OPENSTACK subnet list --network $mgmt -f value -c Subnet) || return 1
+    cidrs="$cidrs $($OPENSTACK subnet list --network $customer -f value -c Subnet)" || return 1
+    for cidr in $cidrs ; do
+        if _s3fd_overlap $S3FD_CIDR $cidr ; then
+            log_error "s3 front door: $S3FD_CIDR overlaps $cidr"
+            return 1
+        fi
+    done
+
+    if [ -n "$built_on" ] && [ "$built_on" != "$customer" ] ; then
+        log_info "s3 front door: the customer network changed, building it again"
+        os_s3_front_door_remove || return 1
+        project=
+    fi
+    if [ -z "$project" ] ; then
+        project=$($OPENSTACK project create --domain default --description "S3 front door" --tag $S3FD_TAG $S3FD_PROJECT -f value -c id) || {
+            log_error "s3 front door: project $S3FD_PROJECT cannot be made, or the name is taken"
+            return 1
+        }
+    fi
+    $OPENSTACK role add --project $project --user admin --user-domain default admin || {
+        log_error "s3 front door: admin of the default domain cannot be given the admin role on $S3FD_PROJECT"
+        return 1
+    }
+
+    local net subnet customer_router mgmt_router hop lb listener pool vip fip routes route
+    local route_args=()
+    routes=$(_s3fd_host_routes "$rgws")
+    for route in $routes ; do
+        route_args+=(--host-route $route)
+    done
+    net=$(_s3fd_one $OPENSTACK network list --project $project --name s3fd-net -f value -c ID) ; rc=$?
+    if [ $rc -eq 1 ] ; then
+        net=$($OPENSTACK network create --project $project s3fd-net -f value -c id) || return 1
+    elif [ $rc -ne 0 ] ; then
+        return 1
+    fi
+    subnet=$(_s3fd_one $OPENSTACK subnet list --project $project --network $net --name s3fd-subnet -f value -c ID) ; rc=$?
+    if [ $rc -eq 1 ] ; then
+        subnet=$($OPENSTACK subnet create --project $project --network $net --subnet-range $S3FD_CIDR \
+            --gateway $S3FD_GATEWAY --allocation-pool $S3FD_POOL \
+            "${route_args[@]}" s3fd-subnet -f value -c id) || return 1
+    elif [ $rc -ne 0 ] ; then
+        return 1
+    else
+        local shown
+        shown=$($OPENSTACK subnet show $subnet -f json) || return 1
+        shown=$(echo "$shown" | jq -r '.host_routes[] | "destination=\(.destination),gateway=\(.nexthop)"' | sort)
+        if [ "$shown" != "$routes" ] ; then
+            # Marked before the change, so a sync that stops after it still fails over next time.
+            touch $S3FD_FAILOVER_MARK || return 1
+            $OPENSTACK subnet set --no-host-route "${route_args[@]}" $subnet || return 1
+        fi
+    fi
+
+    customer_router=$(_s3fd_router $project s3fd-customer $customer) || return 1
+    local joined
+    joined=$($OPENSTACK port list --router $customer_router --network $net -f value -c ID) || return 1
+    if [ -z "$joined" ] ; then
+        $OPENSTACK router add subnet $customer_router $subnet || return 1
+    fi
+    mgmt_router=$(_s3fd_router $project s3fd-mgmt $mgmt) || return 1
+    hop=$(_s3fd_one $OPENSTACK port list --project $project --network $net --name s3fd-mgmt-hop -f value -c ID) ; rc=$?
+    if [ $rc -eq 1 ] ; then
+        hop=$($OPENSTACK port create --project $project --network $net \
+            --fixed-ip subnet=$subnet,ip-address=$S3FD_MGMT_HOP s3fd-mgmt-hop -f value -c id) || return 1
+    elif [ $rc -ne 0 ] ; then
+        return 1
+    fi
+    joined=$($OPENSTACK port show $hop -f value -c device_id) || return 1
+    if [ "$joined" != "$mgmt_router" ] ; then
+        $OPENSTACK router add port $mgmt_router $hop || return 1
+    fi
+
+    lb=$(_s3fd_one $OPENSTACK loadbalancer list --project $project --name s3fd-lb -f value -c id) ; rc=$?
+    [ $rc -le 1 ] || return 1
+    local status=
+    [ -z "$lb" ] || status=$($OPENSTACK loadbalancer show $lb -f value -c provisioning_status) || return 1
+    if [ "$status" = "ERROR" ] ; then
+        log_warning "s3 front door: load balancer s3fd-lb is in ERROR, making it again"
+        _s3fd_delete_lb $lb || return 1
+        lb=
+    fi
+    if [ -z "$lb" ] ; then
+        lb=$($OPENSTACK loadbalancer create --project $project --name s3fd-lb --vip-subnet-id $subnet -f value -c id) || return 1
+        rm -f $S3FD_FAILOVER_MARK
+    fi
+    _s3fd_wait_active $lb || { log_error "s3 front door: load balancer s3fd-lb is not active" ; return 1 ; }
+    # The amphora takes the subnet's routes when its address is plugged, so a changed route
+    # reaches it only through a failover.
+    if [ -f $S3FD_FAILOVER_MARK ] ; then
+        log_info "s3 front door: routes to S3 changed, failing s3fd-lb over to take them"
+        $OPENSTACK loadbalancer failover $lb || return 1
+        _s3fd_wait_active $lb || { log_error "s3 front door: load balancer s3fd-lb is not active after its failover" ; return 1 ; }
+        rm -f $S3FD_FAILOVER_MARK
+    fi
+    listener=$(_s3fd_one $OPENSTACK loadbalancer listener list --loadbalancer $lb --name s3fd-listener -f value -c id) ; rc=$?
+    if [ $rc -eq 1 ] ; then
+        listener=$($OPENSTACK loadbalancer listener create --name s3fd-listener --protocol TCP --protocol-port $S3FD_PORT \
+            --timeout-client-data $S3FD_DATA_TIMEOUT --timeout-member-data $S3FD_DATA_TIMEOUT $lb -f value -c id) || return 1
+        _s3fd_wait_active $lb || return 1
+    elif [ $rc -ne 0 ] ; then
+        return 1
+    else
+        # The same idle limit as haproxy-ha's radosgw_proxy, so a slow S3 answer is not cut.
+        local timeouts
+        timeouts=$($OPENSTACK loadbalancer listener show $listener -f json) || return 1
+        if [ "$(echo "$timeouts" | jq -r '"\(.timeout_client_data) \(.timeout_member_data)"')" != "$S3FD_DATA_TIMEOUT $S3FD_DATA_TIMEOUT" ] ; then
+            $OPENSTACK loadbalancer listener set --timeout-client-data $S3FD_DATA_TIMEOUT \
+                --timeout-member-data $S3FD_DATA_TIMEOUT $listener || return 1
+            _s3fd_wait_active $lb || return 1
+        fi
+    fi
+    pool=$(_s3fd_one $OPENSTACK loadbalancer pool list --loadbalancer $lb -f value -c id) ; rc=$?
+    if [ $rc -eq 1 ] ; then
+        pool=$($OPENSTACK loadbalancer pool create --name s3fd-pool --listener $listener --protocol TCP --lb-algorithm SOURCE_IP -f value -c id) || return 1
+        _s3fd_wait_active $lb || return 1
+    elif [ $rc -ne 0 ] ; then
+        return 1
+    fi
+    local monitor
+    monitor=$($OPENSTACK loadbalancer pool show $pool -f json) || return 1
+    if [ -z "$(echo "$monitor" | jq -r '.healthmonitor_id // empty')" ] ; then
+        $OPENSTACK loadbalancer healthmonitor create --name s3fd-monitor --delay 5 --timeout 5 \
+            --max-retries 2 --type TCP $pool >/dev/null || return 1
+        _s3fd_wait_active $lb || return 1
+    fi
+    local members member rgw wanted
+    wanted=$(echo $rgws | tr ' ' '\n' | jq -R . | jq -sc .)
+    members=$($OPENSTACK loadbalancer member list $pool -f json) || return 1
+    for member in $(echo "$members" | jq -r --argjson wanted "$wanted" '.[] | select(.address as $a | $wanted | index($a) | not) | .id') ; do
+        $OPENSTACK loadbalancer member delete $pool $member || return 1
+        _s3fd_wait_active $lb || return 1
+    done
+    for rgw in $rgws ; do
+        if ! echo "$members" | jq -e --arg rgw "$rgw" 'any(.[]; .address == $rgw)' >/dev/null ; then
+            $OPENSTACK loadbalancer member create --name s3-$rgw --address $rgw --protocol-port $S3FD_PORT $pool >/dev/null || return 1
+            _s3fd_wait_active $lb || return 1
+        fi
+    done
+
+    vip=$($OPENSTACK loadbalancer show $lb -f value -c vip_port_id) || return 1
+    fip=$($OPENSTACK floating ip list --port $vip -f value -c "Floating IP Address") || return 1
+    if [ -z "$fip" ] ; then
+        local free
+        free=$($OPENSTACK floating ip list --project $project --network $customer -f json) || return 1
+        free=$(echo "$free" | jq -r 'first(.[] | select(.Port == null) | "\(.ID) \(."Floating IP Address")") // empty')
+        if [ -n "$free" ] ; then
+            $OPENSTACK floating ip set --port $vip ${free%% *} || return 1
+            fip=${free#* }
+        else
+            fip=$($OPENSTACK floating ip create --project $project --port $vip $customer -f value -c floating_ip_address) || return 1
+        fi
+    fi
+
+    _s3fd_catalogue_set $region "http://$fip:$S3FD_PORT" || return 1
+    log_info "s3 front door: http://$fip:$S3FD_PORT reaches $rgws on $S3FD_PORT"
+}
+
 os_heat_service_clean()
 {
     /usr/bin/heat-manage service clean
