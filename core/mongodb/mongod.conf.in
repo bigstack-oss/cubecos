@@ -20,7 +20,10 @@ processManagement:
 # network interfaces
 net:
   port: 27017
-  bindIp: @MGMT_ADDR@ # Enter 0.0.0.0,:: to bind to all IPv4 and IPv6 addresses or, alternatively, use the net.bindIpAll setting.
+  # 127.0.0.1 too: /etc/hosts maps a node's own hostname to loopback, so the primary reaches
+  # itself by its replica set name there (an index build on a non-empty collection votes for
+  # its commit that way, and hangs on connection refused without it)
+  bindIp: @MGMT_ADDR@,127.0.0.1 # Enter 0.0.0.0,:: to bind to all IPv4 and IPv6 addresses or, alternatively, use the net.bindIpAll setting.
 
 @SECURITY_START@
 security:
