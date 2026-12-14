@@ -22,6 +22,8 @@
 // cyborg config files
 #define DEF_EXT     ".def"
 #define CONF        "/etc/cyborg/cyborg.conf"
+#define API_UWSGI_IN    "/etc/cyborg/cyborg-api-uwsgi.ini.in"
+#define API_UWSGI       "/etc/cyborg/cyborg-api-uwsgi.ini"
 
 static const char USER[] = "cyborg";
 static const char GROUP[] = "cyborg";
@@ -291,6 +293,24 @@ UpdateCfg(const std::string& domain, const std::string& userPass, const std::str
     return true;
 }
 
+// uWSGI binds the API port itself, on the address cyborg-api's eventlet server listened
+// on ([api] host_ip above), with the worker count it ran with ([api] api_workers), so
+// clients and the haproxy backend still reach the same address and port. The ini is
+// static otherwise; the address is per node, so it is rendered at commit, the way
+// config_nova.cpp renders nova-api's.
+static bool
+WriteUwsgiConf(const std::string& bindAddr, const std::string& workers)
+{
+    if (HexUtilSystemF(0, 0, "sed -e \"s/@BIND_ADDR@/%s/\" -e \"s/@WORKERS@/%s/\" %s > %s",
+                       bindAddr.c_str(), workers.c_str(), API_UWSGI_IN, API_UWSGI) != 0) {
+        HexLogError("failed to update %s", API_UWSGI);
+        return false;
+    }
+    HexSetFileMode(API_UWSGI, "root", GROUP, 0640);
+
+    return true;
+}
+
 static bool
 CommitService(bool enabled)
 {
@@ -434,6 +454,9 @@ Commit(bool modified, int dryLevel)
 
         // write back to cyborg config file
         WriteConfig(CONF, SB_SEC_WFMT, '=', cfg);
+
+        if (IsControl(s_eCubeRole))
+            WriteUwsgiConf(cfg["api"]["host_ip"], cfg["api"]["api_workers"]);
     }
 
     // Service Setup (keystone service must be running)

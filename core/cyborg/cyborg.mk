@@ -35,10 +35,20 @@ CYBORG_PATCHDIR := $(COREDIR)/cyborg/$(NEXT_OPENSTACK_RELEASE)_patch
 #   which makes keystonemiddleware import memcache on its first token validation
 # A dependency nothing asks for is one that disappears silently.
 #
-# The /usr/bin/cyborg-* links follow the service: the three units,
+# uwsgi serves cyborg-api (cyborg-api.service, cyborg-api-uwsgi.ini.in): 16.0.2's
+# cyborg-api console script starts oslo.service's wsgi.Server, which the threading
+# backend refuses. It goes into this venv rather than reusing /usr/bin/uwsgi, which is
+# the epoxy venv's (core/nova/nova.mk) -- uWSGI embeds its own interpreter, so only a
+# build against python 3.13 can load this venv through `home`. The unit names
+# $(NEXT_OPENSTACK_HOME_DIR)/bin/uwsgi directly and /usr/bin/uwsgi stays with placement
+# and nova. No version is named, the same as nova.mk: no upper-constraints file pins
+# uwsgi.
+#
+# The /usr/bin/cyborg-* links follow the service: the agent and conductor units,
 # config_cyborg.cpp and hex_sdk's migrate_cyborg_db all reach cyborg through them.
-# 16.0.2 no longer ships the cyborg-wsgi-api wsgi_scripts entry point, so that
-# script is no longer linked; cyborg-api.service runs the cyborg-api console script.
+# Neither cyborg-api nor cyborg-wsgi-api is linked: 16.0.2 no longer ships the
+# cyborg-wsgi-api wsgi_scripts entry point, and the cyborg-api console script cannot
+# start, as above.
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
@@ -47,12 +57,12 @@ rootfs_install::
 		openstack-cyborg==16.0.2 \
 		PyMySQL \
 		"oslo.messaging[kafka]" \
-		python-memcached
+		python-memcached \
+		uwsgi
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
 	$(Q)# Link binaries
 	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/cyborg-agent /usr/bin/cyborg-agent
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/cyborg-api /usr/bin/cyborg-api
 	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/cyborg-conductor /usr/bin/cyborg-conductor
 	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/cyborg-dbsync /usr/bin/cyborg-dbsync
 	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/cyborg-status /usr/bin/cyborg-status
@@ -123,6 +133,7 @@ rootfs_install::
 	$(Q)chroot $(ROOTDIR) cp -f $(NEXT_OPENSTACK_HOME_DIR)/etc/cyborg/policy.yaml $(CYBORG_CONF_DIR)/policy.yaml
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/cyborg/cyborg_sudoers ./etc/sudoers.d/
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/cyborg/cyborg.conf.def .$(CYBORG_CONF_DIR)
+	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/cyborg/cyborg-api-uwsgi.ini.in .$(CYBORG_CONF_DIR)
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/cyborg/cyborg-api.service ./lib/systemd/system
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/cyborg/cyborg-conductor.service ./lib/systemd/system
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/cyborg/cyborg-agent.service ./lib/systemd/system

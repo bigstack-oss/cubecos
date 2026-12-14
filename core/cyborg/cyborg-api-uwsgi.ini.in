@@ -1,0 +1,31 @@
+# Rendered by config_cyborg.cpp into /etc/cyborg/cyborg-api-uwsgi.ini, with the controller
+# address cyborg-api used to listen on ([api] host_ip) and the worker count it ran with
+# ([api] api_workers); the options are core/nova/nova-api-uwsgi.ini.in's, see there for why
+[uwsgi]
+http-socket = @BIND_ADDR@:6666
+module = cyborg.wsgi.api:application
+home = /opt/openstack-gazpacho
+
+# sys.argv for cyborg's oslo.config: the file the console-script unit passed, and the log
+# file it wrote. With only log_dir set, oslo.log names the file after the outermost stack
+# frame, which under uWSGI is not cyborg-api
+pyargv = --config-file /etc/cyborg/cyborg.conf --log-file cyborg-api.log
+
+master = true
+processes = @WORKERS@
+# cyborg no longer monkey-patches eventlet, so oslo.messaging's RPC reply listener and
+# heartbeat run as native threads, which uWSGI does not run without this
+enable-threads = true
+
+lazy-apps = true
+need-app = true
+die-on-term = true
+
+buffer-size = 65535
+add-header = Connection: close
+# cyborg's api-paste.ini pipeline has no request log, so cyborg does not log its
+# requests; oslo.service's eventlet server did, to cyborg-api.log. Have uWSGI write that
+# line instead, in the shape core/nova/nova-metadata-uwsgi.ini.in uses for the same gap
+req-logger = file:/var/log/cyborg/cyborg-api.log
+log-req-encoder = format ${strftime:%%Y-%%m-%%d %%H:%%M:%%S} ${msgnl}
+log-format = %(pid) INFO cyborg.api.uwsgi [-] %(addr) "%(method) %(uri) %(proto)" status: %(status) len: %(size) time: %(secs)
