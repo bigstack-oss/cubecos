@@ -859,6 +859,11 @@ UpdateConfig(
     fprintf(fout, "mon data avail warn = 15\n");
     fprintf(fout, "mon allow pool delete = true\n");
     fprintf(fout, "mon warn on pool no redundancy = false\n");
+    // A client checks its mon's last keepalive ack only when it sends the next ping, so the ack
+    // is already one ping interval old. The interval has to stay well below the timeout: at
+    // ceph's default interval of 10, this timeout of 10 reconnected every client to the mons
+    // about every 10 s, and tentacle's prometheus module restarts its endpoint on each reconnect.
+    fprintf(fout, "mon client ping interval = 5\n");
     fprintf(fout, "mon client ping timeout = 10\n");
     fprintf(fout, "mon election timeout = 3\n");
     fprintf(fout, "mon osd report timeout = 20\n");
