@@ -1,44 +1,36 @@
 # Cube SDK
 # swift installation
 
-# install the swift client inside the epoxy virtual environment.
+# install the swift client inside the gazpacho virtual environment.
 # note: the pypi package is python-swiftclient; the "swift" package is the
 # swift *server*, which CubeCOS does not ship (ceph rgw serves object-store --
 # config_swift.cpp:145-147 points all three endpoints at rgw's 8888, and
 # config_swift.cpp:163-165 the s3 service's at the same port).
 #
-# #669 moves the client from the caracal venv to the epoxy one, the way #642 moved it
-# from antelope to caracal. There is still no server to move, so the client and the
+# #2386 moves the client from the epoxy venv to the gazpacho one, the way #669 moved
+# it from caracal to epoxy. There is still no server to move, so the client and the
 # /usr/bin/swift symlink below are the whole of it.
 #
-# The install is a re-declaration rather than a first install. cinder.mk runs ahead
-# of this file in HEAVY_COMPONENTS and, since #655, installs cinder into the epoxy venv
-# without --no-deps; cinder declares python-swiftclient, so the ===4.7.1 pinned in
-# os-epoxy-pip-upper-constraints.txt:104 is already installed by the time this file
-# runs. heat, python-heatclient and python-troveclient (heat.mk) and horizon
-# (horizon.mk) declare it there too. Naming it here keeps the object-store client
-# an explicit part of the object-store story rather than an accident of other
-# components' dependency sets -- the same reason it was named in the antelope and
-# caracal venvs.
+# In the gazpacho venv this is a real install, not a re-declaration: no component in
+# this tree installs python-swiftclient there, so the ===4.10.0 pinned in
+# os-gazpacho-pip-upper-constraints.txt:96 arrives from this line, with requests as its
+# only dependency. Once a library consumer that declares it moves to gazpacho, this
+# line goes back to being a re-declaration, as it was in the epoxy venv.
 #
-# 4.7.1 is the stable/2025.1 release that makes --debug truncate X-Auth-Token and
-# X-Storage-Token the way --info always did (upstream 437cd55a, LP #2061011 and
-# #2061012); --debug-with-secrets prints them, as --debug used to. With 4.6.0's
-# transaction IDs in more error messages, that is all that changes from 4.5.0 for an
-# operator.
+# The epoxy venv keeps its 4.7.1 (os-epoxy-pip-upper-constraints.txt:104), and nothing
+# removes it: cinder 26.3.0, openstack-heat 24.1.1, python-heatclient 4.1.0,
+# python-troveclient (via heat) and horizon 25.3.2 all declare python-swiftclient and
+# are installed there without --no-deps. They are also the ones that import it:
+# cinder's SwiftBackupDriver, which is both the `cube-swift` backup type
+# (config_cinder.cpp:669-670) and the default (config_cinder.cpp:689-690), heat's
+# OS::Swift::Container, and horizon's Object Store panel. That copy is theirs now, not
+# this file's. Until they move, a bare "swift" is a different client from the one
+# cinder-backup, heat-engine and horizon import; both talk to the same rgw.
 #
-# The library consumers are why the CLI belongs in this venv. cinder's backup driver is
-# SwiftBackupDriver both for the `cube-swift` backup type (config_cinder.cpp:669-670)
-# and by default (config_cinder.cpp:690-691), and heat's OS::Swift::Container goes
-# through the same library; cinder moved to the epoxy venv in #655 and heat in #661.
-# Left in caracal, a bare "swift" would have been a different client from the one
-# cinder-backup and heat-engine import.
-#
-# The caracal venv had kept a 4.5.0 of its own for the served horizon (24.0.2, whose
-# Object Store panel imports swiftclient) and python-heatclient, which stayed there
-# next to /usr/bin/openstack. #662 took all three to the epoxy venv, so a fresh build's
-# caracal venv holds no python-swiftclient at all, and horizon's panel imports this
-# file's 4.7.1.
+# 4.8.0 to 4.10.0 change little an operator sees. The --debug token truncation and
+# --debug-with-secrets of 4.8.0 were already in 4.7.1. 4.9.0 passes the timeout on to
+# keystoneauth sessions. 4.10.0 drops Rackspace's SERVICENET, so -s/--snet is no longer
+# an option and Connection() no longer takes snet=; nothing in this tree uses either.
 #
 # History, in case the paths below read as over-specified: the pip-installed yoga copy
 # that owned /usr/local/bin/swift -- which precedes /usr/bin on PATH -- went away in
@@ -48,11 +40,11 @@
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)chroot $(ROOTDIR) bash -c "source $(OPENSTACK_HOME_DIR)/bin/activate && \
-		$(OPENSTACK_PIP_INSTALL) -c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
-		python-swiftclient==4.7.1"
+	$(Q)chroot $(ROOTDIR) bash -c "source $(NEXT_OPENSTACK_HOME_DIR)/bin/activate && \
+		$(NEXT_OPENSTACK_PIP_INSTALL) -c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+		python-swiftclient==4.10.0"
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
 	$(Q)# Link binaries. Nothing else owns this path, and it wins PATH (see above), so
-	$(Q)# a bare "swift" is epoxy 4.7.1.
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/swift /usr/bin/swift
+	$(Q)# a bare "swift" is gazpacho 4.10.0.
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/swift /usr/bin/swift
