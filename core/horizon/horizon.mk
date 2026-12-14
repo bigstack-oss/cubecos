@@ -72,10 +72,10 @@ $(PROJ_HEAVYFS): $(COREDIR)/horizon/local_settings.in $(CUBE_THEME_SRCS)
 #   - pymemcache backs the PyMemcacheCache cache backend. python-memcached is in
 #     the venv already, but MemcachedCache was removed in django 4.1, and 25.3.2
 #     runs on 4.2.
-#   - gunicorn is what openstack-dashboard.service execs. keystone.mk and
-#     barbican.mk both put it in this venv, but a dependency nothing asks for is one
-#     that disappears silently -- as keystone.mk's caracal copy did when keystone
-#     moved here (#657).
+#   - gunicorn is what openstack-dashboard.service execs. keystone.mk puts it in
+#     this venv too, but a dependency nothing asks for is one that disappears
+#     silently -- as keystone.mk's caracal copy did when keystone moved here (#657),
+#     and barbican.mk's when barbican moved on to gazpacho.
 #
 # These are two installs rather than one because the two halves want opposite
 # build environments, and a single command can only have one. See the note by the venv
