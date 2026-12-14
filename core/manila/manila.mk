@@ -11,6 +11,8 @@
 # more -- #664 moved only the service, and the client stayed in the caracal venv in a
 # block of its own -- and #662 closed the split the way #636 did, by taking
 # /usr/bin/openstack and manila-ui to epoxy, so the block installs the client there.
+# The gazpacho hop (#2383) splits them the way #664 did: only the service moves, and
+# the client block stays on the epoxy venv with /usr/bin/openstack, manila-ui and heat.
 #
 # The osc plugin has to sit with the interpreter that runs /usr/bin/openstack, because
 # an entry point is only visible to the interpreter it was installed under. `openstack
@@ -24,7 +26,8 @@
 # script, not the service's, so it goes where the client goes: #638 took it to caracal
 # with the api it queries, and #664 left it there when the service moved on, 4.8.1 (max
 # microversion 2.83) driving the 20.0.2 api at 2.83. #662 took it to epoxy, where the
-# 5.4.1 client negotiates up to 2.88. manila-ui and heat require python-manilaclient in
+# 5.4.1 client negotiates up to 2.88, and #2383 leaves it there: against the 22.0.2 api
+# (max 2.95) it still runs at 2.88. manila-ui and heat require python-manilaclient in
 # this venv as well, so the line below is a re-declaration in a fresh build; it is named
 # for the two clis, which nothing else speaks for.
 #
@@ -49,15 +52,12 @@
 #                 CIFSHelper runs its `net conf` calls through _ssh_exec() inside
 #                 the service instance, never on the host.
 
-# https://releases.openstack.org/epoxy/index.html#epoxy-manila -- 20.0.2 is the newest
-# 2025.1 release, the same "last numeric revision of the series" rule #638 used to land
-# on 18.3.0. The stable releases since 20.0.0 carry two security fixes -- a snapshot of
-# another project readable by its UUID (20.0.1, bug 2120650) and resource locks
-# filterable by a foreign project UUID (20.0.2, bug 2161287) -- and the fix for shares
-# stuck in "ensuring" behind a driver without bulk ensure_shares (bug 2127023), which
-# the generic driver is. The <world> fix #638 relied on is still upstream's, so there
-# is no epoxy_patch/ either.
-MANILA_VER := 20.0.2
+# https://releases.openstack.org/gazpacho/index.html#gazpacho-manila -- 22.0.2 is the
+# newest 2026.1 release, the same "last numeric revision of the series" rule #638 and
+# #664 used. manila/share/drivers/helpers.py, where the <world> fix #638 relied on
+# lives, is byte-identical between 20.0.2 and 22.0.2, so there is no gazpacho_patch/
+# either.
+MANILA_VER := 22.0.2
 
 MANILA_CONF_DIR := /etc/manila
 MANILA_DATA_DIR := /usr/share/manila
@@ -65,8 +65,8 @@ MANILA_APP_DIR := /var/lib/manila
 MANILA_LOG_DIR := /var/log/manila
 MANILA_RUN_DIR := /var/run/manila
 
-MANILA_SRCDIR := $(ROOTDIR)$(OPENSTACK_HOME_DIR)/lib/python$(PYTHON_VER)/site-packages/manila
-MANILA_PATCHDIR := $(COREDIR)/manila/$(OPENSTACK_RELEASE)_patch
+MANILA_SRCDIR := $(ROOTDIR)$(NEXT_OPENSTACK_HOME_DIR)/lib/python$(NEXT_PYTHON_VER)/site-packages/manila
+MANILA_PATCHDIR := $(COREDIR)/manila/$(NEXT_OPENSTACK_RELEASE)_patch
 
 # manila-ui follows horizon, not the manila service: it installs next to horizon
 # because that is where collectstatic collects panels from. #662 moved horizon into
@@ -76,15 +76,14 @@ MANILA_PATCHDIR := $(COREDIR)/manila/$(OPENSTACK_RELEASE)_patch
 # so the pin is explicit.
 MANILA_UI_VER := 13.0.0
 
-# install manila into the epoxy venv
+# install manila into the gazpacho venv
 #
-# manila runs out of the epoxy venv, not the caracal one it shared with the 2024.1
-# services still there. It could not be bumped in place: 20.x requires
-# oslo.policy>=4.5.0, which os-caracal-pip-upper-constraints.txt held at 4.3.0 for
-# octavia and the other 2024.1 services. So the service moved alone into
-# $(OPENSTACK_HOME_DIR), the same shape as its caracal hop (#638), one release on,
-# after keystone, glance, cinder, nova/placement, neutron, barbican, cyborg,
-# designate, heat and ironic.
+# manila runs out of the gazpacho venv, not the epoxy one it shares with the 2025.1
+# services still there. It cannot be bumped in place: 22.x requires
+# oslo.service>=4.4.1, which os-epoxy-pip-upper-constraints.txt holds at 4.1.2 for
+# the services still on 2025.1. So the service moves alone into
+# $(NEXT_OPENSTACK_HOME_DIR), the same shape as its caracal (#638) and epoxy (#664)
+# hops.
 #
 # Three packages have to be named because manila's requirements.txt asks for none of
 # them and pip will not pull them in transitively:
@@ -93,16 +92,15 @@ MANILA_UI_VER := 13.0.0
 #   kafka://
 # python-memcached: config_manila.cpp writes [keystone_authtoken] memcached_servers,
 #   which makes keystonemiddleware import memcache on its first token validation
-# All three happen to be in this venv already, but a dependency nothing asks for is
-# one that disappears silently.
+# A dependency nothing asks for is one that disappears silently.
 #
 # The /usr/bin/manila-* links follow the service: the units, config_manila.cpp and
 # hex_sdk's migrate_manila_db all reach manila through them.
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)chroot $(ROOTDIR) bash -c "source $(OPENSTACK_HOME_DIR)/bin/activate && \
-		$(OPENSTACK_PIP_INSTALL) -c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+	$(Q)chroot $(ROOTDIR) bash -c "source $(NEXT_OPENSTACK_HOME_DIR)/bin/activate && \
+		$(NEXT_OPENSTACK_PIP_INSTALL) -c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 			manila==$(MANILA_VER) \
 			PyMySQL \
 			\"oslo.messaging[kafka]\" \
@@ -110,17 +108,19 @@ rootfs_install::
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
 	$(Q)# Link binaries. This is exactly the set the rpms put in /usr/bin, which is
-	$(Q)# every console script 20.0.2 declares. manila-all, which the RDO spec deleted
+	$(Q)# every console script 22.0.2 declares. manila-all, which the RDO spec deleted
 	$(Q)# before packaging ("files unneeded in production"), is no longer declared at
-	$(Q)# all: upstream dropped the broken script (bug 2097445). 2025.1 adds none.
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/manila-api /usr/bin/manila-api
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/manila-data /usr/bin/manila-data
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/manila-manage /usr/bin/manila-manage
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/manila-rootwrap /usr/bin/manila-rootwrap
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/manila-scheduler /usr/bin/manila-scheduler
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/manila-share /usr/bin/manila-share
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/manila-status /usr/bin/manila-status
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/manila-wsgi /usr/bin/manila-wsgi
+	$(Q)# all: upstream dropped the broken script (bug 2097445). manila-wsgi is gone
+	$(Q)# as well -- upstream removed it in favour of manila.wsgi.api:application --
+	$(Q)# and nothing here ran it: openstack-manila-api.service starts the manila-api
+	$(Q)# console script, which 22.0.2 still declares. 22.0.2 adds none.
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/manila-api /usr/bin/manila-api
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/manila-data /usr/bin/manila-data
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/manila-manage /usr/bin/manila-manage
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/manila-rootwrap /usr/bin/manila-rootwrap
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/manila-scheduler /usr/bin/manila-scheduler
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/manila-share /usr/bin/manila-share
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/manila-status /usr/bin/manila-status
 
 # the client, its osc plugin and its cli
 #
@@ -162,8 +162,8 @@ rootfs_install::
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
 
-# No $(MANILA_PATCHDIR) exists at caracal or at epoxy, and the guard below is what makes
-# that a no-op rather than an error. antelope_patch/ carried exactly one line -- a
+# No $(MANILA_PATCHDIR) exists at caracal, epoxy or gazpacho, and the guard below is what
+# makes that a no-op rather than an error. antelope_patch/ carried exactly one line -- a
 # `<world>` -> `*` rewrite in NFSHelper.get_host_list(), because `exportfs` prints
 # `<world>` for a wildcard export and manila's parser wanted `*`. Upstream landed its
 # own version of that fix, per-entry rather than over the whole blob (so it cannot also
@@ -203,14 +203,16 @@ rootfs_install::
 	$(Q)# data_files, so pip lands them under the venv prefix. Relocate them exactly
 	$(Q)# the way the RDO spec's %install does -- note the filters go to
 	$(Q)# /usr/share/manila/rootwrap, not /etc/manila/rootwrap.d, which is the second
-	$(Q)# entry of filters_path in rootwrap.conf. All three are byte-identical between
-	$(Q)# 18.3.0 and 20.0.2, so the hop moves only which venv prefix they are read from.
+	$(Q)# entry of filters_path in rootwrap.conf. rootwrap.conf and share.filters are
+	$(Q)# byte-identical between 20.0.2 and 22.0.2. api-paste.ini is not, and is taken as
+	$(Q)# upstream ships it: the /v1 route and its pipeline are gone with the v1 api, and
+	$(Q)# every pipeline gains oslo.middleware's request_id filter.
 	$(Q)# 0644, not 0640: the spec's %files marks both %attr(-, root, manila), i.e.
 	$(Q)# keep whatever mode the build produced, and `mv` off the wheel leaves 0644.
 	$(Q)# Verified against cc1, where both are -rw-r--r-- root:manila.
-	$(Q)chroot $(ROOTDIR) install -p -D -m 644 $(OPENSTACK_HOME_DIR)/etc/manila/api-paste.ini $(MANILA_CONF_DIR)/api-paste.ini
-	$(Q)chroot $(ROOTDIR) install -p -D -m 644 $(OPENSTACK_HOME_DIR)/etc/manila/rootwrap.conf $(MANILA_CONF_DIR)/rootwrap.conf
-	$(Q)chroot $(ROOTDIR) install -p -D -m 644 $(OPENSTACK_HOME_DIR)/etc/manila/rootwrap.d/share.filters $(MANILA_DATA_DIR)/rootwrap/share.filters
+	$(Q)chroot $(ROOTDIR) install -p -D -m 644 $(NEXT_OPENSTACK_HOME_DIR)/etc/manila/api-paste.ini $(MANILA_CONF_DIR)/api-paste.ini
+	$(Q)chroot $(ROOTDIR) install -p -D -m 644 $(NEXT_OPENSTACK_HOME_DIR)/etc/manila/rootwrap.conf $(MANILA_CONF_DIR)/rootwrap.conf
+	$(Q)chroot $(ROOTDIR) install -p -D -m 644 $(NEXT_OPENSTACK_HOME_DIR)/etc/manila/rootwrap.d/share.filters $(MANILA_DATA_DIR)/rootwrap/share.filters
 	$(Q)# install security configurations
 	$(Q)chroot $(ROOTDIR) install -p -D -m 440 /tmp/manila/manila-sudoers /etc/sudoers.d/manila
 	$(Q)# install systemd unit files

@@ -50,19 +50,18 @@ static const char OPENRC[] = "/etc/admin-openrc.sh";
  * not have served a caracal manila in any case, so the caracal path was named
  * explicitly.
  *
- * The pin therefore has to follow manila across every venv boundary, and it moved to
- * the epoxy venv with manila (#664). The caracal helper has had no user since masakari
- * followed (#665), so leaving the pin behind would not fail loudly: on a freshly
- * built rootfs the caracal venv holds no manila and the context dies with
- * FailedToDropPrivileges, and on a node upgraded in place the helper imports the manila
- * 18.3.0 still sitting there and answers a 20.0.2 parent. glance, cinder, nova,
- * neutron, cyborg and masakari pin the epoxy helper for the same reason.
+ * The pin therefore has to follow manila across every venv boundary: it moved to the
+ * epoxy venv with manila (#664), and to the gazpacho venv with #2383. The epoxy helper
+ * stays where it is -- the services still on epoxy pin it by absolute path in their own
+ * config modules -- so leaving manila's pin behind would not fail at build time: the
+ * epoxy venv holds no manila any more, and the failure would only surface the first
+ * time a driver reached privsep.
  *
  * Only the lvm and glusterfs drivers reach privsep and enabled_share_backends is pinned
  * to generic, so this never fires today -- it is here so it does not become a latent bug
  * the day a backend changes. /etc/sudoers.d/manila authorises exactly this path.
  */
-static const char PRIVSEP_HELPER[] = "sudo /opt/openstack-epoxy/bin/privsep-helper";
+static const char PRIVSEP_HELPER[] = "sudo /opt/openstack-gazpacho/bin/privsep-helper";
 
 static const char USERPASS[] = "iSH2oRU3cwyOG6vj";
 static const char DBPASS[] = "vSV8gnW0PtuFgnHA";
