@@ -424,6 +424,15 @@ UpdateCfg(bool ha, const std::string& domain, const std::string& userPass)
         cfg["service:api"]["enable_api_admin"] = "true";
         cfg["service:api"]["enabled_extensions_admin"] = "quotas, reports";
 
+        // One worker per service, as before. Since 22.0.0 designate launches through
+        // oslo.service's threading backend, which hands an unset workers (None) to
+        // cotyledon, and cotyledon refuses anything but an int >= 1. The eventlet
+        // backend read None as one in-process service.
+        cfg["service:central"]["workers"] = "1";
+        cfg["service:worker"]["workers"] = "1";
+        cfg["service:producer"]["workers"] = "1";
+        cfg["service:mdns"]["workers"] = "1";
+
         cfg["oslo_messaging_notifications"]["driver"] = "messagingv2";
     }
 
