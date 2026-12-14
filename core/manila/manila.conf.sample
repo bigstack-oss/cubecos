@@ -91,17 +91,19 @@
 # The full class name of the share API class to use. (string value)
 #share_api_class = manila.share.api.API
 
-# The strategy to use for auth. Supports noauth, keystone, and
-# noauthv2. (string value)
+# The strategy to use for auth. (string value)
+# Possible values:
+# noauth - <No description provided>
+# noauthv2 - <No description provided>
+# keystone - <No description provided>
 #auth_strategy = keystone
 
 # A list of share backend names to use. These backend names should be
 # backed by a unique [CONFIG] group with its options. (list value)
 #enabled_share_backends = <None>
 
-# Specify list of protocols to be allowed for share creation.
-# Available values are '['NFS', 'CIFS', 'GLUSTERFS', 'HDFS', 'CEPHFS',
-# 'MAPRFS']' (list value)
+# Specify list of protocols to be allowed for share creation. (list
+# value)
 #enabled_share_protocols = NFS,CIFS
 
 # Maximum time (in seconds) to keep a share in the recycle bin, it
@@ -116,7 +118,7 @@
 
 # Metadata keys that should only be manipulated by administrators.
 # (list value)
-#admin_only_metadata = __affinity_same_host,__affinity_different_host
+#admin_only_metadata = __affinity_same_host,__affinity_different_host,__managed_at
 
 # Metadata keys that will decide which share metadata (element of the
 # list is <driver_updatable_key>, i.e max_files) can be passed to
@@ -137,6 +139,12 @@
 # Metadata keys for export locations that should only be manipulated
 # by administrators. (list value)
 #admin_only_el_metadata = preferred
+
+# Specify list of protocols to be allowed for share backup creation
+# when using either the data manager generic backup approach, or
+# another backup driver that makes use of the data manager service.
+# (list value)
+#data_manager_backup_supported_share_protocols = NFS
 
 # The full class name of the Compute API class to use. (string value)
 #compute_api_class = manila.compute.nova.API
@@ -750,6 +758,7 @@
 
 # Share backend. (string value)
 # Possible values:
+# powerscale - <No description provided>
 # isilon - <No description provided>
 # vnx - <No description provided>
 # unity - <No description provided>
@@ -807,8 +816,8 @@
 # Path to SMB config in service instance. (string value)
 #service_instance_smb_config_path = $share_mount_path/smb.conf
 
-# Specify list of share export helpers. (list value)
-#share_helpers = CIFS=manila.share.drivers.helpers.CIFSHelperIPAccess,NFS=manila.share.drivers.helpers.NFSHelper
+# Specify list of share export helpers. (dict value)
+#share_helpers = CIFS:manila.share.drivers.helpers.CIFSHelperIPAccess,NFS:manila.share.drivers.helpers.NFSHelper
 
 # Filesystem type of the share volume. (string value)
 # Possible values:
@@ -819,6 +828,10 @@
 # Name or id of cinder volume type which will be used for all volumes
 # created by driver. (string value)
 #cinder_volume_type = <None>
+
+# If True, sets reserved blocks to 0 on formatted ext volumes to
+# ensure full capacity is available to the share. (boolean value)
+#set_zero_reserved_blocks = true
 
 # Remote GlusterFS server node's login password. This is not required
 # if 'glusterfs_path_to_private_key' is configured. (string value)
@@ -951,6 +964,20 @@
 # HSP password for the username provided. (string value)
 #hitachi_hsp_password = <None>
 
+# Alletra WSAPI V3 Server Url like https://<alletra ip>:8080/api/v3
+# (string value)
+#hpealletra_wsapi_url =
+
+# Alletra username with the 'edit' role (string value)
+#hpealletra_username =
+
+# Alletra password for the user specified in hpealletra_username
+# (string value)
+#hpealletra_password =
+
+# Enable HTTP debugging to Alletra (boolean value)
+#hpealletra_debug = false
+
 # 3PAR WSAPI Server Url like https://<3par ip>:8080/api/v1 (string
 # value)
 #hpe3par_api_url =
@@ -1039,8 +1066,8 @@
 # Path to GPFS server SSH private key for login. (string value)
 #gpfs_ssh_private_key = <None>
 
-# Specify list of share export helpers. (list value)
-#gpfs_share_helpers = KNFS=manila.share.drivers.ibm.gpfs.KNFSHelper,CES=manila.share.drivers.ibm.gpfs.CESHelper
+# Specify list of share export helpers. (dict value)
+#gpfs_share_helpers = CES:manila.share.drivers.ibm.gpfs.CESHelper,KNFS:manila.share.drivers.ibm.gpfs.KNFSHelper
 
 # Administrative user account name used to access the INFINIDAT
 # Infinibox storage system. (string value)
@@ -1224,8 +1251,8 @@
 # Name for the VG that will contain exported shares. (string value)
 #lvm_share_volume_group = lvm-shares
 
-# Specify list of share export helpers. (list value)
-#lvm_share_helpers = CIFS=manila.share.drivers.helpers.CIFSHelperUserAccess,NFS=manila.share.drivers.helpers.NFSHelper
+# Specify list of share export helpers. (dict value)
+#lvm_share_helpers = CIFS:manila.share.drivers.helpers.CIFSHelperUserAccess,NFS:manila.share.drivers.helpers.NFSHelper
 
 # The storage family type used on the storage system; valid values
 # include ontap_cluster for using clustered Data ONTAP. (string value)
@@ -1270,48 +1297,54 @@
 # netapp_login option. (string value)
 #netapp_password = <None>
 
-# Example: /path/to/private_key.key, For self signed certificate: This
-# file contains the private key associated with the self-signed
-# certificate. It is a sensitive file that should be kept secure and
-# protected. The private key is used to sign the certificate and
-# establish the authenticity and integrity of the certificate during
-# the authentication process. For ca verified certificate: This file
-# contains the private key associated with the certificate. It is
-# generated when creating the certificate signing request (CSR) and
-# should be kept secure and protected. The private key is used to sign
-# the CSR and later used to establish secure connections and
-# authenticate the entity. Please provide absolute path. (string
-# value)
-#netapp_private_key_file = <None>
+# For self signed certificate: This file contains the private key
+# associated with the self-signed certificate. It is a sensitive file
+# that should be kept secure and protected. The private key is used to
+# sign the certificate and establish the authenticity and integrity of
+# the certificate during the authentication process. For ca verified
+# certificate: This file contains the private key associated with the
+# certificate. It is generated when creating the certificate signing
+# request (CSR) and should be kept secure and protected. The private
+# key is used to sign the CSR and later used to establish secure
+# connections and authenticate the entity. (string value)
+#
+# This option has a sample default set, which means that
+# its actual default value may vary from the one documented
+# below.
+#netapp_private_key_file = /path/to/private_key.key,
 
-# Example: /path/to/certificate.pem or /path/to/certificate.crt, For
-# self signed certificate: This file contains the self-signed digital
-# certificate itself. It includes information about the entity such as
-# the common name (e.g., domain name), organization details, validity
-# period, and public key. The certificate file is generated based on
-# the private key and is used by clients or systems to verify the
-# entity identity during the authentication process. For ca verified
-# certificate: This file contains the digital certificate issued by
-# the trusted third-party certificate authority (CA). It includes
-# information about the entity identity, public key, and the CA that
-# issued the certificate. The certificate file is used by clients or
-# systems to verify the authenticity and integrity of the entity
-# during the authentication process. Please provide absolute path.
-# (string value)
-#netapp_certificate_file = <None>
+# For self signed certificate: This file contains the self-signed
+# digital certificate itself. It includes information about the entity
+# such as the common name (e.g., domain name), organization details,
+# validity period, and public key. The certificate file is generated
+# based on the private key and is used by clients or systems to verify
+# the entity identity during the authentication process. For ca
+# verified certificate: This file contains the digital certificate
+# issued by the trusted third-party certificate authority (CA). It
+# includes information about the entity identity, public key, and the
+# CA that issued the certificate. The certificate file is used by
+# clients or systems to verify the authenticity and integrity of the
+# entity during the authentication process. (string value)
+#
+# This option has a sample default set, which means that
+# its actual default value may vary from the one documented
+# below.
+#netapp_certificate_file = /path/to/certificate.pem
 
-# This is applicable only for ca verified certificate.Example:
-# /path/to/ca_certificate.crt, This file contains the public key
-# certificate of the trusted third-party certificate authority (CA)
-# that issued the certificate. It is used by clients or systems to
-# validate the authenticity of the certificate presented by the
-# entity. The CA certificate file is typically pre-configured in the
-# trust store of clients or systems to establish trust in certificates
-# issued by that CA. Please provide absolute path. (string value)
-#netapp_ca_certificate_file = <None>
+# This is applicable only for ca verified certificate. This file
+# contains the public key certificate of the trusted third-party
+# certificate authority (CA) that issued the certificate. It is used
+# by clients or  systems to validate the authenticity of the
+# certificate presented by the entity. The CA certificate file is
+# typically pre-configured in the trust store of clients or systems to
+# establish trust in certificates issued by that CA. (string value)
+#
+# This option has a sample default set, which means that
+# its actual default value may vary from the one documented
+# below.
+#netapp_ca_certificate_file = /path/to/ca_certificate.crt
 
-# By default certificate verification is disabled and to verify please
-# assign True to this option (boolean value)
+# Enable certificate verification (boolean value)
 #netapp_certificate_host_validation = false
 
 # The NFS protocol versions that will be enabled. Supported values
@@ -1336,6 +1369,9 @@
 
 # Logical interface (LIF) name template (string value)
 #netapp_lif_name_template = os_%(net_allocation_id)s
+
+# Path to interact with auth tokens (string value)
+#netapp_identity_auth_token_path =
 
 # Pattern for searching available aggregates for provisioning. (string
 # value)
@@ -1371,6 +1407,10 @@
 # hidden - <No description provided>
 # default - <No description provided>
 #netapp_reset_snapdir_visibility = default
+
+# NetApp volume Snapshot policy names which will not be overriden by
+# extra-specs. (list value)
+#netapp_volume_snapshot_policy_exceptions = ec2_backups
 
 # NetApp SnapMirror policy name template for Storage Virtual Machines
 # (Vservers). (string value)
@@ -1447,6 +1487,28 @@
 # This option guarantees that, in the event of a node failure, the
 # partner node will be able to takeover all data LIFs. (boolean value)
 #netapp_restrict_lif_creation_per_ha_pair = false
+
+# This option enable/disable AES encryption for the share server based
+# on the parameter value (True/False). (boolean value)
+#netapp_cifs_aes_encryption = false
+
+# This option enables the logical space reporting on a newly created
+# vserver and logical space accounting on newly created volumes on
+# this vserver. (boolean value)
+#netapp_enable_logical_space_reporting = false
+
+# This option enables user to configure the prefix of fixed QoS
+# policies created on vserver. (string value)
+#netapp_fixed_qos_policy_prefix = FIXED_QOS
+
+# This option enables user to configure the prefix of adaptive QoS
+# policies created on vserver. (string value)
+#netapp_adaptive_qos_policy_prefix = ADAPTIVE_QOS
+
+# This option enable/disable SMB signing that protects the security of
+# the data fabric by making sure that traffic between storage systems
+# and clients is not compromised. (boolean value)
+#netapp_cifs_smb_signing = false
 
 # The maximum time in seconds to wait for existing snapmirror
 # transfers to complete before aborting when promoting a replica.
@@ -1808,6 +1870,33 @@
 # 'admin_network_id'. (string value)
 #admin_subnet_id = <None>
 
+# Boot service instances (share servers) from a Cinder volume. If
+# False, boot from the image as before. Only used if
+# driver_handles_share_servers=True. (boolean value)
+#service_instance_boot_from_volume = false
+
+# Size (GiB) of the root volume when booting from volume. Only used if
+# driver_handles_share_servers=True. (integer value)
+# Minimum value: 1
+#service_instance_boot_volume_size = 10
+
+# Name or id of cinder volume type which will be used for all boot
+# volumes created by driver. (string value)
+#service_instance_boot_volume_type = <None>
+
+# UUID of volume in Cinder, that will be used as base volume that
+# bootable volume clone from during service instance creation. Only
+# used if driver_handles_share_servers=True. (string value)
+#service_instance_base_boot_volume_id = <None>
+
+# Whether the root volume is deleted when the service instance is
+# terminated. Only used if driver_handles_share_servers=True. (boolean
+# value)
+#service_instance_boot_volume_delete_on_termination = true
+
+# Boot volume name template. (string value)
+#service_instance_boot_volume_name_template = manila-share-%s-boot
+
 # Tegile NAS server hostname or IP address. (host address value)
 #tegile_nas_server = <None>
 
@@ -1895,8 +1984,8 @@
 # Specify list of share export helpers for ZFS storage. It should look
 # like following:
 # 'FOO_protocol=foo.FooClass,BAR_protocol=bar.BarClass'. Required.
-# (list value)
-#zfs_share_helpers = NFS=manila.share.drivers.zfsonlinux.utils.NFSviaZFSHelper
+# (dict value)
+#zfs_share_helpers = NFS:manila.share.drivers.zfsonlinux.utils.NFSviaZFSHelper
 
 # Set snapshot prefix for usage in ZFS replication. Required. (string
 # value)
@@ -2109,6 +2198,10 @@
 # Password for VAST management (string value)
 #vast_mgmt_password = <None>
 
+# API token for accessing VAST mgmt. If provided, it will be used
+# instead of 'san_login' and 'san_password'. (string value)
+#vast_api_token =
+
 #
 # From oslo.log
 #
@@ -2144,17 +2237,6 @@
 # This option is ignored if log_config_append is set. (string value)
 # Deprecated group/name - [DEFAULT]/logdir
 #log_dir = <None>
-
-# DEPRECATED: Uses logging handler designed to watch file system. When
-# log file is moved or removed this handler will open a new log file
-# with specified path instantaneously. It makes sense only if log_file
-# option is specified and Linux platform is used. This option is
-# ignored if log_config_append is set. (boolean value)
-# This option is deprecated for removal.
-# Its value may be silently ignored in the future.
-# Reason: This function is known to have bene broken for long time,
-# and depends on the unmaintained library
-#watch_log_file = false
 
 # Use syslog for logging. Existing syslog format is DEPRECATED and
 # will be changed later to honor RFC5424. This option is ignored if
@@ -2240,7 +2322,7 @@
 
 # List of package logging levels in logger=LEVEL pairs. This option is
 # ignored if log_config_append is set. (list value)
-#default_log_levels = amqp=WARN,amqplib=WARN,boto=WARN,qpid=WARN,sqlalchemy=WARN,suds=INFO,oslo.messaging=INFO,oslo_messaging=INFO,iso8601=WARN,requests.packages.urllib3.connectionpool=WARN,urllib3.connectionpool=WARN,websocket=WARN,requests.packages.urllib3.util.retry=WARN,urllib3.util.retry=WARN,keystonemiddleware=WARN,routes.middleware=WARN,stevedore=WARN,taskflow=WARN,keystoneauth=WARN,oslo.cache=INFO,oslo_policy=INFO,dogpile.core.dogpile=INFO
+#default_log_levels = amqp=WARN,boto=WARN,sqlalchemy=WARN,suds=INFO,oslo.messaging=INFO,oslo_messaging=INFO,iso8601=WARN,requests.packages.urllib3.connectionpool=WARN,urllib3.connectionpool=WARN,websocket=WARN,requests.packages.urllib3.util.retry=WARN,urllib3.util.retry=WARN,keystonemiddleware=WARN,routes.middleware=WARN,stevedore=WARN,taskflow=WARN,keystoneauth=WARN,oslo.cache=INFO,oslo_policy=INFO,dogpile.core.dogpile=INFO
 
 # Enables or disables publication of error events. (boolean value)
 #publish_errors = false
@@ -2429,6 +2511,232 @@
 #wsgi_server_debug = false
 
 
+[barbican]
+
+#
+# From castellan.config
+#
+
+# Use this endpoint to connect to Barbican, for example:
+# "http://localhost:9311/" (uri value)
+#barbican_endpoint = <None>
+
+# Version of the Barbican API, for example: "v1" (string value)
+#barbican_api_version = <None>
+
+# Use this endpoint to connect to Keystone (uri value)
+# Deprecated group/name - [key_manager]/auth_url
+#auth_endpoint = http://localhost/identity/v3
+
+# Number of seconds to wait before retrying poll for key creation
+# completion (integer value)
+#retry_delay = 1
+
+# Number of times to retry poll for key creation completion (integer
+# value)
+#number_of_retries = 60
+
+# Specifies if insecure TLS (https) requests. If False, the server's
+# certificate will not be validated, if True, we can set the
+# verify_ssl_path config meanwhile. (boolean value)
+#verify_ssl = true
+
+# A path to a bundle or CA certs to check against, or None for
+# requests to attempt to locate and use certificates which verify_ssh
+# is True. If verify_ssl is False, this is ignored. (string value)
+#verify_ssl_path = <None>
+
+# Specifies the type of endpoint. (string value)
+# Possible values:
+# public - <No description provided>
+# internal - <No description provided>
+# admin - <No description provided>
+#barbican_endpoint_type = public
+
+# Specifies the region of the chosen endpoint. (string value)
+#barbican_region_name = <None>
+
+#
+# When True, if sending a user token to a REST API, also send a
+# service token.
+#
+# Nova often reuses the user token provided to the nova-api to talk to
+# other REST
+# APIs, such as Cinder, Glance and Neutron. It is possible that while
+# the user
+# token was valid when the request was made to Nova, the token may
+# expire before
+# it reaches the other service. To avoid any failures, and to make it
+# clear it is
+# Nova calling the service on the user's behalf, we include a service
+# token along
+# with the user token. Should the user's token have expired, a valid
+# service
+# token ensures the REST API request will still be accepted by the
+# keystone
+# middleware.
+#  (boolean value)
+#send_service_user_token = false
+
+# PEM encoded Certificate Authority to use when verifying HTTPs
+# connections. (string value)
+#cafile = <None>
+
+# PEM encoded client certificate cert file (string value)
+#certfile = <None>
+
+# PEM encoded client certificate key file (string value)
+#keyfile = <None>
+
+# Verify HTTPS connections. (boolean value)
+#insecure = false
+
+# Timeout value for http requests (integer value)
+#timeout = <None>
+
+# Collect per-API call timing information. (boolean value)
+#collect_timing = false
+
+# Log requests to multiple loggers. (boolean value)
+#split_loggers = false
+
+#
+# From manila
+#
+
+# Endpoint type to be used with keystone client calls. (string value)
+# Possible values:
+# publicURL - <No description provided>
+# internalURL - <No description provided>
+# adminURL - <No description provided>
+# public - <No description provided>
+# internal - <No description provided>
+# admin - <No description provided>
+#endpoint_type = publicURL
+
+# Region name for connecting to keystone for application credential
+# management. (string value)
+#region_name = <None>
+
+# Authentication URL (string value)
+#auth_url = <None>
+
+# Authentication type to load (string value)
+# Deprecated group/name - [barbican]/auth_plugin
+#auth_type = <None>
+
+# PEM encoded Certificate Authority to use when verifying HTTPs
+# connections. (string value)
+#cafile = <None>
+
+# PEM encoded client certificate cert file (string value)
+#certfile = <None>
+
+# Collect per-API call timing information. (boolean value)
+#collect_timing = false
+
+# Optional domain ID to use with v3 and v2 parameters. It will be used
+# for both the user and project domain in v3 and ignored in v2
+# authentication. (string value)
+#default_domain_id = <None>
+
+# Optional domain name to use with v3 API and v2 parameters. It will
+# be used for both the user and project domain in v3 and ignored in v2
+# authentication. (string value)
+#default_domain_name = <None>
+
+# Domain ID to scope to (string value)
+#domain_id = <None>
+
+# Domain name to scope to (string value)
+#domain_name = <None>
+
+# Verify HTTPS connections. (boolean value)
+#insecure = false
+
+# PEM encoded client certificate key file (string value)
+#keyfile = <None>
+
+# User's password (string value)
+#password = <None>
+
+# Domain ID containing project (string value)
+#project_domain_id = <None>
+
+# Domain name containing project (string value)
+#project_domain_name = <None>
+
+# Project ID to scope to (string value)
+# Deprecated group/name - [barbican]/tenant_id
+#project_id = <None>
+
+# Project name to scope to (string value)
+# Deprecated group/name - [barbican]/tenant_name
+#project_name = <None>
+
+# Log requests to multiple loggers. (boolean value)
+#split_loggers = false
+
+# Scope for system operations (string value)
+#system_scope = <None>
+
+# Timeout value for http requests (integer value)
+#timeout = <None>
+
+# ID of the trust to use as a trustee use (string value)
+#trust_id = <None>
+
+# User's domain id (string value)
+#user_domain_id = <None>
+
+# User's domain name (string value)
+#user_domain_name = <None>
+
+# User id (string value)
+#user_id = <None>
+
+# Username (string value)
+# Deprecated group/name - [barbican]/user_name
+#username = <None>
+
+
+[barbican_service_user]
+
+#
+# From castellan.config
+#
+
+# PEM encoded Certificate Authority to use when verifying HTTPs
+# connections. (string value)
+#cafile = <None>
+
+# PEM encoded client certificate cert file (string value)
+#certfile = <None>
+
+# PEM encoded client certificate key file (string value)
+#keyfile = <None>
+
+# Verify HTTPS connections. (boolean value)
+#insecure = false
+
+# Timeout value for http requests (integer value)
+#timeout = <None>
+
+# Collect per-API call timing information. (boolean value)
+#collect_timing = false
+
+# Log requests to multiple loggers. (boolean value)
+#split_loggers = false
+
+# Authentication type to load (string value)
+# Deprecated group/name - [barbican_service_user]/auth_plugin
+#auth_type = <None>
+
+# Config Section from which to load plugin specific options (string
+# value)
+#auth_section = <None>
+
+
 [cinder]
 
 #
@@ -2596,6 +2904,18 @@
 # The SQLAlchemy asyncio connection string to use to connect to the
 # slave database. (string value)
 #asyncio_slave_connection = <None>
+
+# Whether or not to assume a reader context needs to guarantee it can
+# read data committed by a writer assuming replication lag is present;
+# defaults to True. When False, a reader context works the same as
+# async_reader and will select the slave database if present. When
+# using a galera cluster, this can be set to False only if you set
+# mysql_wsrep_sync_wait to 1 (this will guarantee that the reader will
+# wait until writesets are committed).Note that this may incur a
+# performance degradation within the galera cluster. Note also that
+# this parameter has no effect if you do not set any slave_connection.
+# (boolean value)
+#synchronous_reader = true
 
 # The SQL mode to be used for MySQL sessions. This option, including
 # the default, overrides any server-set SQL mode. To use whatever SQL
@@ -2777,12 +3097,6 @@
 # From oslo.middleware
 #
 
-# DEPRECATED: The path to respond to healtcheck requests on. (string
-# value)
-# This option is deprecated for removal.
-# Its value may be silently ignored in the future.
-#path = /healthcheck
-
 # Show more detailed information as part of the response. Security
 # note: Enabling this option may expose sensitive details about the
 # service being monitored. Be sure to verify that it will not violate
@@ -2814,6 +3128,89 @@
 # Check the presence of files. Used by EnableByFilesHealthcheck
 # plugin. (list value)
 #enable_by_file_paths =
+
+
+[key_manager]
+
+#
+# From castellan.config
+#
+
+# Specify the key manager implementation. Options are "barbican" and
+# "vault". Default is  "barbican". Will support the  values earlier
+# set using [key_manager]/api_class for some time. (string value)
+# Deprecated group/name - [key_manager]/api_class
+#backend = barbican
+
+# The type of authentication credential to create. Required if no
+# context is passed to the credential factory. (string value)
+# Possible values:
+# token - <No description provided>
+# password - <No description provided>
+# keystone_token - <No description provided>
+# keystone_password - <No description provided>
+#auth_type = <None>
+
+# Token for authentication. Required for 'token' and 'keystone_token'
+# auth_type if no context is passed to the credential factory. (string
+# value)
+#token = <None>
+
+# Username for authentication. Required for 'password' auth_type.
+# Optional for the 'keystone_password' auth_type. (string value)
+#username = <None>
+
+# Password for authentication. Required for 'password' and
+# 'keystone_password' auth_type. (string value)
+#password = <None>
+
+# Use this endpoint to connect to Keystone. (uri value)
+#auth_url = <None>
+
+# User ID for authentication. Optional for 'keystone_token' and
+# 'keystone_password' auth_type. (string value)
+#user_id = <None>
+
+# User's domain ID for authentication. Optional for 'keystone_token'
+# and 'keystone_password' auth_type. (string value)
+#user_domain_id = <None>
+
+# User's domain name for authentication. Optional for 'keystone_token'
+# and 'keystone_password' auth_type. (string value)
+#user_domain_name = <None>
+
+# Trust ID for trust scoping. Optional for 'keystone_token' and
+# 'keystone_password' auth_type. (string value)
+#trust_id = <None>
+
+# Domain ID for domain scoping. Optional for 'keystone_token' and
+# 'keystone_password' auth_type. (string value)
+#domain_id = <None>
+
+# Domain name for domain scoping. Optional for 'keystone_token' and
+# 'keystone_password' auth_type. (string value)
+#domain_name = <None>
+
+# Project ID for project scoping. Optional for 'keystone_token' and
+# 'keystone_password' auth_type. (string value)
+#project_id = <None>
+
+# Project name for project scoping. Optional for 'keystone_token' and
+# 'keystone_password' auth_type. (string value)
+#project_name = <None>
+
+# Project's domain ID for project. Optional for 'keystone_token' and
+# 'keystone_password' auth_type. (string value)
+#project_domain_id = <None>
+
+# Project's domain name for project. Optional for 'keystone_token' and
+# 'keystone_password' auth_type. (string value)
+#project_domain_name = <None>
+
+# Allow fetching a new token if the current one is going to expire.
+# Optional for 'keystone_token' and 'keystone_password' auth_type.
+# (boolean value)
+#reauthenticate = true
 
 
 [keystone_authtoken]
@@ -2922,6 +3319,34 @@
 # string is used for key derivation. (string value)
 #memcache_secret_key = <None>
 
+# (Optional) Global toggle for TLS usage when comunicating with the
+# caching servers. (boolean value)
+#memcache_tls_enabled = false
+
+# (Optional) Path to a file of concatenated CA certificates in PEM
+# format necessary to establish the caching server's authenticity. If
+# tls_enabled is False, this option is ignored. (string value)
+#memcache_tls_cafile = <None>
+
+# (Optional) Path to a single file in PEM format containing the
+# client's certificate as well as any number of CA certificates needed
+# to establish the certificate's authenticity. This file is only
+# required when client side authentication is necessary. If
+# tls_enabled is False, this option is ignored. (string value)
+#memcache_tls_certfile = <None>
+
+# (Optional) Path to a single file containing the client's private key
+# in. Otherwhise the private key will be taken from the file specified
+# in tls_certfile. If tls_enabled is False, this option is ignored.
+# (string value)
+#memcache_tls_keyfile = <None>
+
+# (Optional) Set the available ciphers for sockets created with the
+# TLS context. It should be a string in the OpenSSL cipher list
+# format. If not specified, all OpenSSL enabled ciphers will be
+# available. (string value)
+#memcache_tls_allowed_ciphers = <None>
+
 # (Optional) Number of seconds memcached server is considered dead
 # before it is tried again. (integer value)
 #memcache_pool_dead_retry = 300
@@ -2970,11 +3395,14 @@
 # check. (list value)
 #service_token_roles = service
 
-# For backwards compatibility reasons we must let valid service tokens
-# pass that don't pass the service_token_roles check as valid. Setting
-# this true will become the default in a future release and should be
-# enabled if possible. (boolean value)
-#service_token_roles_required = false
+# When set to True, service tokens must contain a role from the
+# service_token_roles list to be considered valid. This prevents end-
+# user tokens from being used as service tokens and ensures proper
+# service-to-service authentication. Setting this to False is NOT
+# RECOMMENDED as it allows any valid token to be used as a service
+# token, which can bypass access-rule checks and weaken composite-auth
+# protections. (boolean value)
+#service_token_roles_required = true
 
 # The name or type of the service as it appears in the service
 # catalog. This is used to validate tokens that have restricted access
@@ -3382,12 +3810,16 @@
 # ``ssl_ca_file`` never enables hostname verification. (boolean value)
 #ssl_enforce_hostname_verification = false
 
-# Global toggle for enforcing the OpenSSL FIPS mode. This feature
-# requires Python support. This is available in Python 3.9 in all
-# environments and may have been backported to older Python versions
-# on select environments. If the Python executable used does not
-# support OpenSSL FIPS mode, an exception will be raised. (boolean
+# DEPRECATED: Global toggle for enforcing the OpenSSL FIPS mode. This
+# feature requires Python support. This is available in Python 3.9 in
+# all environments and may have been backported to older Python
+# versions on select environments. If the Python executable used does
+# not support OpenSSL FIPS mode, an exception will be raised. (boolean
 # value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: FIPS_mode_set API was removed in OpenSSL 3.0.0. This option
+# has no effect now.
 #ssl_enforce_fips_mode = false
 
 # DEPRECATED: (DEPRECATED) It is recommend not to use this option
@@ -3492,7 +3924,6 @@
 # can limit the number of messages in the quorum queue. Used only when
 # rabbit_quorum_queue is enabled, Default 0 which means dont set a
 # limit. (integer value)
-# Deprecated group/name - [oslo_messaging_rabbit]/rabbit_quroum_max_memory_length
 #rabbit_quorum_max_memory_length = 0
 
 # By default all messages are maintained in memory if a quorum queue
@@ -3500,7 +3931,6 @@
 # can limit the number of memory bytes used by the quorum queue. Used
 # only when rabbit_quorum_queue is enabled, Default 0 which means dont
 # set a limit. (integer value)
-# Deprecated group/name - [oslo_messaging_rabbit]/rabbit_quroum_max_memory_bytes
 #rabbit_quorum_max_memory_bytes = 0
 
 # Positive integer representing duration in seconds for queue TTL
@@ -3580,9 +4010,7 @@
 # From oslo.middleware
 #
 
-# The maximum body size for each  request, in bytes. (integer value)
-# Deprecated group/name - [DEFAULT]/osapi_max_request_body_size
-# Deprecated group/name - [DEFAULT]/max_request_body_size
+# The maximum body size for each request, in bytes. (integer value)
 #max_request_body_size = 114688
 
 # Whether the application is behind a proxy or not. This determines if
@@ -3760,6 +4188,9 @@
 # Deprecated group/name - [DEFAULT]/quota_backup_gigabytes
 #backup_gigabytes = 1000
 
+# Number of encryption keys allowed per project. (integer value)
+#encryption_keys = 100
+
 
 [ssl]
 
@@ -3807,3 +4238,50 @@
 # Reason: The 'ciphers' option is deprecated and will be removed in a
 # future release.
 #ciphers = <None>
+
+
+[vault]
+
+#
+# From castellan.config
+#
+
+# root token for vault (string value)
+#root_token_id = <None>
+
+# AppRole role_id for authentication with vault (string value)
+#approle_role_id = <None>
+
+# AppRole secret_id for authentication with vault (string value)
+#approle_secret_id = <None>
+
+# Mountpoint of KV store in Vault to use (string value)
+#kv_mountpoint = secret
+
+# Path relative to root of KV store in Vault to use. (string value)
+#kv_path = <None>
+
+# Version of KV store in Vault to use. (integer value)
+# Possible values:
+# 1 - <No description provided>
+# 2 - <No description provided>
+#kv_version = 2
+
+# Use this endpoint to connect to Vault (uri value)
+#vault_url = http://127.0.0.1:8200
+
+# Absolute path to ca cert file (string value)
+#ssl_ca_crt_file = <None>
+
+# DEPRECATED: SSL Enabled/Disabled (boolean value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: This option has no effect.
+#use_ssl = false
+
+# Vault Namespace to use for all requests to Vault. Vault Namespaces
+# feature is available only in Vault Enterprise (string value)
+#namespace = <None>
+
+# Timeout (in seconds) in each request to Vault (floating point value)
+#timeout = 60
