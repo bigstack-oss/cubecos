@@ -58,7 +58,9 @@ ISC_BIND_ROOT := /opt/isc/isc-bind/root
 # block further down, which #634 split out to hold it in the antelope venv while the
 # service moved to caracal. #636 took /usr/bin/openstack to caracal too, which closed
 # the split; the epoxy hop opened it again (#660), and #662 closed it the same way by
-# taking the cli to epoxy, so the block installs the client beside the service.
+# taking the cli to epoxy. The gazpacho hop (#2379) opens it once more: the service
+# moves to gazpacho and the block keeps installing the client into the epoxy venv,
+# beside /usr/bin/openstack, until the cli moves too.
 #
 # It used to be the yoga python3-designateclient rpm under the *system* python 3.9,
 # because /usr/bin/openstack was itself `#!/usr/bin/python3` and a stevedore entry point
@@ -89,61 +91,53 @@ DESIGNATE_CONF_DIR := /etc/designate
 DESIGNATE_APP_DIR := /var/lib/designate
 DESIGNAT_LOG_DIR := /var/log/designate
 
-# The console scripts patched below live in the epoxy venv with the service, and so,
-# since #662, do the dashboard and the osc plugin -- see the install blocks.
-DESIGNATE_BINDIR := $(ROOTDIR)$(OPENSTACK_HOME_DIR)/bin
-DESIGNATE_BIN_PATCHDIR := $(COREDIR)/designate/$(OPENSTACK_RELEASE)_bin_patch
-
-# install designate into the epoxy venv
+# install designate into the gazpacho venv
 #
-# designate runs out of the epoxy venv, not the caracal one it shared with every
-# other 2024.1 service. 20.0.2 is the newest 2025.1 release: 20.0.0 was the cycle's,
-# and the two point releases on stable/2025.1 add bug fixes only, the last of them
-# the cross-pool zone ownership check (bug 2160533). It could not be bumped in place:
-# 20.x requires oslo.policy>=4.5.0, which os-caracal-pip-upper-constraints.txt held
-# at 4.3.0 for octavia, heat, manila and the other 2024.1 services then in the
-# caracal venv. So the service moved alone into $(OPENSTACK_HOME_DIR), the same
-# shape as its caracal hop (#634), one release on, after keystone, glance, cinder,
-# nova/placement, neutron, barbican and cyborg.
+# designate runs out of the gazpacho venv, not the epoxy one the other 2025.1 services
+# share. 22.0.1 is the newest 2026.1 release: 22.0.0 was the cycle's, and 22.0.1 adds
+# fixes only, among them the cross-tenant and cross-pool zone ownership checks. It
+# cannot be bumped in place: 22.x requires oslo.service[threading]>=4.2.0, and
+# os-epoxy-pip-upper-constraints.txt holds oslo.service at 4.1.2 for every service
+# still in the epoxy venv. So the service moves alone into $(NEXT_OPENSTACK_HOME_DIR),
+# the same shape as its epoxy hop (#660), one release on.
 #
 # Three packages have to be named because designate's requirements.txt asks for
-# none of them and pip will not pull them in transitively:
+# none of them and the installer will not pull them in transitively:
 # PyMySQL: config_designate.cpp writes a mysql+pymysql:// connection
 # oslo.messaging[kafka]: config_designate.cpp points the notification transport at
 #   kafka://
 # python-memcached: config_designate.cpp writes [keystone_authtoken]
 #   memcached_servers, which makes keystonemiddleware import memcache on its first
 #   token validation
-# All three happen to be in this venv already, but a dependency nothing asks for is
-# one that disappears silently.
 #
 # The /usr/bin/designate-* links follow the service: the five units,
 # config_designate.cpp, hex_sdk's migrate_designate_db and the sudoers rule all
 # reach designate through them. designate-rootwrap is the one that matters beyond
 # startup: the worker runs every rndc call through `sudo designate-rootwrap`, and
 # sudo matches the rule by that /usr/bin path, so the rule needs no edit.
+# designate-api-wsgi has no link any more: 21.0.0 removed the script in favour of
+# the designate.wsgi.api module, and nothing here ran it.
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)chroot $(ROOTDIR) bash -c "source $(OPENSTACK_HOME_DIR)/bin/activate && \
-		$(OPENSTACK_PIP_INSTALL) -c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
-		designate==20.0.2 \
+	$(Q)chroot $(ROOTDIR) bash -c "source $(NEXT_OPENSTACK_HOME_DIR)/bin/activate && \
+		$(NEXT_OPENSTACK_PIP_INSTALL) -c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+		designate==22.0.1 \
 		PyMySQL \
 		\"oslo.messaging[kafka]\" \
 		python-memcached"
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
 	$(Q)# Link binaries
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/designate-api /usr/bin/designate-api
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/designate-api-wsgi /usr/bin/designate-api-wsgi
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/designate-central /usr/bin/designate-central
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/designate-manage /usr/bin/designate-manage
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/designate-mdns /usr/bin/designate-mdns
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/designate-producer /usr/bin/designate-producer
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/designate-rootwrap /usr/bin/designate-rootwrap
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/designate-sink /usr/bin/designate-sink
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/designate-status /usr/bin/designate-status
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/designate-worker /usr/bin/designate-worker
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/designate-api /usr/bin/designate-api
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/designate-central /usr/bin/designate-central
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/designate-manage /usr/bin/designate-manage
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/designate-mdns /usr/bin/designate-mdns
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/designate-producer /usr/bin/designate-producer
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/designate-rootwrap /usr/bin/designate-rootwrap
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/designate-sink /usr/bin/designate-sink
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/designate-status /usr/bin/designate-status
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/designate-worker /usr/bin/designate-worker
 
 # the osc plugin and the dashboard
 #
@@ -153,9 +147,10 @@ rootfs_install::
 # service list` cannot run at all -- which is how this was first found, as
 # "DNSaaS NG [ designate(9 api not all up) ]" while every designate unit was active.
 # That held it in the antelope venv from #634 until #636 moved the cli to caracal,
-# and in the caracal venv from #660 until #662 moved it to epoxy. The service
-# requires the client too, so in the epoxy venv this line is a re-declaration; it is
-# named anyway, for the cli, for the reason the note at the top gives.
+# and in the caracal venv from #660 until #662 moved it to epoxy. It stays in the
+# epoxy venv when the service moves to gazpacho: /usr/bin/openstack is still the
+# epoxy venv's. The gazpacho venv gets its own copy as a designate requirement, and
+# nothing points the cli at it.
 #
 # designate-dashboard is a horizon plugin: core/horizon/horizon.mk copies its enabled
 # panels out of $(HORIZON_VENV_SP), which is the site-packages of whichever venv
@@ -198,10 +193,11 @@ rootfs_install::
 	$(Q)# version instead of going stale silently. cinder.mk and glance.mk do the same.
 	$(Q)# They used to be copied from the git checkout, which pip replaced in #634.
 	$(Q)# 20.0.0 ships rootwrap.conf under its real name instead of as
-	$(Q)# rootwrap.conf.sample; the content is unchanged.
-	$(Q)chroot $(ROOTDIR) cp -f $(OPENSTACK_HOME_DIR)/etc/designate/api-paste.ini $(DESIGNATE_CONF_DIR)/api-paste.ini
-	$(Q)chroot $(ROOTDIR) cp -f $(OPENSTACK_HOME_DIR)/etc/designate/rootwrap.conf $(DESIGNATE_CONF_DIR)/rootwrap.conf
-	$(Q)chroot $(ROOTDIR) cp -rf $(OPENSTACK_HOME_DIR)/etc/designate/rootwrap.d $(DESIGNATE_CONF_DIR)/
+	$(Q)# rootwrap.conf.sample; the content is unchanged. 22.0.1's etc/designate is
+	$(Q)# byte-identical to 20.0.2's.
+	$(Q)chroot $(ROOTDIR) cp -f $(NEXT_OPENSTACK_HOME_DIR)/etc/designate/api-paste.ini $(DESIGNATE_CONF_DIR)/api-paste.ini
+	$(Q)chroot $(ROOTDIR) cp -f $(NEXT_OPENSTACK_HOME_DIR)/etc/designate/rootwrap.conf $(DESIGNATE_CONF_DIR)/rootwrap.conf
+	$(Q)chroot $(ROOTDIR) cp -rf $(NEXT_OPENSTACK_HOME_DIR)/etc/designate/rootwrap.d $(DESIGNATE_CONF_DIR)/
 	$(Q)# policy.yaml.sample is the one file designate's data_files does *not* ship, so
 	$(Q)# there is no venv prefix copy to take. It is generated from upstream's
 	$(Q)# designate-policy-generator.conf and checked in, the same way designate.conf.sample
@@ -218,6 +214,3 @@ rootfs_install::
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/designate/designate-worker.service ./lib/systemd/system
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/designate/designate-producer.service ./lib/systemd/system
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/designate/designate-mdns.service ./lib/systemd/system
-
-rootfs_install::
-	$(Q)[ -d $(DESIGNATE_BIN_PATCHDIR) ] && cp -rf $(DESIGNATE_BIN_PATCHDIR)/* $(DESIGNATE_BINDIR)/ || /bin/true
