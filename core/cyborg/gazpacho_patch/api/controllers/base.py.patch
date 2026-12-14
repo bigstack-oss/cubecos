@@ -1,0 +1,22 @@
+--- api/controllers/base.py
++++ api/controllers/base.py
+@@ -16,6 +16,7 @@
+ import datetime
+ import functools
+ import inspect
++import microversion_parse
+ 
+ import pecan
+ import wsme
+@@ -111,7 +112,10 @@
+         :raises: webob.HTTPNotAcceptable
+ 
+         """
+-        version_str = headers.get(Version.current_api_version, default_version)
++        version_str = microversion_parse.get_version(
++            headers,
++            service_type='accelerator')
++
+         minimal_version = (2, 0)
+ 
+         if version_str is None:

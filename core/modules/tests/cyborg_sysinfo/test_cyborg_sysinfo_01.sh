@@ -1,6 +1,6 @@
 #
 # TEST - the passthrough filter in cyborg's nvidia sysinfo driver (#1262),
-#        against the patch as it will be applied to cyborg 12.0.0 (#633)
+#        against the patch as it is applied to cyborg 16.0.2 (#2378)
 #
 #   1. a card hex recorded as "pgpu" is reported, matched across hex's
 #      8-digit upper-case PCI address and lspci's 4-digit lower-case one
@@ -34,14 +34,26 @@ DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null && pwd )"
 # fallback is for a by-hand run from the source directory, which is four levels
 # down from the top.
 TOP="${TOP_SRCDIR:-$DIR/../../../..}"
-SYSINFO="$TOP/core/cyborg/epoxy_patch/accelerator/drivers/gpu/nvidia/sysinfo.py"
+ORIG="$TOP/core/cyborg/gazpacho_patch/accelerator/drivers/gpu/nvidia/sysinfo.py.orig"
+PATCH="${ORIG%.orig}.patch"
 
-if [ ! -f "$SYSINFO" ]; then
-    echo "FAIL: cannot find the patch under test at $SYSINFO"
+if [ ! -f "$ORIG" ] || [ ! -f "$PATCH" ]; then
+    echo "FAIL: cannot find the patch under test at $PATCH"
     exit 1
 fi
 
 command -v python3 >/dev/null || { echo "FAIL: python3 not found"; exit 1; }
+command -v patch >/dev/null || { echo "FAIL: patch not found"; exit 1; }
+
+# The patch ships as a diff against upstream's file, so the module under test is
+# rebuilt here the way cyborg.mk builds it: the diff applied onto the .orig.
+WORK="$(mktemp -d)"
+trap 'rm -rf -- "${WORK:?}"' EXIT
+SYSINFO="$WORK/sysinfo.py"
+patch -s -o "$SYSINFO" "$ORIG" < "$PATCH" || {
+    echo "FAIL: $PATCH does not apply to $ORIG"
+    exit 1
+}
 
 SYSINFO="$SYSINFO" python3 - <<'PYEOF'
 import importlib.util
@@ -94,7 +106,11 @@ stub('cyborg')
 stub('cyborg.privsep',
      sys_admin_pctxt=types.SimpleNamespace(entrypoint=lambda f: f))
 stub('cyborg.conf',
-     CONF=types.SimpleNamespace(host='test-host'),
+     # Gazpacho's own VF filter reads [gpu_devices] filter_sriov_vfs inside the
+     # loop; config_cyborg.cpp leaves it at upstream's default, False.
+     CONF=types.SimpleNamespace(
+         host='test-host',
+         gpu_devices=types.SimpleNamespace(filter_sriov_vfs=False)),
      devices=types.SimpleNamespace(register_dynamic_opts=lambda conf: None))
 stub('cyborg.accelerator')
 stub('cyborg.accelerator.common')

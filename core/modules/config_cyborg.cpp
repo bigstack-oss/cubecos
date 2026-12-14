@@ -245,17 +245,15 @@ UpdateCfg(const std::string& domain, const std::string& userPass, const std::str
         // *antelope* venv until #639 removed it. A privsep helper runs the caller's
         // own code -- it imports cyborg and executes the entrypoint the client asks
         // for -- so it has to follow cyborg across every venv boundary. It moved to
-        // the caracal venv with #633 and to the epoxy venv with #659. The caracal
-        // helper has had no user since masakari followed (#665), so leaving the pin
-        // behind would not fail loudly: on a freshly built rootfs the caracal venv
-        // holds no cyborg and the agent dies with FailedToDropPrivileges, and on a
-        // node upgraded in place it imports the cyborg 12.0.0 still sitting there and
-        // answers a 14.1.0 parent with no error at all. glance, cinder, nova,
-        // neutron, manila and masakari pin the epoxy helper for the same reason.
+        // the caracal venv with #633, to the epoxy venv with #659 and to the
+        // gazpacho venv with #2378. The epoxy helper stays installed for the
+        // services still in that venv, so a pin left behind would run a helper
+        // whose venv holds no cyborg, and the agent would die with
+        // FailedToDropPrivileges.
         //
         // /etc/sudoers.d/cyborg authorises exactly this path -- the two have to move
         // together, or privsep is refused by sudo instead of failing to import.
-        cfg["cyborg_sys_admin"]["helper_command"] = "sudo /opt/openstack-epoxy/bin/privsep-helper";
+        cfg["cyborg_sys_admin"]["helper_command"] = "sudo /opt/openstack-gazpacho/bin/privsep-helper";
 
         cfg["placement"].clear();
         cfg["placement"]["auth_type"] = "password";

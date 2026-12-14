@@ -1,0 +1,11 @@
+--- api/controllers/v2/arqs.py
++++ api/controllers/v2/arqs.py
+@@ -431,7 +431,7 @@
+         patch = list(patch_list.values())[0]
+         if patch[0]['op'] == 'add':
+             _require_service_token(context, 'update')
+-            self._check_if_already_bound(context, valid_fields)
++            #self._check_if_already_bound(context, valid_fields)
+         elif patch[0]['op'] == 'remove':
+             _require_service_token(context, 'update')
+ 

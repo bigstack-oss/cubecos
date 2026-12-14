@@ -1,0 +1,22 @@
+--- api/controllers/v2/__init__.py
++++ api/controllers/v2/__init__.py
+@@ -34,7 +34,8 @@
+ 
+ def min_version():
+     return base.Version(
+-        {base.Version.current_api_version: versions.min_version_string()},
++        {base.Version.current_api_version: ' '.join(
++            [versions.service_type_string(), versions.min_version_string()])},
+         versions.min_version_string(),
+         versions.max_version_string(),
+     )
+@@ -42,7 +43,8 @@
+ 
+ def max_version():
+     return base.Version(
+-        {base.Version.current_api_version: versions.max_version_string()},
++        {base.Version.current_api_version: ' '.join(
++            [versions.service_type_string(), versions.max_version_string()])},
+         versions.min_version_string(),
+         versions.max_version_string(),
+     )

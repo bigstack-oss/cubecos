@@ -6,8 +6,8 @@ Defaults:cyborg !requiretty
 # is refused with "cyborg : command not allowed", before privsep gets far enough to
 # report anything of its own.
 #
-# The path is the epoxy venv's own helper. A privsep helper imports the caller's own
+# The path is the gazpacho venv's own helper. A privsep helper imports the caller's own
 # package, so it has to follow cyborg across every venv boundary: #633 moved it into the
-# python 3.11 caracal venv, and #659 moved it on into the python 3.12 epoxy one, whose
-# helper is the only one that can import cyborg 14.1.0.
-cyborg ALL = (root) NOPASSWD: /opt/openstack-epoxy/bin/privsep-helper *
+# python 3.11 caracal venv, #659 into the python 3.12 epoxy one, and #2378 on into the
+# python 3.13 gazpacho one, whose helper is the only one that can import cyborg 16.0.2.
+cyborg ALL = (root) NOPASSWD: /opt/openstack-gazpacho/bin/privsep-helper *
