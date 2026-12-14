@@ -1,0 +1,43 @@
+# Rendered by config_designate.cpp into /etc/designate/designate-api-uwsgi.ini, with the
+# controller address designate-api used to listen on and the worker count it ran with
+[uwsgi]
+http-socket = @BIND_ADDR@:9001
+module = designate.wsgi.api:application
+home = /opt/openstack-gazpacho
+
+# designate.cmd selects oslo.service's threading backend, which the designate services
+# get from their console scripts and designate.wsgi.api does not. Without it the
+# heartbeat emitter's FixedIntervalLoopingCall is the eventlet one, which nothing here
+# schedules, so the api row in `openstack dns service list` would never come up
+import = designate.cmd
+# the heartbeat emitter runs in a thread of its own, and uWSGI does not start Python's
+# threading support without this
+enable-threads = true
+
+# designate.wsgi.api reads /etc/designate/designate.conf and passes no command line to
+# oslo.config, so the log file the eventlet unit passed as --log-file comes from the
+# environment instead. With only log_dir set, oslo.log names the file after the outermost
+# stack frame, which under uWSGI is not designate-api
+env = OS_DEFAULT__LOG_FILE=designate-api.log
+
+master = true
+processes = @WORKERS@
+
+# Loading the application sets up designate's RPC transport and starts the heartbeat
+# thread. Do that in each worker instead of forking them out of the master
+lazy-apps = true
+# Without it a worker whose application failed to load keeps running and answers every
+# request with an error. With lazy-apps the instance exits instead and systemd starts it
+# again
+need-app = true
+# SIGTERM means reload to uWSGI otherwise
+die-on-term = true
+
+# uWSGI's default request block is 4096 bytes (see core/nova/placement-uwsgi.ini)
+buffer-size = 65535
+# http-socket closes the connection after each response without saying so, as in
+# core/nova/nova-api-uwsgi.ini.in
+add-header = Connection: close
+# designate's pipeline has no request log of its own; eventlet's server wrote one line
+# per request to designate-api.log, so uWSGI writes it there instead
+req-logger = file:/var/log/designate/designate-api.log

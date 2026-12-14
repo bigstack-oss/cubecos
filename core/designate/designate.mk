@@ -101,7 +101,7 @@ DESIGNAT_LOG_DIR := /var/log/designate
 # still in the epoxy venv. So the service moves alone into $(NEXT_OPENSTACK_HOME_DIR),
 # the same shape as its epoxy hop (#660), one release on.
 #
-# Three packages have to be named because designate's requirements.txt asks for
+# Four packages have to be named because designate's requirements.txt asks for
 # none of them and the installer will not pull them in transitively:
 # PyMySQL: config_designate.cpp writes a mysql+pymysql:// connection
 # oslo.messaging[kafka]: config_designate.cpp points the notification transport at
@@ -109,6 +109,12 @@ DESIGNAT_LOG_DIR := /var/log/designate
 # python-memcached: config_designate.cpp writes [keystone_authtoken]
 #   memcached_servers, which makes keystonemiddleware import memcache on its first
 #   token validation
+# uwsgi serves designate-api (designate-api.service). /usr/bin/uwsgi cannot: it is the
+# epoxy venv's (core/nova/nova.mk), and uWSGI embeds the interpreter it was built
+# against, so only a build in this venv can load a python 3.13 application through
+# `home`. Neither constraints file pins uwsgi; nova.mk and cinder.mk name it unpinned
+# too. The unit runs $(NEXT_OPENSTACK_HOME_DIR)/bin/uwsgi by its full path, and
+# /usr/bin/uwsgi stays where it is.
 #
 # The /usr/bin/designate-* links follow the service: the five units,
 # config_designate.cpp, hex_sdk's migrate_designate_db and the sudoers rule all
@@ -125,7 +131,8 @@ rootfs_install::
 		designate==22.0.1 \
 		PyMySQL \
 		\"oslo.messaging[kafka]\" \
-		python-memcached"
+		python-memcached \
+		uwsgi"
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
 	$(Q)# Link binaries
@@ -208,6 +215,9 @@ rootfs_install::
 	$(Q)# script takes designate.conf.def for a directory and drops the sample
 	$(Q)# inside it, so config_designate.cpp's LoadConfig() finds nothing to read.
 	$(Q)$(INSTALL_DATA) -f $(ROOTDIR) $(COREDIR)/designate/designate.conf.sample .$(DESIGNATE_CONF_DIR)/designate.conf.def
+	$(Q)# config_designate.cpp renders designate-api-uwsgi.ini from this with the node's
+	$(Q)# address and the worker count
+	$(Q)$(INSTALL_DATA) -f $(ROOTDIR) $(COREDIR)/designate/designate-api-uwsgi.ini.in .$(DESIGNATE_CONF_DIR)/designate-api-uwsgi.ini.in
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/designate/designate_sudoers ./etc/sudoers.d/
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/designate/designate-api.service ./lib/systemd/system
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/designate/designate-central.service ./lib/systemd/system

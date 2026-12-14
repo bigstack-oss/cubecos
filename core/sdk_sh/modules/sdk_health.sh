@@ -3532,7 +3532,10 @@ _health_named_forward()
 
 health_designate_check()
 {
-    stale_api_check_repair designate-api 9001 designate-api python3
+    # No stale_api_check_repair for designate-api any more, as for nova-api: it reads a
+    # backed-up accept queue as a hung eventlet server, but under uWSGI a worker takes one
+    # request at a time, so a queue on 9001 can be requests waiting their turn, and kill -9
+    # would drop them
 
     local res
     local service_stats="$($OPENSTACK dns service list -f value -c hostname -c service_name -c status 2>/dev/null)"

@@ -27,9 +27,14 @@
 #define DEF_EXT     ".def"
 #define CONF        "/etc/designate/designate.conf"
 #define POOL_CONF   "/etc/designate/pools.yaml"
+#define API_UWSGI_IN    "/etc/designate/designate-api-uwsgi.ini.in"
+#define API_UWSGI       "/etc/designate/designate-api-uwsgi.ini"
 
 static const char USER[] = "designate";
 static const char GROUP[] = "designate";
+
+// worker processes per designate service, designate-api's uWSGI instance included
+static const char WORKERS[] = "1";
 
 // named config
 static const char NAMED_CONF_IN[] = "/etc/named.conf.in";
@@ -392,6 +397,23 @@ UpdateSharedId(std::string sharedId)
     return true;
 }
 
+// uWSGI binds the API port itself, on the address [service:api] listen names (UpdateMyIp),
+// so haproxy's designate_api backend and the endpoints still reach the same address and
+// port. The ini file is static otherwise; the address is per node, so it is rendered at
+// commit.
+static bool
+WriteUwsgiConf(const std::string& myip)
+{
+    if (HexUtilSystemF(0, 0, "sed -e \"s/@BIND_ADDR@/%s/\" -e \"s/@WORKERS@/%s/\" %s > %s",
+                       myip.c_str(), WORKERS, API_UWSGI_IN, API_UWSGI) != 0) {
+        HexLogError("failed to update %s", API_UWSGI);
+        return false;
+    }
+    HexSetFileMode(API_UWSGI, "root", GROUP, 0640);
+
+    return true;
+}
+
 static bool
 UpdateDebug(bool enabled)
 {
@@ -428,10 +450,10 @@ UpdateCfg(bool ha, const std::string& domain, const std::string& userPass)
         // oslo.service's threading backend, which hands an unset workers (None) to
         // cotyledon, and cotyledon refuses anything but an int >= 1. The eventlet
         // backend read None as one in-process service.
-        cfg["service:central"]["workers"] = "1";
-        cfg["service:worker"]["workers"] = "1";
-        cfg["service:producer"]["workers"] = "1";
-        cfg["service:mdns"]["workers"] = "1";
+        cfg["service:central"]["workers"] = WORKERS;
+        cfg["service:worker"]["workers"] = WORKERS;
+        cfg["service:producer"]["workers"] = WORKERS;
+        cfg["service:mdns"]["workers"] = WORKERS;
 
         cfg["oslo_messaging_notifications"]["driver"] = "messagingv2";
     }
@@ -658,6 +680,9 @@ Commit(bool modified, int dryLevel)
 
         // write back to designate config files
         WriteConfig(CONF, SB_SEC_WFMT, '=', cfg);
+
+        if (IsControl(s_eCubeRole))
+            WriteUwsgiConf(myip);
     }
 
     // Service Setup (keystone service must be running)

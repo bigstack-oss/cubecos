@@ -11,8 +11,18 @@ PermissionsStartOnly=true
 ExecStartPre=/bin/mkdir -p /var/lock/designate /var/log/designate /var/lib/designate
 ExecStartPre=/bin/chown designate:designate /var/lock/designate /var/lib/designate
 ExecStartPre=/bin/chown designate:adm /var/log/designate
-ExecStart=/usr/bin/designate-api --config-file=/etc/designate/designate.conf --log-file=/var/log/designate/designate-api.log
+# /etc/designate/designate-api-uwsgi.ini is rendered by config_designate.cpp from
+# designate-api-uwsgi.ini.in. The gazpacho venv's uwsgi, by full path: /usr/bin/uwsgi is
+# the epoxy venv's and cannot load a python 3.13 application
+ExecStart=/opt/openstack-gazpacho/bin/uwsgi --ini /etc/designate/designate-api-uwsgi.ini
 Restart=on-failure
+# need-app in designate-api-uwsgi.ini ends the instance while the application cannot
+# load; the default 100ms would run into systemd's start limit first
+RestartSec=5s
+# Signal only the uWSGI master on stop; it shuts its workers down itself. See
+# openstack-placement-api.service for the worker deadlock the default control-group
+# mode causes under uWSGI.
+KillMode=mixed
 LimitNOFILE=65535
 TimeoutStopSec=15
 
