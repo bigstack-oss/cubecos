@@ -2,14 +2,13 @@
 # grafana installation
 
 # ROOTFS_DNF += grafana
-# 13.3, the newest minor, is the first release whose grafana-server links go-jose and
-# klauspost/compress past their fixes (4.1.6 and 1.20.3); 12.4.14 and 13.2.5, the newest patches of
-# the 12.4 and 13.2 lines, still link go-jose 4.1.4. An ordinary minor is supported for 9 months
-# and the final minor of a major for 15, so 13.3, released 2026-10-27, is supported to about
-# 2027-07-27, past 12.4's 2027-05-24. 13.3.1 is the newest patch: the prometheus plugin it bundles,
-# 13.2.5, links andybalholm/brotli 1.2.7, past its fix, where 13.3.0's 13.2.4 linked 1.2.6, and its
-# grafana-server links golang.org/x/net 0.62.0.
-ROOTFS_DNF_DL_FROM += https://dl.grafana.com/enterprise/release/grafana-enterprise-13.3.1-1.x86_64.rpm
+# 13.4, the newest minor, is the first release whose grafana-server links OpenFGA past its fix
+# (1.23.0); 13.3.3, the newest patch of 13.3, still links 1.18.3. 13.3 was the first to link
+# go-jose and klauspost/compress past theirs (4.1.6 and 1.20.3). An ordinary minor is supported for
+# 9 months and the final minor of a major for 15, so 13.4, released 2026-12-08, is supported to
+# about 2027-09-08. 13.4.0 is the newest patch: its grafana-server is go1.27.4 and links go-jose
+# 4.1.9, klauspost/compress 1.20.5, andybalholm/brotli 1.2.8 and golang.org/x/net 0.63.0.
+ROOTFS_DNF_DL_FROM += https://dl.grafana.com/enterprise/release/grafana-enterprise-13.4.0-1.x86_64.rpm
 # Grafana Labs' rpm signing key, which expires 2027-08-22; a release signed with its successor
 # fails installdnf's check, naming the new key ID
 GPGKEY_DNF += $(COREDIR)/grafana/RPM-GPG-KEY-grafana B53AE77BADB630A683046005963FA27710458545
@@ -20,19 +19,20 @@ GPGKEY_DNF += $(COREDIR)/grafana/RPM-GPG-KEY-grafana B53AE77BADB630A683046005963
 # the image carries the plugins once. Of the datasources, only the two the provisioned ones use
 # stay, influxdb and prometheus: with the login form and basic auth off, no one can add another,
 # and most of the others link a Go or golang.org/x/net older than its fixes. canvas, a panel with no
-# binary, stays too, since grafana logs an error at every start without it. The two that stay are
-# replaced by their newest releases, pinned by the sha256 grafana.com publishes for each: 13.3.1
-# bundles influxdb 13.1.10, which links klauspost/compress 1.19.2 and x/net 0.60.0, and prometheus
-# 13.2.5, which links x/net 0.61.0, all older than their fixes, while influxdb 13.2.0 and
-# prometheus 13.2.7 link compress 1.20.4 and x/net 0.63.0. Both take Grafana 12.3 or newer.
+# binary, stays too, since grafana logs an error at every start without it. 13.4.0 bundles
+# prometheus 13.3.2, the newest release, which links klauspost/compress 1.20.3, andybalholm/brotli
+# 1.2.8 and x/net 0.63.0, past their fixes, so it stays as bundled. influxdb is replaced by its
+# newest release, pinned by the sha256 grafana.com publishes: 13.2.0, which links compress 1.20.4
+# and x/net 0.63.0. 13.4.0 bundles that release too, so for now the swap changes nothing; it stays
+# for the next minor. It takes Grafana 12.3 or newer.
 # config_grafana keeps grafana from fetching newer releases itself.
 # Fields: plugin, version, sha256 of its linux-amd64 zip.
 GRAFANA_PLUGINS := /var/lib/grafana/plugins-bundled
-GRAFANA_UNUSED_PLUGINS := cloudwatch elasticsearch grafana-postgresql-datasource \
-	grafana-pyroscope-datasource jaeger loki mssql mysql opentsdb stackdriver tempo zipkin
+GRAFANA_UNUSED_PLUGINS := cloudwatch elasticsearch grafana-azure-monitor-datasource \
+	grafana-postgresql-datasource grafana-pyroscope-datasource jaeger loki mssql mysql opentsdb \
+	stackdriver tempo zipkin
 GRAFANA_PLUGIN_REFRESH := \
-	influxdb:13.2.0:aabcddc0b1fe476215c576e49359cb8d98e621fa80864cd9bdce0e9ce4361c86 \
-	prometheus:13.2.7:0a7c1dd9d94905724eec811ad2d9852de231c65c08f813989e779994ac2efd28
+	influxdb:13.2.0:aabcddc0b1fe476215c576e49359cb8d98e621fa80864cd9bdce0e9ce4361c86
 grafana_plugin_field = $(word $(1),$(subst :, ,$(2)))
 grafana_plugin_zip = $(ARCS_DIR)/grafana-$(call grafana_plugin_field,1,$(1))-$(call grafana_plugin_field,2,$(1)).linux-amd64.zip
 GRAFANA_PLUGIN_ZIPS := $(foreach e,$(GRAFANA_PLUGIN_REFRESH),$(call grafana_plugin_zip,$(e)))
