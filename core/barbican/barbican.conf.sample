@@ -39,13 +39,16 @@
 # value)
 #default_limit_paging = 10
 
-# Accepts a class imported from the sqlalchemy.pool module, and
-# handles the details of building the pool for you. If commented out,
-# SQLAlchemy will select based on the database dialect. Other options
-# are QueuePool (for SQLAlchemy-managed connections) and NullPool (to
-# disabled SQLAlchemy management of connections). See
+# DEPRECATED: Accepts a class imported from the sqlalchemy.pool
+# module, and handles the details of building the pool for you. If
+# commented out, SQLAlchemy will select based on the database dialect.
+# Other options are QueuePool (for SQLAlchemy-managed connections) and
+# NullPool (to disabled SQLAlchemy management of connections). See
 # http://docs.sqlalchemy.org/en/latest/core/pooling.html for more
 # details (string value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: This option has been ineffective
 #sql_pool_class = QueuePool
 
 # Show SQLAlchemy pool-related debugging output in logs (sets DEBUG
@@ -87,17 +90,6 @@
 # This option is ignored if log_config_append is set. (string value)
 # Deprecated group/name - [DEFAULT]/logdir
 #log_dir = <None>
-
-# DEPRECATED: Uses logging handler designed to watch file system. When
-# log file is moved or removed this handler will open a new log file
-# with specified path instantaneously. It makes sense only if log_file
-# option is specified and Linux platform is used. This option is
-# ignored if log_config_append is set. (boolean value)
-# This option is deprecated for removal.
-# Its value may be silently ignored in the future.
-# Reason: This function is known to have bene broken for long time,
-# and depends on the unmaintained library
-#watch_log_file = false
 
 # Use syslog for logging. Existing syslog format is DEPRECATED and
 # will be changed later to honor RFC5424. This option is ignored if
@@ -183,7 +175,7 @@
 
 # List of package logging levels in logger=LEVEL pairs. This option is
 # ignored if log_config_append is set. (list value)
-#default_log_levels = amqp=WARN,amqplib=WARN,boto=WARN,qpid=WARN,sqlalchemy=WARN,suds=INFO,oslo.messaging=INFO,oslo_messaging=INFO,iso8601=WARN,requests.packages.urllib3.connectionpool=WARN,urllib3.connectionpool=WARN,websocket=WARN,requests.packages.urllib3.util.retry=WARN,urllib3.util.retry=WARN,keystonemiddleware=WARN,routes.middleware=WARN,stevedore=WARN,taskflow=WARN,keystoneauth=WARN,oslo.cache=INFO,oslo_policy=INFO,dogpile.core.dogpile=INFO
+#default_log_levels = amqp=WARN,boto=WARN,sqlalchemy=WARN,suds=INFO,oslo.messaging=INFO,oslo_messaging=INFO,iso8601=WARN,requests.packages.urllib3.connectionpool=WARN,urllib3.connectionpool=WARN,websocket=WARN,requests.packages.urllib3.util.retry=WARN,urllib3.util.retry=WARN,keystonemiddleware=WARN,routes.middleware=WARN,stevedore=WARN,taskflow=WARN,keystoneauth=WARN,oslo.cache=INFO,oslo_policy=INFO,dogpile.core.dogpile=INFO
 
 # Enables or disables publication of error events. (boolean value)
 #publish_errors = false
@@ -392,6 +384,18 @@
 # slave database. (string value)
 #asyncio_slave_connection = <None>
 
+# Whether or not to assume a reader context needs to guarantee it can
+# read data committed by a writer assuming replication lag is present;
+# defaults to True. When False, a reader context works the same as
+# async_reader and will select the slave database if present. When
+# using a galera cluster, this can be set to False only if you set
+# mysql_wsrep_sync_wait to 1 (this will guarantee that the reader will
+# wait until writesets are committed).Note that this may incur a
+# performance degradation within the galera cluster. Note also that
+# this parameter has no effect if you do not set any slave_connection.
+# (boolean value)
+#synchronous_reader = true
+
 # The SQL mode to be used for MySQL sessions. This option, including
 # the default, overrides any server-set SQL mode. To use whatever SQL
 # mode is set by the server configuration, set this to no value.
@@ -497,12 +501,6 @@
 #
 # From oslo.middleware.healthcheck
 #
-
-# DEPRECATED: The path to respond to healtcheck requests on. (string
-# value)
-# This option is deprecated for removal.
-# Its value may be silently ignored in the future.
-#path = /healthcheck
 
 # Show more detailed information as part of the response. Security
 # note: Enabling this option may expose sensitive details about the
@@ -643,6 +641,34 @@
 # string is used for key derivation. (string value)
 #memcache_secret_key = <None>
 
+# (Optional) Global toggle for TLS usage when comunicating with the
+# caching servers. (boolean value)
+#memcache_tls_enabled = false
+
+# (Optional) Path to a file of concatenated CA certificates in PEM
+# format necessary to establish the caching server's authenticity. If
+# tls_enabled is False, this option is ignored. (string value)
+#memcache_tls_cafile = <None>
+
+# (Optional) Path to a single file in PEM format containing the
+# client's certificate as well as any number of CA certificates needed
+# to establish the certificate's authenticity. This file is only
+# required when client side authentication is necessary. If
+# tls_enabled is False, this option is ignored. (string value)
+#memcache_tls_certfile = <None>
+
+# (Optional) Path to a single file containing the client's private key
+# in. Otherwhise the private key will be taken from the file specified
+# in tls_certfile. If tls_enabled is False, this option is ignored.
+# (string value)
+#memcache_tls_keyfile = <None>
+
+# (Optional) Set the available ciphers for sockets created with the
+# TLS context. It should be a string in the OpenSSL cipher list
+# format. If not specified, all OpenSSL enabled ciphers will be
+# available. (string value)
+#memcache_tls_allowed_ciphers = <None>
+
 # (Optional) Number of seconds memcached server is considered dead
 # before it is tried again. (integer value)
 #memcache_pool_dead_retry = 300
@@ -691,11 +717,14 @@
 # check. (list value)
 #service_token_roles = service
 
-# For backwards compatibility reasons we must let valid service tokens
-# pass that don't pass the service_token_roles check as valid. Setting
-# this true will become the default in a future release and should be
-# enabled if possible. (boolean value)
-#service_token_roles_required = false
+# When set to True, service tokens must contain a role from the
+# service_token_roles list to be considered valid. This prevents end-
+# user tokens from being used as service tokens and ensures proper
+# service-to-service authentication. Setting this to False is NOT
+# RECOMMENDED as it allows any valid token to be used as a service
+# token, which can bypass access-rule checks and weaken composite-auth
+# protections. (boolean value)
+#service_token_roles_required = true
 
 # The name or type of the service as it appears in the service
 # catalog. This is used to validate tokens that have restricted access
@@ -951,12 +980,16 @@
 # ``ssl_ca_file`` never enables hostname verification. (boolean value)
 #ssl_enforce_hostname_verification = false
 
-# Global toggle for enforcing the OpenSSL FIPS mode. This feature
-# requires Python support. This is available in Python 3.9 in all
-# environments and may have been backported to older Python versions
-# on select environments. If the Python executable used does not
-# support OpenSSL FIPS mode, an exception will be raised. (boolean
+# DEPRECATED: Global toggle for enforcing the OpenSSL FIPS mode. This
+# feature requires Python support. This is available in Python 3.9 in
+# all environments and may have been backported to older Python
+# versions on select environments. If the Python executable used does
+# not support OpenSSL FIPS mode, an exception will be raised. (boolean
 # value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: FIPS_mode_set API was removed in OpenSSL 3.0.0. This option
+# has no effect now.
 #ssl_enforce_fips_mode = false
 
 # DEPRECATED: (DEPRECATED) It is recommend not to use this option
@@ -1061,7 +1094,6 @@
 # can limit the number of messages in the quorum queue. Used only when
 # rabbit_quorum_queue is enabled, Default 0 which means dont set a
 # limit. (integer value)
-# Deprecated group/name - [oslo_messaging_rabbit]/rabbit_quroum_max_memory_length
 #rabbit_quorum_max_memory_length = 0
 
 # By default all messages are maintained in memory if a quorum queue
@@ -1069,7 +1101,6 @@
 # can limit the number of memory bytes used by the quorum queue. Used
 # only when rabbit_quorum_queue is enabled, Default 0 which means dont
 # set a limit. (integer value)
-# Deprecated group/name - [oslo_messaging_rabbit]/rabbit_quroum_max_memory_bytes
 #rabbit_quorum_max_memory_bytes = 0
 
 # Positive integer representing duration in seconds for queue TTL
@@ -1290,7 +1321,6 @@
 #pkek_cache_limit = 100
 
 # Secret encryption mechanism (string value)
-# Deprecated group/name - [p11_crypto_plugin]/algorithm
 #encryption_mechanism = CKM_AES_CBC
 
 # HMAC Key Type (string value)
@@ -1424,7 +1454,7 @@
 
 # Fernet Key-Encryption Key (KEK) to be used by SimpleCrypto Plugin to
 # encrypt Project-specific KEKs. (multi valued)
-#kek = dGhpcnR5X3R3b19ieXRlX2tleWJsYWhibGFoYmxhaGg=
+#kek =
 
 # User friendly plugin name (string value)
 #plugin_name = Software Only Crypto
