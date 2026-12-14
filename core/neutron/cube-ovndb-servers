@@ -21,4 +21,11 @@ if [ -z "$OCF_RESKEY_ovn_ctl" ] && [ -e /etc/ovn/compat-$OVN_COMPAT_VER/ovnnb_db
    [ -x /opt/ovn-$OVN_COMPAT_VER/share/ovn/scripts/ovn-ctl ] ; then
     export OCF_RESKEY_ovn_ctl=/usr/sbin/cube-ovn-ctl-compat
 fi
+
+# The databases listen on master_ip, the VIP, not on ovn-ctl's default 0.0.0.0, and that is
+# set here as well as on the resource (config_pacemaker.cpp). An upgrade roll reboots the
+# master first, and pacemaker starts its copy from the previous release's CIB value, no,
+# before SetupCluster updates it. The update only demotes and promotes that copy, and with
+# yes the agent's promote does not restart it, so the copy kept 0.0.0.0 after the roll.
+export OCF_RESKEY_listen_on_master_ip_only=yes
 exec /usr/share/ovn/scripts/ovndb-servers.ocf "$@"

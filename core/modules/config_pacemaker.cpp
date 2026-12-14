@@ -110,6 +110,8 @@ SetupCluster(const bool enabled, const bool ha, std::string sharedId, const std:
         // ovn-remote, the standbys' sync-from), not on 0.0.0.0 across every interface. The
         // update carries an existing cluster's resource along, since SetupCluster re-runs on
         // the master during an upgrade and the create then fails; unchanged, it is a no-op.
+        // A copy that started before the update keeps its command line, so cube-ovndb-servers
+        // sets the value on every node too.
         HexUtilSystemF(0, 0, "pcs resource create ovndb_servers ocf:ovn:ovndb-servers "
                        "manage_northd=yes master_ip=%s listen_on_master_ip_only=yes promotable", sharedId.c_str());
         HexUtilSystemF(0, 0, "pcs resource update ovndb_servers listen_on_master_ip_only=yes");
