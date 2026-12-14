@@ -134,11 +134,15 @@ OPENSTACK_INSTALLED_PIP_CONSTRAINT := $(OPENSTACK_HOME_DIR)/os-$(OPENSTACK_RELEA
 # waited it out with UV_HTTP_TIMEOUT=120.
 UV_VER := 0.13.1
 OPENSTACK_UV_HOME := /var/tmp/openstack-uv
-OPENSTACK_PIP_INSTALL = env UV_CACHE_DIR=$(OPENSTACK_UV_HOME)/cache UV_LINK_MODE=copy \
+#
+# The command is split from the venv it targets so that NEXT_OPENSTACK_PIP_INSTALL,
+# below, installs into the next release's venv with exactly the same settings.
+OPENSTACK_UV_PIP_INSTALL = env UV_CACHE_DIR=$(OPENSTACK_UV_HOME)/cache UV_LINK_MODE=copy \
 	$(if $(PIP_INDEX_URL),UV_DEFAULT_INDEX=$(PIP_INDEX_URL)) \
 	$(if $(PIP_TRUSTED_HOST),UV_INSECURE_HOST=$(PIP_TRUSTED_HOST)) \
 	$(if $(PIP_DEFAULT_TIMEOUT),UV_HTTP_TIMEOUT=$(PIP_DEFAULT_TIMEOUT)) \
-	$(OPENSTACK_UV_HOME)/venv/bin/uv pip install --python $(OPENSTACK_HOME_DIR)/bin/python --compile-bytecode
+	$(OPENSTACK_UV_HOME)/venv/bin/uv pip install --compile-bytecode --python
+OPENSTACK_PIP_INSTALL = $(OPENSTACK_UV_PIP_INSTALL) $(OPENSTACK_HOME_DIR)/bin/python
 
 # The system python 3.9 pip constraint, for the ROOTFS_PIP installs in core/heavyfs
 # and friends. Deliberately NOT os-$(OPENSTACK_RELEASE)-pip-upper-constraints.txt any
@@ -166,6 +170,7 @@ NEXT_PYTHON_VER := 3.13
 NEXT_PYTHON_PATCH_VER := 3.13.18
 NEXT_OPENSTACK_PIP_CONSTRAINT ?= $(COREDIR)/heavyfs/os-$(NEXT_OPENSTACK_RELEASE)-pip-upper-constraints.txt
 NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT := $(NEXT_OPENSTACK_HOME_DIR)/os-$(NEXT_OPENSTACK_RELEASE)-pip-upper-constraints.txt
+NEXT_OPENSTACK_PIP_INSTALL = $(OPENSTACK_UV_PIP_INSTALL) $(NEXT_OPENSTACK_HOME_DIR)/bin/python
 
 # The epoxy hop is complete -- the block above IS epoxy (2025.1, the SLURP release
 # after caracal) now, and the caracal runtime is gone. /opt/openstack-epoxy was built

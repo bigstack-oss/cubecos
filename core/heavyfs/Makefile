@@ -567,9 +567,9 @@ rootfs_install::
 # set up the execution context for openstack gazpacho
 #
 # Same steps as the epoxy venv, through the NEXT_* variables, with setuptools pinned
-# at creation for the same reason. Nothing runs from this venv yet: every service and
-# /usr/bin/openstack still come from $(OPENSTACK_HOME_DIR), and the services move in
-# one at a time.
+# at creation for the same reason. The services move into it one at a time; until the
+# move is done, whatever has not moved -- /usr/bin/openstack and its plugin clients
+# included -- still comes from $(OPENSTACK_HOME_DIR).
 rootfs_install::
 	$(Q)chroot $(ROOTDIR) mkdir -p $(NEXT_OPENSTACK_HOME_DIR)
 	$(Q)chroot $(ROOTDIR) python$(NEXT_PYTHON_VER) -m venv $(NEXT_OPENSTACK_HOME_DIR)
