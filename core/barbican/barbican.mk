@@ -3,34 +3,31 @@
 
 BARBICAN_CONFDIR := $(ROOTDIR)/etc/barbican
 
-# barbican runs out of the epoxy venv, not the caracal one it shared with every other
-# 2024.1 service. 20.0.0 is the 2025.1 release, and the only one: stable/2025.1 has
-# gained a pyproject.toml, wsgi module paths and a doc note since, but no second tag.
-# It could not be bumped in place: 20.0.0 requires oslo.policy>=4.5.0, which
-# os-caracal-pip-upper-constraints.txt held at 4.3.0 for octavia, heat, manila and the
-# other 2024.1 services then in the caracal venv. So the service moved alone into
-# $(OPENSTACK_HOME_DIR), the same shape as its caracal hop (#632), one release on,
-# after keystone, glance, cinder, nova/placement and neutron.
+# barbican runs out of the gazpacho venv, python 3.13, not the epoxy one it shares with
+# every other 2025.1 service. 22.0.0 is the 2026.1 release, and PyPI has no 22.0.x after it.
+# It cannot be bumped in place: 22.0.0 requires oslo.service[threading]>=4.2.0, and
+# os-epoxy-pip-upper-constraints.txt holds oslo.service at 4.1.2 for the services still
+# in the epoxy venv. So the service moves alone into $(NEXT_OPENSTACK_HOME_DIR), the same
+# shape as its epoxy hop (#658), one release on.
 #
 # PyKMIP: the kmip_secret_store plugin imports it unconditionally, oslo-config-generator
-#   fails without it even when the plugin is unused. Still true in 20.0.0, which now
+#   fails without it even when the plugin is unused. Still true in 22.0.0, which
 #   declares it as the [kmip] extra rather than a requirement.
 # PyMySQL: config_barbican.cpp writes a mysql+pymysql:// connection URI
 # oslo.messaging[kafka]: config_barbican.cpp points the notification transport at kafka
 # python-memcached: config_barbican.cpp writes [keystone_authtoken] memcached_servers,
 #   which makes keystonemiddleware import memcache on its first token validation
 # python-keystoneclient / gunicorn: named for the same reason the ones above are -- a
-#   dependency nothing asks for is one that disappears silently. keystone.mk happens to
-#   install all but PyKMIP into this venv too.
+#   dependency nothing asks for is one that disappears silently.
 #
 # The /usr/bin/barbican-* links follow the service: the units, config_barbican.cpp and
 # hex_sdk all reach barbican through them.
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)chroot $(ROOTDIR) bash -c "source $(OPENSTACK_HOME_DIR)/bin/activate && \
-		$(OPENSTACK_PIP_INSTALL) -c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
-		barbican==20.0.0 \
+	$(Q)chroot $(ROOTDIR) bash -c "source $(NEXT_OPENSTACK_HOME_DIR)/bin/activate && \
+		$(NEXT_OPENSTACK_PIP_INSTALL) -c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+		barbican==22.0.0 \
 		python-keystoneclient \
 		gunicorn \
 		PyKMIP \
@@ -39,15 +36,15 @@ rootfs_install::
 		python-memcached"
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/barbican-db-manage /usr/bin/barbican-db-manage
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/barbican-manage /usr/bin/barbican-manage
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/barbican-retry /usr/bin/barbican-retry
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/barbican-status /usr/bin/barbican-status
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/pkcs11-kek-rewrap /usr/bin/pkcs11-kek-rewrap
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/pkcs11-key-generation /usr/bin/pkcs11-key-generation
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/barbican-wsgi-api /usr/bin/barbican-wsgi-api
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/barbican-worker /usr/bin/barbican-worker
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/barbican-keystone-listener /usr/bin/barbican-keystone-listener
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/barbican-db-manage /usr/bin/barbican-db-manage
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/barbican-manage /usr/bin/barbican-manage
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/barbican-retry /usr/bin/barbican-retry
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/barbican-status /usr/bin/barbican-status
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/pkcs11-kek-rewrap /usr/bin/pkcs11-kek-rewrap
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/pkcs11-key-generation /usr/bin/pkcs11-key-generation
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/barbican-wsgi-api /usr/bin/barbican-wsgi-api
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/barbican-worker /usr/bin/barbican-worker
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/barbican-keystone-listener /usr/bin/barbican-keystone-listener
 
 # python-barbicanclient
 #
@@ -59,14 +56,16 @@ rootfs_install::
 # /usr/bin/openstack or `openstack secret ...` leaves the node entirely.
 #
 # #632 was the first caracal hop to hit that, and #636 ended that split by moving the cli.
-# The epoxy hop opened it again (#658), and #662 ended it the same way: /usr/bin/openstack
-# is the epoxy venv's, so the client is installed there with the service. keystone,
-# glance, cinder, nova and neutron never met it because `openstack
-# identity|image|volume|server|network ...` are osc built-ins -- their clients contribute
-# no [openstack.cli.extension] at all. castellan and cinder both require
+# The epoxy hop opened it again (#658), and #662 ended it the same way. The gazpacho hop
+# opens it once more: /usr/bin/openstack is still the epoxy venv's, so the client stays
+# in $(OPENSTACK_HOME_DIR) while the service runs from $(NEXT_OPENSTACK_HOME_DIR), until
+# the cli moves too. keystone, glance, cinder, nova and neutron never met it because
+# `openstack identity|image|volume|server|network ...` are osc built-ins -- their clients
+# contribute no [openstack.cli.extension] at all. castellan and cinder both require
 # python-barbicanclient as well, so this line is a re-declaration in a fresh build; it is
 # named anyway, for the cli, because a client nothing names for the cli is one that
-# disappears the day its other declarers move.
+# disappears the day its other declarers move. The gazpacho venv gets a
+# python-barbicanclient of its own through castellan, which barbican requires.
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
