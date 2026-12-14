@@ -397,6 +397,23 @@ rootfs_install::
 # anyway. Nothing requires the package (`rpm -q --whatrequires` is empty), and the
 # newest candidate is epel's 1:2.45.0-1.el9, which is what jim-1cc already runs.
 
+# ceph-common links libarrow and libparquet 9.0.0 from EPEL, and librados2 links thrift 0.15.
+# On 2026-12-03 EPEL rebuilt libarrow as 9.0.0-16 and -17 against thrift 0.25 and added
+# thrift0.25, which Obsoletes thrift; tentacle 20.2.5 still links libthrift-0.15.0.so in the
+# Storage SIG's build and in download.ceph.com's alike, so resolving the ceph packages below
+# became a conflicting request. 9.0.0-15 is the last libarrow built against thrift 0.15, and
+# its requires differ from -17's only in that soname. EPEL no longer carries it, so the three
+# rpms come from koji's copies signed with the EPEL 9 key the rootfs already trusts, and they
+# are installed before the ceph packages resolve, with the newer builds and thrift0.25 kept
+# out of the epel repo -- on the build and on a node's own dnf alike. Drop this once a ceph
+# build linked against thrift 0.25 is in the tentacle repo.
+ARROW_NVR := 9.0.0-15.el9
+ARROW_URL := https://kojipkgs.fedoraproject.org/packages/libarrow/9.0.0/15.el9/data/signed/3228467c
+rootfs_install::
+	$(Q)chroot $(ROOTDIR) dnf config-manager --save --setopt=epel.excludepkgs=thrift0.25,libarrow,libarrow-doc,parquet-libs
+	$(Q)chroot $(ROOTDIR) dnf -y install $(ARROW_URL)/x86_64/libarrow-$(ARROW_NVR).x86_64.rpm \
+		$(ARROW_URL)/noarch/libarrow-doc-$(ARROW_NVR).noarch.rpm $(ARROW_URL)/x86_64/parquet-libs-$(ARROW_NVR).x86_64.rpm
+
 $(call PROJ_INSTALL_DNF_NOARCH,-d "$(ROOTFS_DNF_DL_FROM)","$(ROOTFS_DNF)")
 # $(call PROJ_INSTALL_DNF_NOARCH,-n,"$(ROOTFS_DNF_NS)")
 
