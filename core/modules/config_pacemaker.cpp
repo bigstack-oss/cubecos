@@ -331,7 +331,21 @@ CommitLast(bool modified, int dryLevel)
     isMaster = isMaster & !isMasterRejoin;
 
     if (enabled) {
-        if (isMaster) {
+        // A peer that took the vip over while this node was down keeps it (#2531): Commit() has
+        // started pacemaker and this node is back in the cluster, as any other control node is
+        // after a boot. Disabling the vip would stop it on the peer, with haproxy, vaw and the
+        // promoted ovndb_servers. The master still takes the vip on an upgrade boot, since a
+        // roll keeps it on the control node that runs the new release (health_vip_repair), and
+        // whenever no peer runs it: on first setup, or on a cold boot of the whole cluster.
+        bool isVipOnPeer = isMaster && access(CUBE_MIGRATE, F_OK) != 0 &&
+                           HexUtilSystemF(0, 0, HEX_SDK " pacemaker_vip_on_peer") == 0;
+
+        if (isVipOnPeer) {
+            // config_neutron stopped the ovndb_servers copy pacemaker had started here. It is
+            // recovered, but its failure stays on record until a cleanup or a restart.
+            HexUtilSystemF(0, 0, HEX_SDK " pacemaker_node_cleanup");
+        }
+        else if (isMaster) {
             HexUtilSystemF(0, 0, "pcs resource disable vip");
             HexUtilSystemF(0, 0, "ip addr del %s/32 dev %s label %s",
                            sharedId.c_str(), pIf.c_str(), pIf.c_str());

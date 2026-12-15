@@ -89,6 +89,23 @@ pacemaker_remote_cleanup()
     Quiet -n timeout $SRVSTO /usr/sbin/pcs resource cleanup $(hostname)
 }
 
+# 0 if the vip runs on another control node and not on this one; anything else, no answer
+# from pacemaker included, is non-zero
+pacemaker_vip_on_peer()
+{
+    local nodes=$(timeout $SRVSTO /usr/sbin/crm_resource --locate --resource vip 2>/dev/null | sed -n 's/^resource vip is running on: *\([^ ]*\).*/\1/p')
+
+    [ -n "$nodes" ] || return 1
+    ! echo "$nodes" | grep -qx "$HOSTNAME"
+}
+
+# forget this node's failed operations and probe those resources again; the node stays in
+# the cluster and its running resources are left alone
+pacemaker_node_cleanup()
+{
+    Quiet -n timeout $SRVSTO /usr/sbin/pcs resource cleanup node=$HOSTNAME
+}
+
 pacemaker_node_stop()
 {
     local node=${1:-$HOSTNAME}
