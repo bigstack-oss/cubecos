@@ -1,0 +1,36 @@
+# Rendered by config_heat.cpp into /etc/heat/heat-api-uwsgi.ini, with the controller
+# address heat-api used to listen on and the worker count it ran with
+[uwsgi]
+http-socket = @BIND_ADDR@:8004
+module = heat.wsgi.api:application
+home = /opt/openstack-gazpacho
+
+# heat.wsgi.api reads /etc/heat/heat.conf and passes no command line to oslo.config, so
+# the log file the eventlet unit wrote comes from the environment instead. With only
+# log_dir set, oslo.log names the file after the outermost stack frame, which under
+# uWSGI is not heat-api
+env = OS_DEFAULT__LOG_FILE=heat-api.log
+# oslo.messaging waits for RPC replies from heat-engine on a thread of its own, and
+# uWSGI does not start Python's threading support without this
+enable-threads = true
+
+master = true
+processes = @WORKERS@
+
+# Loading the application sets up heat's RPC transport. Do that in each worker instead
+# of forking them out of the master
+lazy-apps = true
+# Without it a worker whose application failed to load keeps running and answers every
+# request with an error. With lazy-apps the instance exits instead and systemd starts it
+# again
+need-app = true
+# SIGTERM means reload to uWSGI otherwise
+die-on-term = true
+
+# uWSGI's default request block is 4096 bytes (see core/nova/placement-uwsgi.ini)
+buffer-size = 65535
+# http-socket closes the connection after each response without saying so, as in
+# core/nova/nova-api-uwsgi.ini.in
+add-header = Connection: close
+# eventlet's server wrote one line per request to heat-api.log, so uWSGI writes it there
+req-logger = file:/var/log/heat/heat-api.log

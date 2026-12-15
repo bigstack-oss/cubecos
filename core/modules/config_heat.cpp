@@ -28,6 +28,10 @@ static const char GROUP[] = "heat";
 // heat config files
 #define DEF_EXT     ".def"
 #define CONF        "/etc/heat/heat.conf"
+#define API_UWSGI_IN    "/etc/heat/heat-api-uwsgi.ini.in"
+#define API_UWSGI       "/etc/heat/heat-api-uwsgi.ini"
+#define CFN_UWSGI_IN    "/etc/heat/heat-api-cfn-uwsgi.ini.in"
+#define CFN_UWSGI       "/etc/heat/heat-api-cfn-uwsgi.ini"
 
 // heat common
 static const char RUNDIR[] = "/run/heat";
@@ -208,8 +212,6 @@ static bool
 UpdateMyIp(std::string myip)
 {
     if(IsControl(s_eCubeRole)) {
-        cfg["heat_api"]["bind_host"] = myip;
-        cfg["heat_api_cfn"]["bind_host"] = myip;
         cfg["DEFAULT"]["heat_metadata_server_url"] = "http://" + myip + ":8000";
         cfg["DEFAULT"]["heat_waitcondition_server_url"] = "http://" + myip + ":8000/v1/waitcondition";
     }
@@ -329,9 +331,27 @@ UpdateCfg(std::string domain, std::string region, std::string userPass, std::str
     if (IsControl(s_eCubeRole)) {
         std::string workers = std::to_string(GetControlWorkers(IsConverged(s_eCubeRole), IsEdge(s_eCubeRole)));
         cfg["DEFAULT"]["num_engine_workers"] = workers;
-        cfg["heat_api"]["workers"] = workers;
-        cfg["heat_api_cfn"]["workers"] = workers;
     }
+
+    return true;
+}
+
+// heat 26 has no [heat_api] or [heat_api_cfn] any more: the eventlet servers that read
+// their bind_host and workers are gone, and uWSGI serves both APIs instead. It binds the
+// address and port the eventlet servers listened on, so haproxy's heat_api and
+// heat_api_cfn backends and the endpoints reach the same place, and it runs the worker
+// count they ran with. Each uWSGI process serves one request at a time, so that count is
+// the API's concurrency. The ini files are static otherwise; the address and the count
+// are per node, so they are rendered at commit.
+static bool
+WriteUwsgiConf(const char* in, const char* out, const std::string& myip, const std::string& workers)
+{
+    if (HexUtilSystemF(0, 0, "sed -e \"s/@BIND_ADDR@/%s/\" -e \"s/@WORKERS@/%s/\" %s > %s",
+                       myip.c_str(), workers.c_str(), in, out) != 0) {
+        HexLogError("failed to update %s", out);
+        return false;
+    }
+    HexSetFileMode(out, "root", GROUP, 0640);
 
     return true;
 }
@@ -463,6 +483,12 @@ Commit(bool modified, int dryLevel)
 
         // write back to heat config files
         WriteConfig(CONF, SB_SEC_WFMT, '=', cfg);
+
+        if (IsControl(s_eCubeRole)) {
+            std::string workers = std::to_string(GetControlWorkers(IsConverged(s_eCubeRole), IsEdge(s_eCubeRole)));
+            WriteUwsgiConf(API_UWSGI_IN, API_UWSGI, myip, workers);
+            WriteUwsgiConf(CFN_UWSGI_IN, CFN_UWSGI, myip, workers);
+        }
     }
 
     // 3. Service Setup (service must be running)

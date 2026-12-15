@@ -3274,8 +3274,10 @@ health_heat_report()
 
 health_heat_check()
 {
-    stale_api_check_repair openstack-heat-api 8004 heat-api python3
-    stale_api_check_repair openstack-heat-api-cfn 8000 heat-api-cfn python3
+    # No stale_api_check_repair for heat-api or heat-api-cfn any more, as for nova-api: it
+    # reads a backed-up accept queue as a hung eventlet server, but under uWSGI a worker
+    # takes one request at a time, so a queue on 8004 or 8000 can be requests waiting their
+    # turn, and kill -9 would drop them
 
     # The redirect belongs on the CLI, not on the tail of the pipeline. It was attached to
     # uniq, which has never written to stderr in its life, while the openstack client -- the

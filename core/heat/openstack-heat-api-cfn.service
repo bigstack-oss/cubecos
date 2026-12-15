@@ -5,9 +5,20 @@ After=syslog.target network.target
 [Service]
 Type=simple
 User=heat
-# See openstack-heat-api.service for why only /etc/heat/heat.conf is loaded.
-ExecStart=/usr/bin/heat-api-cfn --config-file /etc/heat/heat.conf
+# config_heat.cpp renders /etc/heat/heat-api-cfn-uwsgi.ini from heat-api-cfn-uwsgi.ini.in.
+# The application it loads reads only /etc/heat/heat.conf -- hex_config generates it in
+# full from heat.conf.def, so there is no distribution-level heat-dist.conf in this
+# layout. The gazpacho venv's uwsgi, by full path: /usr/bin/uwsgi is the epoxy venv's
+# and cannot load a python 3.13 application
+ExecStart=/opt/openstack-gazpacho/bin/uwsgi --ini /etc/heat/heat-api-cfn-uwsgi.ini
 Restart=on-failure
+# need-app in heat-api-cfn-uwsgi.ini ends the instance while the application cannot
+# load; the default 100ms would run into systemd's start limit first
+RestartSec=5s
+# Signal only the uWSGI master on stop; it shuts its workers down itself. See
+# openstack-placement-api.service for the worker deadlock the default control-group mode
+# causes under uWSGI.
+KillMode=mixed
 
 [Install]
 WantedBy=multi-user.target
