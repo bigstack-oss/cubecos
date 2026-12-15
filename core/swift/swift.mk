@@ -37,12 +37,17 @@
 # #609, and the python3-swiftclient rpm left with the rpms that required it, as #642
 # found. Nothing else owns /usr/bin/swift, so the symlink below creates it, and a bare
 # "swift" resolves to it.
+#
+# The keystone extra is named because the client's own requirements are only requests:
+# keystone v3 authentication -- what admin-openrc.sh sets up -- needs python-keystoneclient,
+# and in the gazpacho venv nothing else is guaranteed to bring it in before the services
+# that require keystonemiddleware have moved.
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
 	$(Q)chroot $(ROOTDIR) bash -c "source $(NEXT_OPENSTACK_HOME_DIR)/bin/activate && \
 		$(NEXT_OPENSTACK_PIP_INSTALL) -c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
-		python-swiftclient==4.10.0"
+		'python-swiftclient[keystone]==4.10.0'"
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
 	$(Q)# Link binaries. Nothing else owns this path, and it wins PATH (see above), so
