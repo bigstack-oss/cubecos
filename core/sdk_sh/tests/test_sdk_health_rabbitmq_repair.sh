@@ -7,6 +7,8 @@
 # wiped mnesia on every control node, the peers it had kept included. Partition recovery
 # also uses the majority view and restarts only brokers outside it (#2261). Self-contained, mocks
 # $HEX_CFG, remote_run and remote_systemd_stop. Run: bash test_sdk_health_rabbitmq_repair.sh
+# The last section runs the full rebuild with the real remote_run: it wipes every node's own
+# mnesia, not the names this node has (#2528).
 #
 set -u
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -138,5 +140,40 @@ reset; HOSTNAME=cc2
 pview cc2 '{"rabbit@cc2":["rabbit@cc1"]}' cc1 cc2 cc3
 ERR_CODE=3 _health_rabbitmq_auto_repair
 chk "auto partial partition: nothing done" "$(wc -l < $T/calls | tr -d ' ')" 0
+
+# ---- #2528: the full rebuild wipes each node's own mnesia, whichever node runs it ----
+# Each node's mnesia is $T/mnesia/<node>; $T/mnesia/local, the path the repair names, is the
+# runner's. The fake ssh runs only the wipe of that path, in a new shell as the target's sshd
+# does, with the path renamed to the target's own directory.
+ssh(){ local h=${1#root@} c; shift; c="$*"
+    case "$c" in "rm -rf $T/mnesia/local/"*) bash -c "${c//"$T/mnesia/local"/"$T/mnesia/$h"}" ;; esac; }
+kept(){ # kept <sdk_health.sh> <runner>: the mnesia left after a full rebuild run on <runner>
+    local n
+    rm -rf "$T/mnesia"
+    for n in "${CUBE_NODE_CONTROL_HOSTNAMES[@]}" ; do mkdir -p $T/mnesia/$n; touch $T/mnesia/$n/rabbit@$n; done
+    ln -s $2 $T/mnesia/local
+    (
+        VERBOSE=0
+        is_sshable(){ :; }
+        _health_rabbitmq_rejoin(){ return 1; }
+        eval "$(extract "$DIR/../modules.pre/sdk_remote.sh" remote_run)"
+        eval "$(extract "$1" health_rabbitmq_repair | sed "s|/var/lib/rabbitmq/mnesia|$T/mnesia/local|")"
+        health_rabbitmq_repair
+    )
+    ls $T/mnesia/cc? | grep '^rabbit@' | paste -sd' ' -; }
+reset
+for n in cc1 cc2 cc3 ; do
+    chk "full rebuild on $n: no node keeps its mnesia" "$(kept "$DIR/../modules/sdk_health.sh" $n)" ""
+done
+# unfixed, a node before the runner in the list got the runner's names; once the runner had
+# wiped itself its glob matched nothing here, and the nodes after it were wiped
+PRE2528_REF=34380836
+if git -C "$DIR" show "$PRE2528_REF:core/sdk_sh/modules/sdk_health.sh" > $T/base.sh 2>/dev/null ; then
+    chk "negative control 2528: run on cc1" "$(kept $T/base.sh cc1)" ""
+    chk "negative control 2528: run on cc2, cc1 keeps its mnesia" "$(kept $T/base.sh cc2)" "rabbit@cc1"
+    chk "negative control 2528: run on cc3, cc1 and cc2 keep theirs" "$(kept $T/base.sh cc3)" "rabbit@cc1 rabbit@cc2"
+else
+    echo "SKIP: negative control needs git object $PRE2528_REF"
+fi
 
 echo "pass=$pass fail=$fail"; [ $fail -eq 0 ]

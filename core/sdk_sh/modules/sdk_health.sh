@@ -1178,7 +1178,8 @@ health_rabbitmq_repair()
     # No broker sees a majority, or one does but reports a partition without missing any node.
     for node in "${CUBE_NODE_CONTROL_HOSTNAMES[@]}" ; do
         remote_systemd_stop $node rabbitmq-server
-        remote_run $node rm -rf /var/lib/rabbitmq/mnesia/*
+        # quoted: each node wipes its own rabbit@<node>, not this node's file names
+        remote_run $node "rm -rf /var/lib/rabbitmq/mnesia/*"
         remote_run $node rm -f $HEX_STATE_DIR/rabbitmq_cluster_done
     done
 
