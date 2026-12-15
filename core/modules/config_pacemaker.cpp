@@ -360,6 +360,7 @@ CommitLast(bool modified, int dryLevel)
         std::string ctrlIp = G(CTRL_IP);
         std::string master = GetMaster(s_ha, ctrlIp, s_ctrlAddrs);
         HexUtilSystemF(0, 0, HEX_SDK " migrate_pacemaker_remote %s", master.c_str());
+        HexUtilSystemF(0, 0, HEX_SDK " migrate_pacemaker_remote_ovndb");
     }
 
     return true;

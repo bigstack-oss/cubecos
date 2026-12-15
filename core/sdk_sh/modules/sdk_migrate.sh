@@ -838,6 +838,31 @@ migrate_pacemaker_remote()
     touch $STATE_DIR/pacemaker_remote_migrated
 }
 
+# Until #2530 nothing kept ovndb_servers-clone off pacemaker remote nodes, so a compute node
+# ran a copy whenever a control node was down: a backup of the NB and SB databases in
+# /etc/ovn, left there when the copy moved back, and carried from release to release by
+# CONFIG_MIGRATE(neutron, "/etc/ovn"). Nothing on a compute node reads them. A roll upgrades
+# every control node first, so the master's SetupCluster has kept the clone off this node by
+# the time config_pacemaker calls this, from its CommitLast at boot. A copy still running here
+# keeps its files, and the next boot retries.
+migrate_pacemaker_remote_ovndb()
+{
+    if [ -f $STATE_DIR/pacemaker_remote_ovndb_removed ] ; then
+        return 0
+    fi
+
+    is_pure_compute_node || return 0
+
+    if ps -o args= -C ovsdb-server | grep -qE 'ovn(nb|sb)_db\.db' ; then
+        log_warning "migrate_pacemaker_remote_ovndb: an ovndb_servers copy still runs here; leaving it for the next boot"
+        return 0
+    fi
+    rm -f /etc/ovn/ovnnb_db.db /etc/ovn/ovnsb_db.db /etc/ovn/ovnnb-active.conf /etc/ovn/ovnsb-active.conf \
+          /etc/ovn/.ovnnb_db.db.~lock~ /etc/ovn/.ovnsb_db.db.~lock~
+
+    touch $STATE_DIR/pacemaker_remote_ovndb_removed
+}
+
 migrate_libvirt()
 {
     # During a rolling upgrade the new rootfs comes up with an empty /etc/libvirt/secrets;
