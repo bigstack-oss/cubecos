@@ -581,14 +581,17 @@ rootfs_install::
 	$(Q)chroot $(ROOTDIR) $(NEXT_OPENSTACK_HOME_DIR)/bin/pip install --upgrade -c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) setuptools wheel
 
 # NOTE: os-gazpacho-pip-upper-constraints.txt is upstream's stable/2026.1
-# upper-constraints.txt copied down verbatim, save for the one local delta the epoxy
-# file also carries: setuptools, which upstream does not pin. The value is epoxy's,
-# 81.0.0, for the ceiling the NOTE above gives -- below 82, which deleted
-# pkg_resources, because any --no-build-isolation install into this venv builds
-# against this setuptools. The sdists that ceiling was for now ship wheels: every
-# XStatic package 2026.1 pins has one. Whether anything else horizon 2026.1 pulls in
-# still needs pkg_resources is for horizon's move to settle; until then the venv
-# starts from the value epoxy runs on.
+# upper-constraints.txt copied down verbatim, save for two local deltas the epoxy file
+# also carries:
+#   - setuptools, which upstream does not pin. The value is epoxy's, 81.0.0, for the
+#     ceiling the NOTE above gives -- below 82, which deleted pkg_resources, because
+#     any --no-build-isolation install into this venv builds against this setuptools.
+#     The sdists that ceiling was for now ship wheels: every XStatic package 2026.1
+#     pins has one. Whether anything else horizon 2026.1 pulls in still needs
+#     pkg_resources is for horizon's move to settle; until then the venv starts from
+#     the value epoxy runs on.
+#   - Django, 4.2.28 upstream, raised to 4.2.30 as in the epoxy file (#578): 4.2.29
+#     and 4.2.30 are security releases of the 4.2 LTS line.
 
 # install the openstack cli inside the python 3.12 virtual environment
 #
