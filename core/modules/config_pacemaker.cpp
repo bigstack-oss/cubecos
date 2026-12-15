@@ -116,6 +116,16 @@ SetupCluster(const bool enabled, const bool ha, std::string sharedId, const std:
                        "manage_northd=yes master_ip=%s listen_on_master_ip_only=yes promotable", sharedId.c_str());
         HexUtilSystemF(0, 0, "pcs resource update ovndb_servers listen_on_master_ip_only=yes");
         HexUtilSystemF(0, 0, "pcs resource meta ovndb_servers-clone notify=true clone-max=%lu", hosts.size());
+        // Cluster nodes only. The prefers below raise the control nodes' scores but leave every
+        // other node at 0, and clone-max asks for a copy per control node: while one is down,
+        // banned or still booting, pacemaker starts the missing copy on a pacemaker remote node,
+        // a compute node, which then replicates the NB and SB databases into its /etc/ovn and
+        // keeps them after the copy moves back (#2530). #kind is cluster, remote or container,
+        // so with this rule the copy stays stopped instead. Re-runs on the master during an
+        // upgrade add it to a cluster that predates it; the fixed id keeps it to one rule, a
+        // second add failing on the id as the creates above do.
+        HexUtilSystemF(0, 0, "pcs constraint location ovndb_servers-clone rule "
+                       "constraint-id=location-ovndb_servers-clone-cluster-nodes score=-INFINITY '#kind' ne cluster");
         HexUtilSystemF(0, 0, "pcs constraint order start vip then promote ovndb_servers-clone");
         HexUtilSystemF(0, 0, "pcs constraint colocation add promoted ovndb_servers-clone with vip");
 
