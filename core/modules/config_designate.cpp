@@ -33,7 +33,8 @@
 static const char USER[] = "designate";
 static const char GROUP[] = "designate";
 
-// worker processes per designate service, designate-api's uWSGI instance included
+// worker processes per designate service other than the api, which uWSGI serves with as
+// many processes as nova-api's (WriteUwsgiConf)
 static const char WORKERS[] = "1";
 
 // named config
@@ -399,13 +400,15 @@ UpdateSharedId(std::string sharedId)
 
 // uWSGI binds the API port itself, on the address [service:api] listen names (UpdateMyIp),
 // so haproxy's designate_api backend and the endpoints still reach the same address and
-// port. The ini file is static otherwise; the address is per node, so it is rendered at
-// commit.
+// port. Each uWSGI process serves one request at a time, so the process count is the
+// API's concurrency, and it takes the control-node worker count config_nova.cpp gives
+// nova-api. The ini file is static otherwise; the address and the count are per node,
+// so it is rendered at commit.
 static bool
-WriteUwsgiConf(const std::string& myip)
+WriteUwsgiConf(const std::string& myip, const std::string& workers)
 {
     if (HexUtilSystemF(0, 0, "sed -e \"s/@BIND_ADDR@/%s/\" -e \"s/@WORKERS@/%s/\" %s > %s",
-                       myip.c_str(), WORKERS, API_UWSGI_IN, API_UWSGI) != 0) {
+                       myip.c_str(), workers.c_str(), API_UWSGI_IN, API_UWSGI) != 0) {
         HexLogError("failed to update %s", API_UWSGI);
         return false;
     }
@@ -682,7 +685,7 @@ Commit(bool modified, int dryLevel)
         WriteConfig(CONF, SB_SEC_WFMT, '=', cfg);
 
         if (IsControl(s_eCubeRole))
-            WriteUwsgiConf(myip);
+            WriteUwsgiConf(myip, std::to_string(GetControlWorkers(IsConverged(s_eCubeRole), IsEdge(s_eCubeRole))));
     }
 
     // Service Setup (keystone service must be running)
