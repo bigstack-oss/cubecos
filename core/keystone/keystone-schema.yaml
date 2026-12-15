@@ -1,5 +1,8 @@
 deprecated_options:
   DEFAULT:
+  - name: rpc_thread_pool_size
+    replacement_group: DEFAULT
+    replacement_name: executor_thread_pool_size
   - name: log_config
     replacement_group: DEFAULT
     replacement_name: log-config-append
@@ -9,15 +12,6 @@ deprecated_options:
   - name: logdir
     replacement_group: DEFAULT
     replacement_name: log-dir
-  - name: rpc_thread_pool_size
-    replacement_group: DEFAULT
-    replacement_name: executor_thread_pool_size
-  - name: osapi_max_request_body_size
-    replacement_group: oslo_middleware
-    replacement_name: max_request_body_size
-  - name: max_request_body_size
-    replacement_group: oslo_middleware
-    replacement_name: max_request_body_size
   assignment:
   - name: caching
     replacement_group: resource
@@ -28,16 +22,35 @@ deprecated_options:
   - name: list_limit
     replacement_group: resource
     replacement_name: list_limit
+  cache:
+  - name: memcache_username
+    replacement_group: cache
+    replacement_name: username
+  - name: redis_username
+    replacement_group: cache
+    replacement_name: username
+  - name: memcache_password
+    replacement_group: cache
+    replacement_name: password
+  - name: redis_password
+    replacement_group: cache
+    replacement_name: password
+  - name: memcache_socket_timeout
+    replacement_group: cache
+    replacement_name: socket_timeout
+  - name: redis_socket_timeout
+    replacement_group: cache
+    replacement_name: socket_timeout
+  - name: hashclient_retry_delay
+    replacement_group: cache
+    replacement_name: hashclient_retry_timeout
+  - name: dead_timeout
+    replacement_group: cache
+    replacement_name: hashclient_dead_timeout
   oslo_messaging_rabbit:
   - name: kombu_reconnect_timeout
     replacement_group: oslo_messaging_rabbit
     replacement_name: kombu_missing_consumer_retry_timeout
-  - name: rabbit_quroum_max_memory_length
-    replacement_group: oslo_messaging_rabbit
-    replacement_name: rabbit_quorum_max_memory_length
-  - name: rabbit_quroum_max_memory_bytes
-    replacement_group: oslo_messaging_rabbit
-    replacement_name: rabbit_quorum_max_memory_bytes
   profiler:
   - name: profiler_enabled
     replacement_group: profiler
@@ -49,7 +62,7 @@ deprecated_options:
 generator_options:
   config_dir: []
   config_file:
-  - /tmp/keystone-gen/config-generator.conf
+  - /tmp/gen/config-generator.conf
   config_source: []
   format_: yaml
   minimal: false
@@ -62,7 +75,7 @@ generator_options:
   - oslo.db
   - oslo.middleware
   - osprofiler
-  output_file: /tmp/keystone-gen/keystone-schema.yaml
+  output_file: /tmp/gen/keystone-schema.yaml
   shell_completion: null
   summarize: false
   wrap_width: 79
@@ -75,24 +88,74 @@ options:
     opts:
     - advanced: false
       choices: []
-      default: null
+      default: 64
       deprecated_for_removal: false
-      deprecated_opts: []
+      deprecated_opts:
+      - group: DEFAULT
+        name: rpc_thread_pool_size
       deprecated_reason: null
       deprecated_since: null
-      dest: admin_token
-      help: Using this feature is *NOT* recommended. Instead, use the `keystone-manage
-        bootstrap` command. The value of this option is treated as a "shared secret"
-        that can be used to bootstrap Keystone through the API. This "token" does
-        not represent a user (it has no identity), and carries no explicit authorization
-        (it effectively bypasses most authorization checks). If set to `None`, the
-        value is ignored and the `admin_token` middleware is effectively disabled.
+      dest: executor_thread_pool_size
+      help: Size of executor thread pool when executor is threading or eventlet.
       max: null
       metavar: null
       min: null
       mutable: false
-      name: admin_token
-      namespace: keystone
+      name: executor_thread_pool_size
+      namespace: oslo.messaging
+      positional: false
+      required: false
+      sample_default: null
+      secret: false
+      short: null
+      type: integer value
+    - advanced: false
+      choices: []
+      default: 60
+      deprecated_for_removal: false
+      deprecated_opts: []
+      deprecated_reason: null
+      deprecated_since: null
+      dest: rpc_response_timeout
+      help: Seconds to wait for a response from a call.
+      max: null
+      metavar: null
+      min: null
+      mutable: false
+      name: rpc_response_timeout
+      namespace: oslo.messaging
+      positional: false
+      required: false
+      sample_default: null
+      secret: false
+      short: null
+      type: integer value
+    - advanced: false
+      choices: []
+      default: rabbit://
+      deprecated_for_removal: false
+      deprecated_opts: []
+      deprecated_reason: null
+      deprecated_since: null
+      dest: transport_url
+      help: 'The network address and optional user credentials for connecting to the
+        messaging backend, in URL format. The expected format is:
+
+
+        driver://[user:pass@]host:port[,[userN:passN@]hostN:portN]/virtual_host?query
+
+
+        Example: rabbit://rabbitmq:password@127.0.0.1:5672//
+
+
+        For full details on the fields in the URL see the documentation of oslo_messaging.TransportURL
+        at https://docs.openstack.org/oslo.messaging/latest/reference/transport.html'
+      max: null
+      metavar: null
+      min: null
+      mutable: false
+      name: transport_url
+      namespace: oslo.messaging
       positional: false
       required: false
       sample_default: null
@@ -101,241 +164,20 @@ options:
       type: string value
     - advanced: false
       choices: []
-      default: null
+      default: keystone
       deprecated_for_removal: false
       deprecated_opts: []
       deprecated_reason: null
       deprecated_since: null
-      dest: public_endpoint
-      help: 'The base public endpoint URL for Keystone that is advertised to clients
-        (NOTE: this does NOT affect how Keystone listens for connections). Defaults
-        to the base host URL of the request. For example, if keystone receives a request
-        to `http://server:5000/v3/users`, then this will option will be automatically
-        treated as `http://server:5000`. You should only need to set option if either
-        the value of the base URL contains a path that keystone does not automatically
-        infer (`/prefix/v3`), or if the endpoint should be found on a different host.'
+      dest: control_exchange
+      help: The default exchange under which topics are scoped. May be overridden
+        by an exchange name specified in the transport_url option.
       max: null
       metavar: null
       min: null
       mutable: false
-      name: public_endpoint
-      namespace: keystone
-      positional: false
-      required: false
-      sample_default: null
-      secret: false
-      short: null
-      type: uri value
-    - advanced: false
-      choices: []
-      default: 5
-      deprecated_for_removal: false
-      deprecated_opts: []
-      deprecated_reason: null
-      deprecated_since: null
-      dest: max_project_tree_depth
-      help: 'Maximum depth of the project hierarchy, excluding the project acting
-        as a domain at the top of the hierarchy. WARNING: Setting it to a large value
-        may adversely impact performance.'
-      max: null
-      metavar: null
-      min: null
-      mutable: false
-      name: max_project_tree_depth
-      namespace: keystone
-      positional: false
-      required: false
-      sample_default: null
-      secret: false
-      short: null
-      type: integer value
-    - advanced: false
-      choices: []
-      default: 64
-      deprecated_for_removal: true
-      deprecated_opts: []
-      deprecated_reason: This option has had no effect.
-      deprecated_since: '2025.1'
-      dest: max_param_size
-      help: Limit the sizes of user & project ID/names.
-      max: null
-      metavar: null
-      min: null
-      mutable: false
-      name: max_param_size
-      namespace: keystone
-      positional: false
-      required: false
-      sample_default: null
-      secret: false
-      short: null
-      type: integer value
-    - advanced: false
-      choices: []
-      default: 255
-      deprecated_for_removal: false
-      deprecated_opts: []
-      deprecated_reason: null
-      deprecated_since: null
-      dest: max_token_size
-      help: Similar to `[DEFAULT] max_param_size`, but provides an exception for token
-        values. With Fernet tokens, this can be set as low as 255.
-      max: null
-      metavar: null
-      min: null
-      mutable: false
-      name: max_token_size
-      namespace: keystone
-      positional: false
-      required: false
-      sample_default: null
-      secret: false
-      short: null
-      type: integer value
-    - advanced: false
-      choices: []
-      default: null
-      deprecated_for_removal: false
-      deprecated_opts: []
-      deprecated_reason: null
-      deprecated_since: null
-      dest: list_limit
-      help: The maximum number of entities that will be returned in a collection.
-        This global limit may be then overridden for a specific driver, by specifying
-        a list_limit in the appropriate section (for example, `[assignment]`). No
-        limit is set by default. In larger deployments, it is recommended that you
-        set this to a reasonable number to prevent operations like listing all users
-        and projects from placing an unnecessary load on the system.
-      max: null
-      metavar: null
-      min: null
-      mutable: false
-      name: list_limit
-      namespace: keystone
-      positional: false
-      required: false
-      sample_default: null
-      secret: false
-      short: null
-      type: integer value
-    - advanced: false
-      choices: []
-      default: 1000
-      deprecated_for_removal: false
-      deprecated_opts: []
-      deprecated_reason: null
-      deprecated_since: null
-      dest: max_db_limit
-      help: As a query can potentially return many thousands of items, you can limit
-        the maximum number of items in a single response by setting this option. While
-        `list_limit` is used to set the default page size this parameter sets global
-        maximum that cannot be exceded.
-      max: null
-      metavar: null
-      min: 0
-      mutable: false
-      name: max_db_limit
-      namespace: keystone
-      positional: false
-      required: false
-      sample_default: null
-      secret: false
-      short: null
-      type: integer value
-    - advanced: false
-      choices: []
-      default: false
-      deprecated_for_removal: false
-      deprecated_opts: []
-      deprecated_reason: null
-      deprecated_since: null
-      dest: strict_password_check
-      help: If set to true, strict password length checking is performed for password
-        manipulation. If a password exceeds the maximum length, the operation will
-        fail with an HTTP 403 Forbidden error. If set to false, passwords are automatically
-        truncated to the maximum length.
-      max: null
-      metavar: null
-      min: null
-      mutable: false
-      name: strict_password_check
-      namespace: keystone
-      positional: false
-      required: false
-      sample_default: null
-      secret: false
-      short: null
-      type: boolean value
-    - advanced: false
-      choices: []
-      default: false
-      deprecated_for_removal: false
-      deprecated_opts: []
-      deprecated_reason: null
-      deprecated_since: null
-      dest: insecure_debug
-      help: If set to true, then the server will return information in HTTP responses
-        that may allow an unauthenticated or authenticated user to get more information
-        than normal, such as additional details about why authentication failed. This
-        may be useful for debugging but is insecure.
-      max: null
-      metavar: null
-      min: null
-      mutable: false
-      name: insecure_debug
-      namespace: keystone
-      positional: false
-      required: false
-      sample_default: null
-      secret: false
-      short: null
-      type: boolean value
-    - advanced: false
-      choices: []
-      default: null
-      deprecated_for_removal: false
-      deprecated_opts: []
-      deprecated_reason: null
-      deprecated_since: null
-      dest: default_publisher_id
-      help: Default `publisher_id` for outgoing notifications. If left undefined,
-        Keystone will default to using the server's host name.
-      max: null
-      metavar: null
-      min: null
-      mutable: false
-      name: default_publisher_id
-      namespace: keystone
-      positional: false
-      required: false
-      sample_default: null
-      secret: false
-      short: null
-      type: string value
-    - advanced: false
-      choices:
-      - - basic
-        - null
-      - - cadf
-        - null
-      default: cadf
-      deprecated_for_removal: false
-      deprecated_opts: []
-      deprecated_reason: null
-      deprecated_since: null
-      dest: notification_format
-      help: Define the notification format for identity service events. A `basic`
-        notification only has information about the resource being operated on. A
-        `cadf` notification has the same information, as well as information about
-        the initiator of the event. The `cadf` option is entirely backwards compatible
-        with the `basic` option, but is fully CADF-compliant, and is recommended for
-        auditing use cases.
-      max: null
-      metavar: null
-      min: null
-      mutable: false
-      name: notification_format
-      namespace: keystone
+      name: control_exchange
+      namespace: oslo.messaging
       positional: false
       required: false
       sample_default: null
@@ -344,34 +186,25 @@ options:
       type: string value
     - advanced: false
       choices: []
-      default:
-      - identity.authenticate.success
-      - identity.authenticate.pending
+      default: false
       deprecated_for_removal: false
       deprecated_opts: []
       deprecated_reason: null
       deprecated_since: null
-      dest: notification_opt_out
-      help: 'You can reduce the number of notifications keystone emits by explicitly
-        opting out. Keystone will not emit notifications that match the patterns expressed
-        in this list. Values are expected to be in the form of `identity.<resource_type>.<operation>`.
-        By default, all notifications related to authentication are automatically
-        suppressed. This field can be set multiple times in order to opt-out of multiple
-        notification topics. For example, the following suppresses notifications describing
-        user creation or successful authentication events: notification_opt_out=identity.user.create
-        notification_opt_out=identity.authenticate.success'
+      dest: rpc_ping_enabled
+      help: Add an endpoint to answer to ping calls. Endpoint is named oslo_rpc_server_ping
       max: null
       metavar: null
       min: null
       mutable: false
-      name: notification_opt_out
-      namespace: keystone
+      name: rpc_ping_enabled
+      namespace: oslo.messaging
       positional: false
       required: false
       sample_default: null
       secret: false
       short: null
-      type: multi valued
+      type: boolean value
     - advanced: false
       choices: []
       default: false
@@ -493,31 +326,6 @@ options:
       secret: false
       short: null
       type: string value
-    - advanced: false
-      choices: []
-      default: false
-      deprecated_for_removal: true
-      deprecated_opts: []
-      deprecated_reason: This function is known to have bene broken for long time,
-        and depends on the unmaintained library
-      deprecated_since: null
-      dest: watch_log_file
-      help: Uses logging handler designed to watch file system. When log file is moved
-        or removed this handler will open a new log file with specified path instantaneously.
-        It makes sense only if log_file option is specified and Linux platform is
-        used. This option is ignored if log_config_append is set.
-      max: null
-      metavar: null
-      min: null
-      mutable: false
-      name: watch-log-file
-      namespace: oslo.log
-      positional: false
-      required: false
-      sample_default: null
-      secret: false
-      short: null
-      type: boolean value
     - advanced: false
       choices: []
       default: false
@@ -893,9 +701,7 @@ options:
       choices: []
       default:
       - amqp=WARN
-      - amqplib=WARN
       - boto=WARN
-      - qpid=WARN
       - sqlalchemy=WARN
       - suds=INFO
       - oslo.messaging=INFO
@@ -1096,74 +902,24 @@ options:
       type: boolean value
     - advanced: false
       choices: []
-      default: 64
-      deprecated_for_removal: false
-      deprecated_opts:
-      - group: DEFAULT
-        name: rpc_thread_pool_size
-      deprecated_reason: null
-      deprecated_since: null
-      dest: executor_thread_pool_size
-      help: Size of executor thread pool when executor is threading or eventlet.
-      max: null
-      metavar: null
-      min: null
-      mutable: false
-      name: executor_thread_pool_size
-      namespace: oslo.messaging
-      positional: false
-      required: false
-      sample_default: null
-      secret: false
-      short: null
-      type: integer value
-    - advanced: false
-      choices: []
-      default: 60
+      default: null
       deprecated_for_removal: false
       deprecated_opts: []
       deprecated_reason: null
       deprecated_since: null
-      dest: rpc_response_timeout
-      help: Seconds to wait for a response from a call.
+      dest: admin_token
+      help: Using this feature is *NOT* recommended. Instead, use the `keystone-manage
+        bootstrap` command. The value of this option is treated as a "shared secret"
+        that can be used to bootstrap Keystone through the API. This "token" does
+        not represent a user (it has no identity), and carries no explicit authorization
+        (it effectively bypasses most authorization checks). If set to `None`, the
+        value is ignored and the `admin_token` middleware is effectively disabled.
       max: null
       metavar: null
       min: null
       mutable: false
-      name: rpc_response_timeout
-      namespace: oslo.messaging
-      positional: false
-      required: false
-      sample_default: null
-      secret: false
-      short: null
-      type: integer value
-    - advanced: false
-      choices: []
-      default: rabbit://
-      deprecated_for_removal: false
-      deprecated_opts: []
-      deprecated_reason: null
-      deprecated_since: null
-      dest: transport_url
-      help: 'The network address and optional user credentials for connecting to the
-        messaging backend, in URL format. The expected format is:
-
-
-        driver://[user:pass@]host:port[,[userN:passN@]hostN:portN]/virtual_host?query
-
-
-        Example: rabbit://rabbitmq:password@127.0.0.1:5672//
-
-
-        For full details on the fields in the URL see the documentation of oslo_messaging.TransportURL
-        at https://docs.openstack.org/oslo.messaging/latest/reference/transport.html'
-      max: null
-      metavar: null
-      min: null
-      mutable: false
-      name: transport_url
-      namespace: oslo.messaging
+      name: admin_token
+      namespace: keystone
       positional: false
       required: false
       sample_default: null
@@ -1172,20 +928,241 @@ options:
       type: string value
     - advanced: false
       choices: []
-      default: keystone
+      default: null
       deprecated_for_removal: false
       deprecated_opts: []
       deprecated_reason: null
       deprecated_since: null
-      dest: control_exchange
-      help: The default exchange under which topics are scoped. May be overridden
-        by an exchange name specified in the transport_url option.
+      dest: public_endpoint
+      help: 'The base public endpoint URL for Keystone that is advertised to clients
+        (NOTE: this does NOT affect how Keystone listens for connections). Defaults
+        to the base host URL of the request. For example, if keystone receives a request
+        to `http://server:5000/v3/users`, then this will option will be automatically
+        treated as `http://server:5000`. You should only need to set option if either
+        the value of the base URL contains a path that keystone does not automatically
+        infer (`/prefix/v3`), or if the endpoint should be found on a different host.'
       max: null
       metavar: null
       min: null
       mutable: false
-      name: control_exchange
-      namespace: oslo.messaging
+      name: public_endpoint
+      namespace: keystone
+      positional: false
+      required: false
+      sample_default: null
+      secret: false
+      short: null
+      type: uri value
+    - advanced: false
+      choices: []
+      default: 5
+      deprecated_for_removal: false
+      deprecated_opts: []
+      deprecated_reason: null
+      deprecated_since: null
+      dest: max_project_tree_depth
+      help: 'Maximum depth of the project hierarchy, excluding the project acting
+        as a domain at the top of the hierarchy. WARNING: Setting it to a large value
+        may adversely impact performance.'
+      max: null
+      metavar: null
+      min: null
+      mutable: false
+      name: max_project_tree_depth
+      namespace: keystone
+      positional: false
+      required: false
+      sample_default: null
+      secret: false
+      short: null
+      type: integer value
+    - advanced: false
+      choices: []
+      default: 64
+      deprecated_for_removal: true
+      deprecated_opts: []
+      deprecated_reason: This option has had no effect.
+      deprecated_since: '2025.1'
+      dest: max_param_size
+      help: Limit the sizes of user & project ID/names.
+      max: null
+      metavar: null
+      min: null
+      mutable: false
+      name: max_param_size
+      namespace: keystone
+      positional: false
+      required: false
+      sample_default: null
+      secret: false
+      short: null
+      type: integer value
+    - advanced: false
+      choices: []
+      default: 255
+      deprecated_for_removal: false
+      deprecated_opts: []
+      deprecated_reason: null
+      deprecated_since: null
+      dest: max_token_size
+      help: Similar to `[DEFAULT] max_param_size`, but provides an exception for token
+        values. With Fernet tokens, this can be set as low as 255.
+      max: null
+      metavar: null
+      min: null
+      mutable: false
+      name: max_token_size
+      namespace: keystone
+      positional: false
+      required: false
+      sample_default: null
+      secret: false
+      short: null
+      type: integer value
+    - advanced: false
+      choices: []
+      default: null
+      deprecated_for_removal: false
+      deprecated_opts: []
+      deprecated_reason: null
+      deprecated_since: null
+      dest: list_limit
+      help: The maximum number of entities that will be returned in a collection.
+        This global limit may be then overridden for a specific driver, by specifying
+        a list_limit in the appropriate section (for example, `[assignment]`). No
+        limit is set by default. In larger deployments, it is recommended that you
+        set this to a reasonable number to prevent operations like listing all users
+        and projects from placing an unnecessary load on the system.
+      max: null
+      metavar: null
+      min: null
+      mutable: false
+      name: list_limit
+      namespace: keystone
+      positional: false
+      required: false
+      sample_default: null
+      secret: false
+      short: null
+      type: integer value
+    - advanced: false
+      choices: []
+      default: 1000
+      deprecated_for_removal: false
+      deprecated_opts: []
+      deprecated_reason: null
+      deprecated_since: null
+      dest: max_db_limit
+      help: As a query can potentially return many thousands of items, you can limit
+        the maximum number of items in a single response by setting this option. While
+        `list_limit` is used to set the default page size this parameter sets global
+        maximum that cannot be exceded.
+      max: null
+      metavar: null
+      min: 0
+      mutable: false
+      name: max_db_limit
+      namespace: keystone
+      positional: false
+      required: false
+      sample_default: null
+      secret: false
+      short: null
+      type: integer value
+    - advanced: false
+      choices: []
+      default: false
+      deprecated_for_removal: false
+      deprecated_opts: []
+      deprecated_reason: null
+      deprecated_since: null
+      dest: strict_password_check
+      help: If set to true, strict password length checking is performed for password
+        manipulation. If a password exceeds the maximum length, the operation will
+        fail with an HTTP 403 Forbidden error. If set to false, passwords are automatically
+        truncated to the maximum length.
+      max: null
+      metavar: null
+      min: null
+      mutable: false
+      name: strict_password_check
+      namespace: keystone
+      positional: false
+      required: false
+      sample_default: null
+      secret: false
+      short: null
+      type: boolean value
+    - advanced: false
+      choices: []
+      default: false
+      deprecated_for_removal: false
+      deprecated_opts: []
+      deprecated_reason: null
+      deprecated_since: null
+      dest: insecure_debug
+      help: If set to true, then the server will return information in HTTP responses
+        that may allow an unauthenticated or authenticated user to get more information
+        than normal, such as additional details about why authentication failed. This
+        may be useful for debugging but is insecure.
+      max: null
+      metavar: null
+      min: null
+      mutable: false
+      name: insecure_debug
+      namespace: keystone
+      positional: false
+      required: false
+      sample_default: null
+      secret: false
+      short: null
+      type: boolean value
+    - advanced: false
+      choices: []
+      default: null
+      deprecated_for_removal: false
+      deprecated_opts: []
+      deprecated_reason: null
+      deprecated_since: null
+      dest: default_publisher_id
+      help: Default `publisher_id` for outgoing notifications. If left undefined,
+        Keystone will default to using the server's host name.
+      max: null
+      metavar: null
+      min: null
+      mutable: false
+      name: default_publisher_id
+      namespace: keystone
+      positional: false
+      required: false
+      sample_default: null
+      secret: false
+      short: null
+      type: string value
+    - advanced: false
+      choices:
+      - - basic
+        - null
+      - - cadf
+        - null
+      default: cadf
+      deprecated_for_removal: false
+      deprecated_opts: []
+      deprecated_reason: null
+      deprecated_since: null
+      dest: notification_format
+      help: Define the notification format for identity service events. A `basic`
+        notification only has information about the resource being operated on. A
+        `cadf` notification has the same information, as well as information about
+        the initiator of the event. The `cadf` option is entirely backwards compatible
+        with the `basic` option, but is fully CADF-compliant, and is recommended for
+        auditing use cases.
+      max: null
+      metavar: null
+      min: null
+      mutable: false
+      name: notification_format
+      namespace: keystone
       positional: false
       required: false
       sample_default: null
@@ -1194,44 +1171,45 @@ options:
       type: string value
     - advanced: false
       choices: []
-      default: false
+      default:
+      - identity.authenticate.success
+      - identity.authenticate.pending
       deprecated_for_removal: false
       deprecated_opts: []
       deprecated_reason: null
       deprecated_since: null
-      dest: rpc_ping_enabled
-      help: Add an endpoint to answer to ping calls. Endpoint is named oslo_rpc_server_ping
+      dest: notification_opt_out
+      help: 'You can reduce the number of notifications keystone emits by explicitly
+        opting out. Keystone will not emit notifications that match the patterns expressed
+        in this list. Values are expected to be in the form of `identity.<resource_type>.<operation>`.
+        By default, all notifications related to authentication are automatically
+        suppressed. This field can be set multiple times in order to opt-out of multiple
+        notification topics. For example, the following suppresses notifications describing
+        user creation or successful authentication events: notification_opt_out=identity.user.create
+        notification_opt_out=identity.authenticate.success'
       max: null
       metavar: null
       min: null
       mutable: false
-      name: rpc_ping_enabled
-      namespace: oslo.messaging
+      name: notification_opt_out
+      namespace: keystone
       positional: false
       required: false
       sample_default: null
       secret: false
       short: null
-      type: boolean value
+      type: multi valued
     standard_opts:
-    - admin_token
-    - public_endpoint
-    - max_project_tree_depth
-    - max_param_size
-    - max_token_size
-    - list_limit
-    - max_db_limit
-    - strict_password_check
-    - insecure_debug
-    - default_publisher_id
-    - notification_format
-    - notification_opt_out
+    - executor_thread_pool_size
+    - rpc_response_timeout
+    - transport_url
+    - control_exchange
+    - rpc_ping_enabled
     - debug
     - log-config-append
     - log-date-format
     - log-file
     - log-dir
-    - watch-log-file
     - use-syslog
     - use-journal
     - syslog-log-facility
@@ -1256,11 +1234,18 @@ options:
     - rate_limit_burst
     - rate_limit_except_level
     - fatal_deprecations
-    - executor_thread_pool_size
-    - rpc_response_timeout
-    - transport_url
-    - control_exchange
-    - rpc_ping_enabled
+    - admin_token
+    - public_endpoint
+    - max_project_tree_depth
+    - max_param_size
+    - max_token_size
+    - list_limit
+    - max_db_limit
+    - strict_password_check
+    - insecure_debug
+    - default_publisher_id
+    - notification_format
+    - notification_opt_out
   api:
     driver_option: ''
     driver_opts: {}
@@ -1789,8 +1774,6 @@ options:
         - null
       - - oslo_cache.dict
         - null
-      - - oslo_cache.mongo
-        - null
       - - oslo_cache.etcd3gw
         - null
       - - dogpile.cache.pymemcache
@@ -1938,7 +1921,7 @@ options:
         dependent on Memcached.If ``dogpile.cache.memcached`` or ``oslo_cache.memcache_pool``
         is used and a given host refer to an IPv6 or a given domain refer to IPv6
         then you should prefix the given address with the address family (``inet6``)
-        (e.g ``inet6[::1]:11211``, ``inet6:[fd12:3456:789a:1::1]:11211``, ``inet6:[controller-0.internalapi]:11211``).
+        (e.g ``inet6:[::1]:11211``, ``inet6:[fd12:3456:789a:1::1]:11211``, ``inet6:[controller-0.internalapi]:11211``).
         If the address family is not given then these backends will use the default
         ``inet`` address family which corresponds to IPv4
       max: null
@@ -1975,28 +1958,6 @@ options:
       secret: false
       short: null
       type: integer value
-    - advanced: false
-      choices: []
-      default: 1.0
-      deprecated_for_removal: false
-      deprecated_opts: []
-      deprecated_reason: null
-      deprecated_since: null
-      dest: memcache_socket_timeout
-      help: Timeout in seconds for every call to a server. (dogpile.cache.memcache
-        and oslo_cache.memcache_pool backends only).
-      max: null
-      metavar: null
-      min: null
-      mutable: false
-      name: memcache_socket_timeout
-      namespace: oslo.cache
-      positional: false
-      required: false
-      sample_default: null
-      secret: false
-      short: null
-      type: floating point value
     - advanced: false
       choices: []
       default: 10
@@ -2109,48 +2070,6 @@ options:
       type: boolean value
     - advanced: false
       choices: []
-      default: null
-      deprecated_for_removal: false
-      deprecated_opts: []
-      deprecated_reason: null
-      deprecated_since: null
-      dest: memcache_username
-      help: the user name for the memcached which SASL enabled
-      max: null
-      metavar: null
-      min: null
-      mutable: false
-      name: memcache_username
-      namespace: oslo.cache
-      positional: false
-      required: false
-      sample_default: null
-      secret: false
-      short: null
-      type: string value
-    - advanced: false
-      choices: []
-      default: null
-      deprecated_for_removal: false
-      deprecated_opts: []
-      deprecated_reason: null
-      deprecated_since: null
-      dest: memcache_password
-      help: the password for the memcached which SASL enabled
-      max: null
-      metavar: null
-      min: null
-      mutable: false
-      name: memcache_password
-      namespace: oslo.cache
-      positional: false
-      required: false
-      sample_default: null
-      secret: true
-      short: null
-      type: string value
-    - advanced: false
-      choices: []
       default: localhost:6379
       deprecated_for_removal: false
       deprecated_opts: []
@@ -2193,48 +2112,6 @@ options:
       type: integer value
     - advanced: false
       choices: []
-      default: null
-      deprecated_for_removal: false
-      deprecated_opts: []
-      deprecated_reason: null
-      deprecated_since: null
-      dest: redis_username
-      help: the user name for redis
-      max: null
-      metavar: null
-      min: null
-      mutable: false
-      name: redis_username
-      namespace: oslo.cache
-      positional: false
-      required: false
-      sample_default: null
-      secret: false
-      short: null
-      type: string value
-    - advanced: false
-      choices: []
-      default: null
-      deprecated_for_removal: false
-      deprecated_opts: []
-      deprecated_reason: null
-      deprecated_since: null
-      dest: redis_password
-      help: the password for redis
-      max: null
-      metavar: null
-      min: null
-      mutable: false
-      name: redis_password
-      namespace: oslo.cache
-      positional: false
-      required: false
-      sample_default: null
-      secret: true
-      short: null
-      type: string value
-    - advanced: false
-      choices: []
       default:
       - localhost:26379
       deprecated_for_removal: false
@@ -2257,28 +2134,6 @@ options:
       type: list value
     - advanced: false
       choices: []
-      default: 1.0
-      deprecated_for_removal: false
-      deprecated_opts: []
-      deprecated_reason: null
-      deprecated_since: null
-      dest: redis_socket_timeout
-      help: Timeout in seconds for every call to a server. (dogpile.cache.redis and
-        dogpile.cache.redis_sentinel backends only).
-      max: null
-      metavar: null
-      min: null
-      mutable: false
-      name: redis_socket_timeout
-      namespace: oslo.cache
-      positional: false
-      required: false
-      sample_default: null
-      secret: false
-      short: null
-      type: floating point value
-    - advanced: false
-      choices: []
       default: mymaster
       deprecated_for_removal: false
       deprecated_opts: []
@@ -2296,6 +2151,56 @@ options:
       required: false
       sample_default: null
       secret: false
+      short: null
+      type: string value
+    - advanced: false
+      choices: []
+      default: null
+      deprecated_for_removal: false
+      deprecated_opts:
+      - group: cache
+        name: memcache_username
+      - group: cache
+        name: redis_username
+      deprecated_reason: null
+      deprecated_since: null
+      dest: username
+      help: the user name for authentication to backend.
+      max: null
+      metavar: null
+      min: null
+      mutable: false
+      name: username
+      namespace: oslo.cache
+      positional: false
+      required: false
+      sample_default: null
+      secret: false
+      short: null
+      type: string value
+    - advanced: false
+      choices: []
+      default: null
+      deprecated_for_removal: false
+      deprecated_opts:
+      - group: cache
+        name: memcache_password
+      - group: cache
+        name: redis_password
+      deprecated_reason: null
+      deprecated_since: null
+      dest: password
+      help: the password for authentication to backend.
+      max: null
+      metavar: null
+      min: null
+      mutable: false
+      name: password
+      namespace: oslo.cache
+      positional: false
+      required: false
+      sample_default: null
+      secret: true
       short: null
       type: string value
     - advanced: false
@@ -2417,6 +2322,33 @@ options:
       type: string value
     - advanced: false
       choices: []
+      default: 1.0
+      deprecated_for_removal: false
+      deprecated_opts:
+      - group: cache
+        name: memcache_socket_timeout
+      - group: cache
+        name: redis_socket_timeout
+      deprecated_reason: null
+      deprecated_since: null
+      dest: socket_timeout
+      help: Timeout in seconds for every call to a server. Currently supported by
+        ``dogpile.cache.memcache``, ``oslo_cache.memcache_pool``, ``dogpile.cache.redis``
+        and ``dogpile.cache.redis_sentinel``.
+      max: null
+      metavar: null
+      min: null
+      mutable: false
+      name: socket_timeout
+      namespace: oslo.cache
+      positional: false
+      required: false
+      sample_default: null
+      secret: false
+      short: null
+      type: floating point value
+    - advanced: false
+      choices: []
       default: false
       deprecated_for_removal: false
       deprecated_opts: []
@@ -2512,7 +2444,7 @@ options:
       dest: enable_retry_client
       help: Enable retry client mechanisms to handle failure. Those mechanisms can
         be used to wrap all kind of pymemcache clients. The wrapper allows you to
-        define how many attempts to make and how long to wait between attemots.
+        define how many attempts to make and how long to wait between attempts.
       max: null
       metavar: null
       min: null
@@ -2593,17 +2525,19 @@ options:
       choices: []
       default: 1
       deprecated_for_removal: false
-      deprecated_opts: []
+      deprecated_opts:
+      - group: cache
+        name: hashclient_retry_delay
       deprecated_reason: null
       deprecated_since: null
-      dest: hashclient_retry_delay
+      dest: hashclient_retry_timeout
       help: Time in seconds that should pass between retry attempts in the HashClient's
         internal mechanisms.
       max: null
       metavar: null
       min: null
       mutable: false
-      name: hashclient_retry_delay
+      name: hashclient_retry_timeout
       namespace: oslo.cache
       positional: false
       required: false
@@ -2615,17 +2549,19 @@ options:
       choices: []
       default: 60
       deprecated_for_removal: false
-      deprecated_opts: []
+      deprecated_opts:
+      - group: cache
+        name: dead_timeout
       deprecated_reason: null
       deprecated_since: null
-      dest: dead_timeout
+      dest: hashclient_dead_timeout
       help: Time in seconds before attempting to add a node back in the pool in the
         HashClient's internal mechanisms.
       max: null
       metavar: null
       min: null
       mutable: false
-      name: dead_timeout
+      name: hashclient_dead_timeout
       namespace: oslo.cache
       positional: false
       required: false
@@ -2636,9 +2572,10 @@ options:
     - advanced: false
       choices: []
       default: false
-      deprecated_for_removal: false
+      deprecated_for_removal: true
       deprecated_opts: []
-      deprecated_reason: null
+      deprecated_reason: FIPS_mode_set API was removed in OpenSSL 3.0.0. This option
+        has no effect now.
       deprecated_since: null
       dest: enforce_fips_mode
       help: Global toggle for enforcing the OpenSSL FIPS mode. This feature requires
@@ -2670,26 +2607,23 @@ options:
     - debug_cache_backend
     - memcache_servers
     - memcache_dead_retry
-    - memcache_socket_timeout
     - memcache_pool_maxsize
     - memcache_pool_unused_timeout
     - memcache_pool_connection_get_timeout
     - memcache_pool_flush_on_reconnect
     - memcache_sasl_enabled
-    - memcache_username
-    - memcache_password
     - redis_server
     - redis_db
-    - redis_username
-    - redis_password
     - redis_sentinels
-    - redis_socket_timeout
     - redis_sentinel_service_name
+    - username
+    - password
     - tls_enabled
     - tls_cafile
     - tls_certfile
     - tls_keyfile
     - tls_allowed_ciphers
+    - socket_timeout
     - enable_socket_keepalive
     - socket_keepalive_idle
     - socket_keepalive_interval
@@ -2698,8 +2632,8 @@ options:
     - retry_attempts
     - retry_delay
     - hashclient_retry_attempts
-    - hashclient_retry_delay
-    - dead_timeout
+    - hashclient_retry_timeout
+    - hashclient_dead_timeout
     - enforce_fips_mode
   catalog:
     driver_option: ''
@@ -3278,6 +3212,34 @@ options:
       type: string value
     - advanced: false
       choices: []
+      default: true
+      deprecated_for_removal: false
+      deprecated_opts: []
+      deprecated_reason: null
+      deprecated_since: null
+      dest: synchronous_reader
+      help: Whether or not to assume a reader context needs to guarantee it can read
+        data committed by a writer assuming replication lag is present; defaults to
+        True. When False, a reader context works the same as async_reader and will
+        select the slave database if present. When using a galera cluster, this can
+        be set to False only if you set mysql_wsrep_sync_wait to 1 (this will guarantee
+        that the reader will wait until writesets are committed).Note that this may
+        incur a performance degradation within the galera cluster. Note also that
+        this parameter has no effect if you do not set any slave_connection.
+      max: null
+      metavar: null
+      min: null
+      mutable: false
+      name: synchronous_reader
+      namespace: oslo.db
+      positional: false
+      required: false
+      sample_default: null
+      secret: false
+      short: null
+      type: boolean value
+    - advanced: false
+      choices: []
       default: TRADITIONAL
       deprecated_for_removal: false
       deprecated_opts: []
@@ -3630,6 +3592,7 @@ options:
     - slave_connection
     - asyncio_connection
     - asyncio_slave_connection
+    - synchronous_reader
     - mysql_sql_mode
     - mysql_wsrep_sync_wait
     - connection_recycle_time
@@ -4246,27 +4209,6 @@ options:
     opts:
     - advanced: false
       choices: []
-      default: /healthcheck
-      deprecated_for_removal: true
-      deprecated_opts: []
-      deprecated_reason: null
-      deprecated_since: null
-      dest: path
-      help: The path to respond to healtcheck requests on.
-      max: null
-      metavar: null
-      min: null
-      mutable: false
-      name: path
-      namespace: oslo.middleware
-      positional: false
-      required: false
-      sample_default: null
-      secret: false
-      short: null
-      type: string value
-    - advanced: false
-      choices: []
       default: false
       deprecated_for_removal: false
       deprecated_opts: []
@@ -4420,7 +4362,6 @@ options:
       short: null
       type: list value
     standard_opts:
-    - path
     - detailed
     - backends
     - allowed_source_ranges
@@ -7064,9 +7005,10 @@ options:
     - advanced: false
       choices: []
       default: false
-      deprecated_for_removal: false
+      deprecated_for_removal: true
       deprecated_opts: []
-      deprecated_reason: null
+      deprecated_reason: FIPS_mode_set API was removed in OpenSSL 3.0.0. This option
+        has no effect now.
       deprecated_since: null
       dest: ssl_enforce_fips_mode
       help: Global toggle for enforcing the OpenSSL FIPS mode. This feature requires
@@ -7428,9 +7370,7 @@ options:
       choices: []
       default: 0
       deprecated_for_removal: false
-      deprecated_opts:
-      - group: oslo_messaging_rabbit
-        name: rabbit_quroum_max_memory_length
+      deprecated_opts: []
       deprecated_reason: null
       deprecated_since: null
       dest: rabbit_quorum_max_memory_length
@@ -7454,9 +7394,7 @@ options:
       choices: []
       default: 0
       deprecated_for_removal: false
-      deprecated_opts:
-      - group: oslo_messaging_rabbit
-        name: rabbit_quroum_max_memory_bytes
+      deprecated_opts: []
       deprecated_reason: null
       deprecated_since: null
       dest: rabbit_quorum_max_memory_bytes
@@ -7756,15 +7694,11 @@ options:
       choices: []
       default: 114688
       deprecated_for_removal: false
-      deprecated_opts:
-      - group: DEFAULT
-        name: osapi_max_request_body_size
-      - group: DEFAULT
-        name: max_request_body_size
+      deprecated_opts: []
       deprecated_reason: null
       deprecated_since: null
       dest: max_request_body_size
-      help: The maximum body size for each  request, in bytes.
+      help: The maximum body size for each request, in bytes.
       max: null
       metavar: null
       min: null
@@ -9825,6 +9759,107 @@ options:
       type: boolean value
     - advanced: false
       choices: []
+      default: ''
+      deprecated_for_removal: false
+      deprecated_opts: []
+      deprecated_reason: null
+      deprecated_since: null
+      dest: report_invalid_password_hash
+      help: When configured, enriches the corresponding output channel with hash of
+        invalid password, which could be further used to distinguish bruteforce attacks
+        from e.g. external user automations that did not timely update rotated password
+        by analyzing variability of the hash value. Additional configuration parameters
+        are available using other `invalid_password_hash_*` configuration entires,
+        that only take effect when this option is activated.
+      max: null
+      metavar: null
+      min: null
+      mutable: false
+      name: report_invalid_password_hash
+      namespace: keystone
+      positional: false
+      required: false
+      sample_default: event
+      secret: false
+      short: null
+      type: list value
+    - advanced: false
+      choices: []
+      default: null
+      deprecated_for_removal: false
+      deprecated_opts: []
+      deprecated_reason: null
+      deprecated_since: null
+      dest: invalid_password_hash_secret_key
+      help: If `report_invalid_password_hash` is configured, uses provided secret
+        key when generating password hashes to make them unique and distinct from
+        any other Keystone installations out there. Should be some secret static value
+        specific to the current installation (the same value should be used in distributed
+        installations working with the same backend, to make them all generate equal
+        hashes for equal invalid passwords). 16 bytes (128 bits) or more is recommended.
+      max: null
+      metavar: null
+      min: null
+      mutable: false
+      name: invalid_password_hash_secret_key
+      namespace: keystone
+      positional: false
+      required: false
+      sample_default: null
+      secret: true
+      short: null
+      type: string value
+    - advanced: false
+      choices: []
+      default: sha256
+      deprecated_for_removal: false
+      deprecated_opts: []
+      deprecated_reason: null
+      deprecated_since: null
+      dest: invalid_password_hash_function
+      help: If `report_invalid_password_hash` is configured, defines the hash function
+        to be used by HMAC. Possible values are names suitable to hashlib.new() -
+        https://docs.python.org/3/library/hashlib.html#hashlib.new.
+      max: null
+      metavar: null
+      min: null
+      mutable: false
+      name: invalid_password_hash_function
+      namespace: keystone
+      positional: false
+      required: false
+      sample_default: null
+      secret: false
+      short: null
+      type: string value
+    - advanced: false
+      choices: []
+      default: null
+      deprecated_for_removal: false
+      deprecated_opts: []
+      deprecated_reason: null
+      deprecated_since: null
+      dest: invalid_password_hash_max_chars
+      help: If `report_invalid_password_hash` is configured, defines the number of
+        characters of hash of invalid password to be returned. When not specified,
+        returns full hash. Its length depends on implementation and `invalid_password_hash_function`
+        configuration, but is typically 16+ characters. It's recommended to use the
+        least reasonable value however - it's the most effective measure to protect
+        the hashes.
+      max: null
+      metavar: null
+      min: 1
+      mutable: false
+      name: invalid_password_hash_max_chars
+      namespace: keystone
+      positional: false
+      required: false
+      sample_default: 5
+      secret: false
+      short: null
+      type: integer value
+    - advanced: false
+      choices: []
       default: false
       deprecated_for_removal: true
       deprecated_opts: []
@@ -9901,6 +9936,10 @@ options:
     - password_regex
     - password_regex_description
     - change_password_upon_first_use
+    - report_invalid_password_hash
+    - invalid_password_hash_secret_key
+    - invalid_password_hash_function
+    - invalid_password_hash_max_chars
     - allow_insecure_admin_trust_cross_project_credentials_access
     - allow_insecure_application_credential_trust_escalation
   shadow_users:

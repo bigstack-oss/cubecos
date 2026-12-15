@@ -127,17 +127,6 @@
 # Deprecated group/name - [DEFAULT]/logdir
 #log_dir = <None>
 
-# DEPRECATED: Uses logging handler designed to watch file system. When log file
-# is moved or removed this handler will open a new log file with specified path
-# instantaneously. It makes sense only if log_file option is specified and
-# Linux platform is used. This option is ignored if log_config_append is set.
-# (boolean value)
-# This option is deprecated for removal.
-# Its value may be silently ignored in the future.
-# Reason: This function is known to have bene broken for long time, and depends
-# on the unmaintained library
-#watch_log_file = false
-
 # Use syslog for logging. Existing syslog format is DEPRECATED and will be
 # changed later to honor RFC5424. This option is ignored if log_config_append
 # is set. (boolean value)
@@ -219,7 +208,7 @@
 
 # List of package logging levels in logger=LEVEL pairs. This option is ignored
 # if log_config_append is set. (list value)
-#default_log_levels = amqp=WARN,amqplib=WARN,boto=WARN,qpid=WARN,sqlalchemy=WARN,suds=INFO,oslo.messaging=INFO,oslo_messaging=INFO,iso8601=WARN,requests.packages.urllib3.connectionpool=WARN,urllib3.connectionpool=WARN,websocket=WARN,requests.packages.urllib3.util.retry=WARN,urllib3.util.retry=WARN,keystonemiddleware=WARN,routes.middleware=WARN,stevedore=WARN,taskflow=WARN,keystoneauth=WARN,oslo.cache=INFO,oslo_policy=INFO,dogpile.core.dogpile=INFO
+#default_log_levels = amqp=WARN,boto=WARN,sqlalchemy=WARN,suds=INFO,oslo.messaging=INFO,oslo_messaging=INFO,iso8601=WARN,requests.packages.urllib3.connectionpool=WARN,urllib3.connectionpool=WARN,websocket=WARN,requests.packages.urllib3.util.retry=WARN,urllib3.util.retry=WARN,keystonemiddleware=WARN,routes.middleware=WARN,stevedore=WARN,taskflow=WARN,keystoneauth=WARN,oslo.cache=INFO,oslo_policy=INFO,dogpile.core.dogpile=INFO
 
 # Enables or disables publication of error events. (boolean value)
 #publish_errors = false
@@ -460,7 +449,6 @@
 # Possible values:
 # oslo_cache.memcache_pool - <No description provided>
 # oslo_cache.dict - <No description provided>
-# oslo_cache.mongo - <No description provided>
 # oslo_cache.etcd3gw - <No description provided>
 # dogpile.cache.pymemcache - <No description provided>
 # dogpile.cache.memcached - <No description provided>
@@ -497,7 +485,7 @@
 # dependent on Memcached.If ``dogpile.cache.memcached`` or
 # ``oslo_cache.memcache_pool`` is used and a given host refer to an IPv6 or a
 # given domain refer to IPv6 then you should prefix the given address with the
-# address family (``inet6``) (e.g ``inet6[::1]:11211``,
+# address family (``inet6``) (e.g ``inet6:[::1]:11211``,
 # ``inet6:[fd12:3456:789a:1::1]:11211``,
 # ``inet6:[controller-0.internalapi]:11211``). If the address family is not
 # given then these backends will use the default ``inet`` address family which
@@ -508,10 +496,6 @@
 # again. (dogpile.cache.memcache and oslo_cache.memcache_pool backends only).
 # (integer value)
 #memcache_dead_retry = 300
-
-# Timeout in seconds for every call to a server. (dogpile.cache.memcache and
-# oslo_cache.memcache_pool backends only). (floating point value)
-#memcache_socket_timeout = 1.0
 
 # Max total number of open connections to every memcached server.
 # (oslo_cache.memcache_pool backend only). (integer value)
@@ -533,12 +517,6 @@
 # is true, else disable. (boolean value)
 #memcache_sasl_enabled = false
 
-# the user name for the memcached which SASL enabled (string value)
-#memcache_username = <None>
-
-# the password for the memcached which SASL enabled (string value)
-#memcache_password = <None>
-
 # Redis server in the format of "host:port" (string value)
 #redis_server = localhost:6379
 
@@ -546,21 +524,21 @@
 # Minimum value: 0
 #redis_db = 0
 
-# the user name for redis (string value)
-#redis_username = <None>
-
-# the password for redis (string value)
-#redis_password = <None>
-
 # Redis sentinel servers in the format of "host:port" (list value)
 #redis_sentinels = localhost:26379
 
-# Timeout in seconds for every call to a server. (dogpile.cache.redis and
-# dogpile.cache.redis_sentinel backends only). (floating point value)
-#redis_socket_timeout = 1.0
-
 # Service name of the redis sentinel cluster. (string value)
 #redis_sentinel_service_name = mymaster
+
+# the user name for authentication to backend. (string value)
+# Deprecated group/name - [cache]/memcache_username
+# Deprecated group/name - [cache]/redis_username
+#username = <None>
+
+# the password for authentication to backend. (string value)
+# Deprecated group/name - [cache]/memcache_password
+# Deprecated group/name - [cache]/redis_password
+#password = <None>
 
 # Global toggle for TLS usage when communicating with the caching servers.
 # Currently supported by ``dogpile.cache.bmemcache``,
@@ -591,6 +569,14 @@
 # ``oslo_cache.memcache_pool``. (string value)
 #tls_allowed_ciphers = <None>
 
+# Timeout in seconds for every call to a server. Currently supported by
+# ``dogpile.cache.memcache``, ``oslo_cache.memcache_pool``,
+# ``dogpile.cache.redis`` and ``dogpile.cache.redis_sentinel``. (floating point
+# value)
+# Deprecated group/name - [cache]/memcache_socket_timeout
+# Deprecated group/name - [cache]/redis_socket_timeout
+#socket_timeout = 1.0
+
 # Global toggle for the socket keepalive of dogpile's pymemcache backend
 # (boolean value)
 #enable_socket_keepalive = false
@@ -613,7 +599,7 @@
 
 # Enable retry client mechanisms to handle failure. Those mechanisms can be
 # used to wrap all kind of pymemcache clients. The wrapper allows you to define
-# how many attempts to make and how long to wait between attemots. (boolean
+# how many attempts to make and how long to wait between attempts. (boolean
 # value)
 #enable_retry_client = false
 
@@ -631,19 +617,25 @@
 
 # Time in seconds that should pass between retry attempts in the HashClient's
 # internal mechanisms. (floating point value)
-#hashclient_retry_delay = 1
+# Deprecated group/name - [cache]/hashclient_retry_delay
+#hashclient_retry_timeout = 1
 
 # Time in seconds before attempting to add a node back in the pool in the
 # HashClient's internal mechanisms. (floating point value)
-#dead_timeout = 60
+# Deprecated group/name - [cache]/dead_timeout
+#hashclient_dead_timeout = 60
 
-# Global toggle for enforcing the OpenSSL FIPS mode. This feature requires
-# Python support. This is available in Python 3.9 in all environments and may
-# have been backported to older Python versions on select environments. If the
-# Python executable used does not support OpenSSL FIPS mode, an exception will
-# be raised. Currently supported by ``dogpile.cache.bmemcache``,
+# DEPRECATED: Global toggle for enforcing the OpenSSL FIPS mode. This feature
+# requires Python support. This is available in Python 3.9 in all environments
+# and may have been backported to older Python versions on select environments.
+# If the Python executable used does not support OpenSSL FIPS mode, an
+# exception will be raised. Currently supported by ``dogpile.cache.bmemcache``,
 # ``dogpile.cache.pymemcache`` and ``oslo_cache.memcache_pool``. (boolean
 # value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: FIPS_mode_set API was removed in OpenSSL 3.0.0. This option has no
+# effect now.
 #enforce_fips_mode = false
 
 
@@ -777,6 +769,17 @@
 # The SQLAlchemy asyncio connection string to use to connect to the slave
 # database. (string value)
 #asyncio_slave_connection = <None>
+
+# Whether or not to assume a reader context needs to guarantee it can read data
+# committed by a writer assuming replication lag is present; defaults to True.
+# When False, a reader context works the same as async_reader and will select
+# the slave database if present. When using a galera cluster, this can be set
+# to False only if you set mysql_wsrep_sync_wait to 1 (this will guarantee that
+# the reader will wait until writesets are committed).Note that this may incur
+# a performance degradation within the galera cluster. Note also that this
+# parameter has no effect if you do not set any slave_connection. (boolean
+# value)
+#synchronous_reader = true
 
 # The SQL mode to be used for MySQL sessions. This option, including the
 # default, overrides any server-set SQL mode. To use whatever SQL mode is set
@@ -1057,11 +1060,6 @@
 #
 # From oslo.middleware
 #
-
-# DEPRECATED: The path to respond to healtcheck requests on. (string value)
-# This option is deprecated for removal.
-# Its value may be silently ignored in the future.
-#path = /healthcheck
 
 # Show more detailed information as part of the response. Security note:
 # Enabling this option may expose sensitive details about the service being
@@ -1745,11 +1743,15 @@
 # verification. (boolean value)
 #ssl_enforce_hostname_verification = false
 
-# Global toggle for enforcing the OpenSSL FIPS mode. This feature requires
-# Python support. This is available in Python 3.9 in all environments and may
-# have been backported to older Python versions on select environments. If the
-# Python executable used does not support OpenSSL FIPS mode, an exception will
-# be raised. (boolean value)
+# DEPRECATED: Global toggle for enforcing the OpenSSL FIPS mode. This feature
+# requires Python support. This is available in Python 3.9 in all environments
+# and may have been backported to older Python versions on select environments.
+# If the Python executable used does not support OpenSSL FIPS mode, an
+# exception will be raised. (boolean value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: FIPS_mode_set API was removed in OpenSSL 3.0.0. This option has no
+# effect now.
 #ssl_enforce_fips_mode = false
 
 # DEPRECATED: (DEPRECATED) It is recommend not to use this option anymore. Run
@@ -1848,7 +1850,6 @@
 # length it can put memory pressure on a cluster. This option can limit the
 # number of messages in the quorum queue. Used only when rabbit_quorum_queue is
 # enabled, Default 0 which means dont set a limit. (integer value)
-# Deprecated group/name - [oslo_messaging_rabbit]/rabbit_quroum_max_memory_length
 #rabbit_quorum_max_memory_length = 0
 
 # By default all messages are maintained in memory if a quorum queue grows in
@@ -1856,7 +1857,6 @@
 # number of memory bytes used by the quorum queue. Used only when
 # rabbit_quorum_queue is enabled, Default 0 which means dont set a limit.
 # (integer value)
-# Deprecated group/name - [oslo_messaging_rabbit]/rabbit_quroum_max_memory_bytes
 #rabbit_quorum_max_memory_bytes = 0
 
 # Positive integer representing duration in seconds for queue TTL (x-expires).
@@ -1932,9 +1932,7 @@
 # From oslo.middleware
 #
 
-# The maximum body size for each  request, in bytes. (integer value)
-# Deprecated group/name - [DEFAULT]/osapi_max_request_body_size
-# Deprecated group/name - [DEFAULT]/max_request_body_size
+# The maximum body size for each request, in bytes. (integer value)
 #max_request_body_size = 114688
 
 # Whether the application is behind a proxy or not. This determines if the
@@ -2525,6 +2523,46 @@
 # only applicable with the `sql` backend for the `[identity] driver`. (boolean
 # value)
 #change_password_upon_first_use = false
+
+# When configured, enriches the corresponding output channel with hash of
+# invalid password, which could be further used to distinguish bruteforce
+# attacks from e.g. external user automations that did not timely update
+# rotated password by analyzing variability of the hash value. Additional
+# configuration parameters are available using other `invalid_password_hash_*`
+# configuration entires, that only take effect when this option is activated.
+# (list value)
+#
+# This option has a sample default set, which means that
+# its actual default value may vary from the one documented
+# below.
+#report_invalid_password_hash = event
+
+# If `report_invalid_password_hash` is configured, uses provided secret key
+# when generating password hashes to make them unique and distinct from any
+# other Keystone installations out there. Should be some secret static value
+# specific to the current installation (the same value should be used in
+# distributed installations working with the same backend, to make them all
+# generate equal hashes for equal invalid passwords). 16 bytes (128 bits) or
+# more is recommended. (string value)
+#invalid_password_hash_secret_key = <None>
+
+# If `report_invalid_password_hash` is configured, defines the hash function to
+# be used by HMAC. Possible values are names suitable to hashlib.new() -
+# https://docs.python.org/3/library/hashlib.html#hashlib.new. (string value)
+#invalid_password_hash_function = sha256
+
+# If `report_invalid_password_hash` is configured, defines the number of
+# characters of hash of invalid password to be returned. When not specified,
+# returns full hash. Its length depends on implementation and
+# `invalid_password_hash_function` configuration, but is typically 16+
+# characters. It's recommended to use the least reasonable value however - it's
+# the most effective measure to protect the hashes. (integer value)
+# Minimum value: 1
+#
+# This option has a sample default set, which means that
+# its actual default value may vary from the one documented
+# below.
+#invalid_password_hash_max_chars = 5
 
 # DEPRECATED: INSECURE: When enabled, admin-role delegated tokens (trusts,
 # application credentials, OAuth1 access tokens) are allowed to access
