@@ -78,10 +78,11 @@ $(PROJ_HEAVYFS): $(COREDIR)/horizon/local_settings.in $(CUBE_THEME_SRCS)
 #   - pymemcache backs the PyMemcacheCache cache backend. python-memcached is in
 #     the venv already, but MemcachedCache was removed in django 4.1, and 25.3.2
 #     runs on 4.2.
-#   - gunicorn is what openstack-dashboard.service execs. keystone.mk puts it in
-#     this venv too, but a dependency nothing asks for is one that disappears
-#     silently -- as keystone.mk's caracal copy did when keystone moved here (#657),
-#     and barbican.mk's when barbican moved on to gazpacho.
+#   - gunicorn is what openstack-dashboard.service execs. keystone.mk and
+#     barbican.mk used to put it in this venv too, but a dependency nothing asks for
+#     is one that disappears silently -- as keystone.mk's caracal copy did when
+#     keystone moved here (#657), and as both their epoxy copies did when keystone
+#     and barbican moved on to gazpacho.
 #
 # These are two installs rather than one because the two halves want opposite
 # build environments, and a single command can only have one. See the note by the venv
@@ -253,8 +254,8 @@ rootfs_install::
 # Note the octavia and masakari entries follow the *service*, not the panel: the
 # oslo.policy.policies entry points named "octavia" and "masakari" are registered by
 # the octavia and masakari packages, not by their dashboard plugins.
-HORIZON_POLICY_NS := keystone glance cinder nova neutron masakari octavia
-NEXT_HORIZON_POLICY_NS :=
+HORIZON_POLICY_NS := glance cinder nova neutron masakari octavia
+NEXT_HORIZON_POLICY_NS := keystone
 
 # django-admin rather than $(HORIZON_APP_DIR)/manage.py, and for the gazpacho list it is
 # not optional. manage.py sits in a directory whose horizon and openstack_dashboard

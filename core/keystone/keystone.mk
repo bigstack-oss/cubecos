@@ -10,25 +10,28 @@ ROOTFS_DNF += httpd mod_ssl mod_auth_mellon openldap-devel
 
 KEYSTONE_CONF_DIR := /etc/keystone
 
-# keystone runs out of the epoxy venv, not the caracal one it shared with every other
-# 2024.1 service. keystone 27.1.0 resolves oslo.db 17, oslo.messaging 16.1 and
-# oslo.policy 4.5 against os-epoxy-pip-upper-constraints.txt; installing that beside
-# nova/neutron/cinder would have upgraded the caracal dependency set under them, so
-# the identity service moves alone into /opt/openstack-epoxy instead, and is its
-# first occupant -- the same shape as its caracal hop (#631), one release on.
+# keystone runs out of the gazpacho venv, not the epoxy one it shares with every other
+# 2025.1 service. keystone 29.1.0 resolves its oslo libraries against
+# os-gazpacho-pip-upper-constraints.txt; installing that beside nova/neutron/cinder
+# would upgrade the epoxy dependency set under them, so the identity service moves
+# alone into /opt/openstack-gazpacho instead -- the same shape as its epoxy hop, one
+# release on.
 #
-# 27.1.0 is the newest 2025.1 release, and the one to take: every release after
-# 27.0.0 is a security release, 27.0.2 most of all -- its RBAC enforcer let any
-# authenticated user overwrite policy targets from the request body (bug 2148398).
-KEYSTONE_VENV_SITE_PACKAGES := $(OPENSTACK_HOME_DIR)/lib/python$(PYTHON_VER)/site-packages
+# https://releases.openstack.org/gazpacho/index.html#gazpacho-keystone -- 29.1.0 is
+# the newest 2026.1 release. Against 27.1.0 its upgrade notes drop python 3.9 and the
+# keystone-wsgi-admin/keystone-wsgi-public scripts; nothing else in them reaches
+# CubeCOS, and [auth] ban_ec2credential_tokens, which 2026.1 adds, was already
+# backported into 27.1.0 with the same default.
+KEYSTONE_VER := 29.1.0
+KEYSTONE_VENV_SITE_PACKAGES := $(NEXT_OPENSTACK_HOME_DIR)/lib/python$(NEXT_PYTHON_VER)/site-packages
 
 # install keystone
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)chroot $(ROOTDIR) bash -c "source $(OPENSTACK_HOME_DIR)/bin/activate && \
-		$(OPENSTACK_PIP_INSTALL) -c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
-			keystone==27.1.0 \
+	$(Q)chroot $(ROOTDIR) bash -c "source $(NEXT_OPENSTACK_HOME_DIR)/bin/activate && \
+		$(NEXT_OPENSTACK_PIP_INSTALL) -c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+			keystone==$(KEYSTONE_VER) \
 			python-keystoneclient \
 			PyMySQL \
 			"oslo.messaging[kafka]" \
@@ -38,10 +41,11 @@ rootfs_install::
 			gunicorn"
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/keystone-manage /usr/bin/keystone-manage
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/keystone-status /usr/bin/keystone-status
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/keystone-wsgi-admin /usr/bin/keystone-wsgi-admin
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/keystone-wsgi-public /usr/bin/keystone-wsgi-public
+	$(Q)# keystone-manage and keystone-status are the only console scripts 29.1.0 ships.
+	$(Q)# keystone-wsgi-admin and keystone-wsgi-public went in 2025.2; nothing ran them,
+	$(Q)# since gunicorn loads cube_mellon_wsgi (openstack-keystone.service).
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/keystone-manage /usr/bin/keystone-manage
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/keystone-status /usr/bin/keystone-status
 
 # prepare the build directory
 rootfs_install::
@@ -118,9 +122,9 @@ rootfs_install::
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/keystone/idp_mapping_rules.json ./etc/keystone/
 	$(Q)chroot $(ROOTDIR) chown keystone:apache /var/lib/keystone
 	$(Q)chroot $(ROOTDIR) chmod 770 /var/lib/keystone
-	$(Q)cp -f $(COREDIR)/keystone/gunicorn.py $(ROOTDIR)$(OPENSTACK_HOME_DIR)/bin/keystone-gunicorn.py
-	$(Q)chroot $(ROOTDIR) chown root:root $(OPENSTACK_HOME_DIR)/bin/keystone-gunicorn.py
-	$(Q)chroot $(ROOTDIR) chmod 644 $(OPENSTACK_HOME_DIR)/bin/keystone-gunicorn.py
+	$(Q)cp -f $(COREDIR)/keystone/gunicorn.py $(ROOTDIR)$(NEXT_OPENSTACK_HOME_DIR)/bin/keystone-gunicorn.py
+	$(Q)chroot $(ROOTDIR) chown root:root $(NEXT_OPENSTACK_HOME_DIR)/bin/keystone-gunicorn.py
+	$(Q)chroot $(ROOTDIR) chmod 644 $(NEXT_OPENSTACK_HOME_DIR)/bin/keystone-gunicorn.py
 	$(Q)# openstack-keystone.service names this module, not keystone's own wsgi entry
 	$(Q)# point. It goes in site-packages rather than beside the gunicorn config
 	$(Q)# because that is what is importable: gunicorn resolves the application
@@ -132,12 +136,15 @@ rootfs_install::
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/keystone/openstack-keystone.service ./lib/systemd/system
 
 # Named for the release keystone runs from -- the venv
-# KEYSTONE_VENV_SITE_PACKAGES points at, which is epoxy since #1555. Not
+# KEYSTONE_VENV_SITE_PACKAGES points at, which is gazpacho now. Not
 # derived from a release variable: this set only applies to the keystone it
 # was diffed against, so the next hop renames the directory and refreshes
 # .orig from that release's sdist rather than silently applying these hunks
 # to a file they were never read against.
-KEYSTONE_PATCHDIR := $(COREDIR)/keystone/epoxy_patch
+#
+# api/auth.py is byte-identical in 27.1.0 and 29.1.0, so the gazpacho .orig is the
+# epoxy one and the patch carries over unchanged.
+KEYSTONE_PATCHDIR := $(COREDIR)/keystone/gazpacho_patch
 KEYSTONE_SRCDIR   := $(ROOTDIR)$(KEYSTONE_VENV_SITE_PACKAGES)/keystone
 
 # Apply reviewable unified diffs (<rel>.py.patch beside pristine <rel>.py.orig,

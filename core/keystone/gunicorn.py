@@ -1,4 +1,4 @@
-#!/opt/openstack-epoxy/bin/python3.12
+#!/opt/openstack-gazpacho/bin/python3.13
 import os
 
 bind = "unix:/var/lib/keystone/keystone.socket"
