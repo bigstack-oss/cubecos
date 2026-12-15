@@ -1,5 +1,8 @@
 // CUBE SDK
 
+#include <cstdio>
+#include <cstdlib>
+
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -75,6 +78,15 @@ IsEnrolmentToken(const std::string& token)
     return token.compare(0, ENROLMENT_TOKEN_PREFIX.size(), ENROLMENT_TOKEN_PREFIX) == 0;
 }
 
+// hex_cli -c exits 0 whatever a command returns; exit here so a failed
+// enrolment exits non-zero. The sdk has already said why.
+[[noreturn]] static void
+EnrollFailed()
+{
+    fflush(stdout);
+    exit(1);
+}
+
 static int
 EnrollMain(int argc, const char** argv)
 {
@@ -102,20 +114,20 @@ EnrollMain(int argc, const char** argv)
         // Advisor over its certificate; nothing is typed here.
         if (access(ADVISOR_AGENT_CERT, R_OK) == 0) {
             if (HexSpawn(0, HEX_SDK, "advisor_enroll_peers", force.c_str(), NULL) != 0)
-                return CLI_FAILURE;
+                EnrollFailed();
             return CLI_SUCCESS;
         }
         CliPrintf("An enrolment token is required. Issue one from the Advisor: Fleet -> Enrol cluster.");
-        return CLI_INVALID_ARGS;
+        EnrollFailed();
     }
     if (!IsEnrolmentToken(token)) {
         CliPrintf("That is not an enrolment token: one starts with 'cubeadv1.' and is issued from the Advisor's Fleet -> Enrol cluster page.");
-        return CLI_INVALID_ARGS;
+        EnrollFailed();
     }
 
     std::string tokenPath;
     if (!WriteTokenFile(token, &tokenPath))
-        return CLI_UNEXPECTED_ERROR;
+        EnrollFailed();
 
     // A blank version: the Advisor's current release.
     int rc = HexSpawn(0, HEX_SDK, "advisor_enroll_token", tokenPath.c_str(), "", force.c_str(), NULL);
@@ -126,7 +138,7 @@ EnrollMain(int argc, const char** argv)
 
     if (rc != 0) {
         CliPrintf("Enrolment did not complete. Nothing was changed on this node.");
-        return CLI_FAILURE;
+        EnrollFailed();
     }
     return CLI_SUCCESS;
 }

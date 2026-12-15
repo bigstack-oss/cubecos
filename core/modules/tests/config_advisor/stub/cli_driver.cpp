@@ -110,12 +110,17 @@ CliPrintf(const char *format, ...)
     printf("\n");
 }
 
-// Not exercised by any command under test here (only EnrollMain reads a
-// prompt), so a fixed "no input" answer is enough to let the file link.
+// One line from stdin, as the real prompt reads piped input; false at EOF.
 bool
-CliReadLine(const char * /*prompt*/, std::string & /*line*/)
+CliReadLine(const char * /*prompt*/, std::string &line)
 {
-    return false;
+    char buf[8192];
+    if (!fgets(buf, sizeof(buf), stdin))
+        return false;
+    line = buf;
+    while (!line.empty() && (line.back() == '\n' || line.back() == '\r'))
+        line.pop_back();
+    return true;
 }
 
 bool
@@ -154,6 +159,7 @@ extern int (*g_TargetsMain)(int, const char**);
 extern int (*g_TargetSetMain)(int, const char**);
 extern int (*g_TargetUnsetMain)(int, const char**);
 extern int (*g_StatusMain)(int, const char**);
+extern int (*g_EnrollMain)(int, const char**);
 
 int
 main(int argc, char **argv)
@@ -174,5 +180,11 @@ main(int argc, char **argv)
         return g_TargetUnsetMain(subArgc, subArgv);
     if (strcmp(argv[1], "status") == 0)
         return g_StatusMain(subArgc, subArgv);
+    // As hex_cli -c: the command's return value is dropped and the process
+    // exits 0, so only an explicit exit() reaches the caller.
+    if (strcmp(argv[1], "enroll") == 0) {
+        g_EnrollMain(subArgc, subArgv);
+        return 0;
+    }
     return 2;
 }

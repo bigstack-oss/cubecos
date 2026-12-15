@@ -1220,14 +1220,94 @@ if e.get("serverCa"):
 #
 # GET /api/v1/releases/current, authenticated by the pairing token, which
 # asking does not spend.
+#
+# Returns 1 when no release is named, else as _advisor_fetch.
 advisor_current_release()
 {
-    local server=$1 token_file=$2 out
+    local server=$1 token_file=$2 body rc
 
-    out=$(curl -fsS --max-time 30 \
-            -H "Authorization: Bearer $(cat "$token_file")" \
-            "$server/api/v1/releases/current") || return 1
-    printf '%s' "$out" | python3 -c 'import json,sys; v=json.load(sys.stdin).get("version",""); print(v) if v else sys.exit(1)'
+    body=$(mktemp) || return 1
+    _advisor_fetch "$body" "the token" --max-time 30 \
+        -H "Authorization: Bearer $(cat "$token_file")" \
+        "$server/api/v1/releases/current"
+    rc=$?
+    if [ $rc -eq 0 ] ; then
+        python3 -c '
+import json, sys
+try:
+    v = json.load(sys.stdin).get("version", "")
+except Exception:
+    v = ""
+print(v) if v else sys.exit(1)
+' < "$body" || rc=1
+    fi
+    rm -f "$body"
+    return $rc
+}
+
+# _advisor_refusal_reason <http-code> <body-file> <what>
+#
+# The Advisor's own reason for a refusal, from a JSON or one-line plain body;
+# else a plain line naming the HTTP code. Never the raw body or curl's text.
+_advisor_refusal_reason()
+{
+    local code=$1 body=$2 what=$3
+
+    ADV_CODE="$code" ADV_WHAT="$what" PYTHONIOENCODING=utf-8 python3 -c '
+import http.client, json, os, sys
+code, what = os.environ["ADV_CODE"], os.environ["ADV_WHAT"]
+try:
+    with open(sys.argv[1], "rb") as f:
+        raw = f.read(4096).decode("utf-8", "replace").strip()
+except Exception:
+    raw = ""
+msg = ""
+try:
+    d = json.loads(raw)
+    if isinstance(d, str):
+        msg = d
+    elif isinstance(d, dict):
+        for k in ("reason", "message", "error", "detail"):
+            if isinstance(d.get(k), str) and d[k].strip():
+                msg = d[k]
+                break
+except Exception:
+    if "<" not in raw and len(raw) <= 300:
+        msg = " ".join(raw.split())
+msg = "".join(c for c in msg if c.isprintable()).strip()
+# Go http.Error sends the bare status text ("Unauthorized"): no reason.
+if code.isdigit() and msg.lower() == http.client.responses.get(int(code), "").lower():
+    msg = ""
+if not msg:
+    if code in ("401", "403"):
+        msg = "the Advisor refused %s (HTTP %s)" % (what, code)
+    else:
+        msg = "the Advisor answered HTTP %s" % code
+print(msg)
+' "$body" 2>/dev/null || echo "the Advisor refused $what (HTTP $code)"
+}
+
+# _advisor_fetch <out-file> <what> <curl-args...> <url>
+#
+# One request to the Advisor; the body lands in <out-file>. On failure prints
+# one error line and returns 4 (refused: 401/403), 5 (unreachable) or 1.
+_advisor_fetch()
+{
+    local out=$1 what=$2 code
+    shift 2
+
+    code=$(curl -s -o "$out" -w '%{http_code}' "$@" 2>/dev/null)
+    case $code in
+        2??) return 0 ;;
+        ""|000)
+            echo "Error: the Advisor at $(printf '%s' "${@: -1}" | sed -E 's#^(https?://[^/]+).*#\1#') could not be reached" >&2
+            return 5 ;;
+    esac
+    echo "Error: $(_advisor_refusal_reason "$code" "$out" "$what")" >&2
+    case $code in
+        401|403) return 4 ;;
+    esac
+    return 1
 }
 
 # advisor_fingerprint [<fingerprint>]
@@ -1371,26 +1451,114 @@ advisor_upgrade_node()
     echo "Upgraded the Advisor agent: ${installed:-none} -> $current"
 }
 
+# _advisor_cert_epoch <cert> -- the certificate's notBefore, seconds since the epoch.
+_advisor_cert_epoch()
+{
+    local nb
+    nb=$(openssl x509 -noout -startdate -in "$1" 2>/dev/null | cut -d= -f2)
+    [ -n "$nb" ] && date -d "$nb" +%s 2>/dev/null || echo 0
+}
+
+# advisor_identity_check -- this node only; advisor_enroll_peers asks each peer.
+#
+# Asks the Advisor about this node's identity. Prints one of:
+#   none                no identity on this node
+#   live                the Advisor accepts it
+#   refused <epoch>     refused (revoked, rejected or not yet verified), with
+#                       the certificate's notBefore
+#   unknown             the Advisor could not be asked
+advisor_identity_check()
+{
+    local base ca code
+
+    if [ ! -r "$ADVISOR_AGENT_CERT" ] || [ ! -r "$ADVISOR_AGENT_KEY" ] ; then
+        echo none
+        return 0
+    fi
+    base="https://$(cat "$ADVISOR_IDENTITY_DIR/server" 2>/dev/null)"
+    ca="$ADVISOR_IDENTITY_DIR/enrollment-ca.crt"
+    if [ "$base" = "https://" ] || [ ! -r "$ca" ] ; then
+        echo unknown
+        return 0
+    fi
+    # The same gate the tunnel uses: refused if revoked or unverified.
+    code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 --cacert "$ca" \
+            --cert "$ADVISOR_AGENT_CERT" --key "$ADVISOR_AGENT_KEY" \
+            "$base/api/v1/releases/current" 2>/dev/null)
+    case $code in
+        2??) echo live ;;
+        401|403) echo "refused $(_advisor_cert_epoch "$ADVISOR_AGENT_CERT")" ;;
+        *) echo unknown ;;
+    esac
+}
+
+# _advisor_node_token <base> <ca> <console>
+#
+# One node token for one peer: the Advisor spends it on redemption.
+_advisor_node_token()
+{
+    local base=$1 ca=$2 console=$3 body rc
+
+    body=$(mktemp) || return 1
+    _advisor_fetch "$body" "this node's identity" --max-time 30 --cacert "$ca" \
+        --cert "$ADVISOR_AGENT_CERT" --key "$ADVISOR_AGENT_KEY" \
+        -H 'Content-Type: application/json' -d "{\"console_access\":$console}" \
+        "$base/api/v1/node-tokens"
+    rc=$?
+    if [ $rc -eq 0 ] ; then
+        python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])' < "$body" 2>/dev/null || {
+            echo "Error: the Advisor sent no node token" >&2
+            rc=1
+        }
+    fi
+    rm -f "$body"
+    return $rc
+}
+
 # advisor_enroll_peers [force]
 #
-# From an enrolled node: fetch a node token over this node's certificate and
-# enrol every node that has no identity yet. Each peer gets its own identity
-# and prints its own fingerprint to verify; console access follows this node.
+# From an enrolled node: enrol every other node that has no usable identity,
+# each with its own node token. A peer the Advisor refuses whose identity is
+# older than this node's is left from a revoked enrolment and is replaced; a
+# newer one awaits verification and is left alone. force: every other node.
+# Each peer prints its own fingerprint to verify; console access follows this node.
 advisor_enroll_peers()
 {
-    local force=${1:-} base ca console=false tok node rc=0 todo=()
+    local force=${1:-} base ca console=false tok node state own peer rc=0
+    local todo=() stale=() waiting=() unknown=() failed=()
+    local -A replace=()
 
     if [ ! -r "$ADVISOR_AGENT_CERT" ] || [ ! -r "$ADVISOR_AGENT_KEY" ] ; then
         echo "Error: this node is not enrolled; paste a token from the Advisor to enrol it first" >&2
         return 1
     fi
+    own=$(_advisor_cert_epoch "$ADVISOR_AGENT_CERT")
     for node in "${CUBE_NODE_LIST_HOSTNAMES[@]}" ; do
         [ "$node" = "$HOSTNAME" ] && continue
-        if [ -n "$force" ] || ! remote_run $node stat "$ADVISOR_AGENT_CERT" >/dev/null 2>&1 ; then
+        if [ -n "$force" ] ; then
             todo+=("$node")
+            continue
         fi
+        state=$(remote_run $node "$HEX_SDK advisor_identity_check" 2>/dev/null)
+        case $state in
+            none) todo+=("$node") ;;
+            live) ;;
+            "refused "*)
+                peer=${state#refused }
+                if [[ "$peer" =~ ^[0-9]+$ ]] && [[ "$own" =~ ^[0-9]+$ ]] && [ "$peer" -lt "$own" ] ; then
+                    todo+=("$node") ; stale+=("$node") ; replace[$node]=1
+                else
+                    waiting+=("$node")
+                fi
+                ;;
+            *) unknown+=("$node") ;;
+        esac
     done
+    [ "${#stale[@]}" -gt 0 ] && echo "Identity revoked by the Advisor, replacing: ${stale[*]}"
+    [ "${#waiting[@]}" -gt 0 ] && echo "Awaiting verification on the Advisor's enrolment page: ${waiting[*]}"
+    [ "${#unknown[@]}" -gt 0 ] && echo "Error: could not ask the Advisor about: ${unknown[*]}; left as they are" >&2
     if [ "${#todo[@]}" -eq 0 ] ; then
+        [ "${#unknown[@]}" -gt 0 ] && return 1
         echo "Every node of this cluster is already enrolled."
         return 0
     fi
@@ -1402,25 +1570,39 @@ advisor_enroll_peers()
         return 1
     }
     [ -r "$ADVISOR_CONSOLE_CA" ] && console=true
-    tok=$(curl -fsS --max-time 30 --cacert "$ca" --cert "$ADVISOR_AGENT_CERT" --key "$ADVISOR_AGENT_KEY" \
-            -H 'Content-Type: application/json' -d "{\"console_access\":$console}" \
-            "$base/api/v1/node-tokens" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])') || {
-        echo "Error: the Advisor refused to issue a node token to this node (is its identity verified?)" >&2
-        return 1
-    }
 
     echo "Enrolling ${#todo[@]} node(s): ${todo[*]}"
-    for node in "${todo[@]}" ; do
+    local i
+    for i in "${!todo[@]}" ; do
+        node=${todo[$i]}
         echo "== $node"
+        # A node token is single-use: one per peer.
+        tok=$(_advisor_node_token "$base" "$ca" "$console") || {
+            echo "Error: the Advisor issued no node token; is this node's identity verified?" >&2
+            failed+=("${todo[@]:$i}") ; rc=1 ; break
+        }
         # The token travels over the cluster's own ssh and lands in a root-only
         # file the peer removes when done; never an argument, never in ps.
         if ! printf '%s\n' "$tok" | remote_run $node "umask 077 && mkdir -p /run/advisor-peer && cat > /run/advisor-peer/token" ; then
-            echo "   Error: could not deliver the token to $node" >&2 ; rc=1 ; continue
+            echo "   Error: could not deliver the token to $node" >&2
+            failed+=("$node") ; rc=1 ; continue
         fi
-        remote_run $node "$HEX_SDK advisor_enroll_token /run/advisor-peer/token '' $force; rc=\$?; rm -f /run/advisor-peer/token; exit \$rc" 2>&1 | sed 's/^/   /' || rc=1
+        # A revoked identity is still on disk: replacing it needs force.
+        local nforce=$force
+        [ -n "${replace[$node]:-}" ] && nforce=force
+        # remote_run drops ssh's stderr, so the peer's errors go to stdout.
+        remote_run $node "$HEX_SDK advisor_enroll_token /run/advisor-peer/token '' $nforce 2>&1; rc=\$?; rm -f /run/advisor-peer/token; exit \$rc" | sed 's/^/   /'
+        if [ "${PIPESTATUS[0]}" -ne 0 ] ; then
+            failed+=("$node") ; rc=1
+        fi
     done
-    [ $rc -eq 0 ] && echo "Verify each new node on the Advisor's enrolment page: its fingerprint is printed above."
-    return $rc
+    if [ $rc -ne 0 ] ; then
+        echo "Error: enrolment did not complete on: ${failed[*]}" >&2
+        return 1
+    fi
+    [ "${#unknown[@]}" -gt 0 ] && return 1
+    echo "Verify each new node on the Advisor's enrolment page: its fingerprint is printed above."
+    return 0
 }
 
 advisor_enroll_token()
@@ -1454,10 +1636,13 @@ advisor_enroll_token()
     # service changes after the token is issued, so the service is asked.
     if [ -z "$version" ] ; then
         advisor_trust_ca "$ca_file" || return 1
-        version=$(advisor_current_release "$server" "$dir/secret") || {
-            echo "Error: the Advisor did not name an agent release; pass a version explicitly" >&2
-            return 1
-        }
+        version=$(advisor_current_release "$server" "$dir/secret")
+        rc=$?
+        if [ $rc -ne 0 ] ; then
+            # 4/5: the refusal or the outage is already printed.
+            [ $rc -eq 1 ] && echo "Error: the Advisor did not name an agent release; pass a version explicitly" >&2
+            return $rc
+        fi
         echo "Advisor's current agent release: $version"
     fi
 
@@ -1549,12 +1734,12 @@ advisor_enroll()
     local url="$server/api/v1/releases/$version"
     local f
     for f in "$ADVISOR_MANIFEST_NAME" "$ADVISOR_SIGNATURE_NAME" "$ADVISOR_MLDSA_SIGNATURE_NAME" "$artifact" ; do
-        if ! curl -fsS --max-time 120 \
-                -H "Authorization: Bearer $(cat "$token_file")" \
-                -o "$tmp/$f" "$url/$f" ; then
+        _advisor_fetch "$tmp/$f" "the token" --max-time 120 \
+                -H "Authorization: Bearer $(cat "$token_file")" "$url/$f" || {
+            rc=$?
             echo "Error: cannot fetch $f from $url" >&2
-            return 1
-        fi
+            return $rc
+        }
     done
 
     # Verification happens before anything is installed or executed, which is
