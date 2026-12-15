@@ -587,9 +587,9 @@ rootfs_install::
 #     ceiling the NOTE above gives -- below 82, which deleted pkg_resources, because
 #     any --no-build-isolation install into this venv builds against this setuptools.
 #     The sdists that ceiling was for now ship wheels: every XStatic package 2026.1
-#     pins has one. Whether anything else horizon 2026.1 pulls in still needs
-#     pkg_resources is for horizon's move to settle; until then the venv starts from
-#     the value epoxy runs on.
+#     pins has one, and horizon 25.7.3 installs into this venv without building
+#     anything. Whether anything else still needs pkg_resources is for the remaining
+#     hops to settle; until then the venv starts from the value epoxy runs on.
 #   - Django, 4.2.28 upstream, raised to 4.2.30 as in the epoxy file (#578): 4.2.29
 #     and 4.2.30 are security releases of the 4.2 LTS line.
 
