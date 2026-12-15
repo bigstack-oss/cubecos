@@ -52,7 +52,8 @@ remote_run()
         fi
     fi
     if is_sshable $host ; then
-        ssh $flag root@$host $@ 2>/dev/null
+        # quoted: a glob in the command expands on $host, not on this node (#2528)
+        ssh $flag root@$host "$@" 2>/dev/null
     else
         Error "$host not sshable"
     fi

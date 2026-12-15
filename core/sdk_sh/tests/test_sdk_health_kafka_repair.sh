@@ -22,6 +22,8 @@
 #      not stretch the round past telegraf's 10-minute timeout.
 # and #2429: the zookeeper repair reaches the deep repair, even on a lost snapshot.
 # and #2497: a lost dump reply is retried, and is not reported as "0 brokers".
+# and #2528: the lost-snapshot check, run with the real remote_run, globs the
+# dataDir of the node it checks, not the dataDir of the node that runs it.
 #
 # Self-contained: extracts the functions and stubs is_remote_running,
 # remote_systemd_start/restart, nc (zookeeper's dump), sleep, journalctl,
@@ -227,6 +229,70 @@ ck "$STARTED$DEEP" "cc1:zookeeper 0" "2429 snapshot kept: started, no deep repai
 reset ; HANG=cc1 ; SNAPLOST=cc1
 ck "$(_health_zookeeper_snapshot_lost && echo lost || echo ok)" ok "2429 unreachable peer: not judged"
 HANG=""
+
+# ---- #2528: the real remote_run; the snapshot globs expand on the node checked ----
+# Each node's dataDir is $ZKD/<node>; the node that runs the check ($RUNNER) also has
+# its files in $ZKD/local, the path the check names. The fake ssh runs the command it
+# gets in a new shell, as the target's sshd does, with $ZKD/local renamed to the
+# target's dataDir and that dataDir as its working directory.
+REMOTE_SRC="$DIR/../modules.pre/sdk_remote.sh"
+ZKD=$(mktemp -d)
+trap 'rm -f "$STATSF" "$NCF" "$BASE_SRC" "$_DP_START_MARK"; rm -rf "$ZKD"' EXIT
+ssh() { [ "$1" = "-t" ] && shift; local h=${1#root@}; shift; local c="$*"; ( cd "$ZKD/$h" && bash -c "${c//"$ZKD/local"/"$ZKD/$h"}" ); }
+zkdir() { # zkdir <node> <files...>
+    local n=$1 f ; shift
+    mkdir -p "$ZKD/$n" ; [ "$n" = "$RUNNER" ] && mkdir -p "$ZKD/local"
+    for f in "$@" ; do touch "$ZKD/$n/$f" ; [ "$n" = "$RUNNER" ] && touch "$ZKD/local/$f" ; done
+}
+zkreset() { reset "$@" ; rm -rf "${ZKD:?}"/* ; }
+zklost() { # zklost <remote_run source>: the real check with that remote_run (a subshell)
+    (
+        VERBOSE=0
+        eval "$(extract remote_run "$1")"
+        eval "$(extract _health_zookeeper_snapshot_lost "$SRC" | sed "s|/tmp/zookeeper/version-2|$ZKD/local|")"
+        _health_zookeeper_snapshot_lost && echo lost || echo ok
+    )
+}
+ck "$(extract _health_zookeeper_snapshot_lost "$SRC" | grep -c '/tmp/zookeeper/version-2')" 1 "2528: the check's dataDir is the one mapped here"
+CUBE_NODE_CONTROL_HOSTNAMES=(cc1 cc2 cc3)
+# 10g. the reported miss: cc2 lost its snapshot, but its log.* names differ from cc1's
+zk_miss() {
+    zkreset cc2:zookeeper ; RUNNER=$1
+    zkdir cc1 log.100000001 log.200000001 snapshot.0
+    zkdir cc2 log.10000001f
+    zkdir cc3 log.100000001 snapshot.0
+}
+zk_miss cc1
+ck "$(zklost "$REMOTE_SRC")" lost "2528 cc2 lost its snapshot, cc1 runs the check: found"
+zk_miss cc2
+ck "$(zklost "$REMOTE_SRC")" lost "2528 cc2 lost its snapshot, cc2 runs the check: found"
+# 10h. the reverse: cc2 stopped with its snapshot kept, cc1 has a snapshot cc2 lacks
+zk_kept() {
+    zkreset cc2:zookeeper ; RUNNER=cc1
+    zkdir cc1 log.100000001 snapshot.0 snapshot.100000000
+    zkdir cc2 log.100000001 snapshot.0
+    zkdir cc3 log.100000001 snapshot.0
+}
+zk_kept
+ck "$(zklost "$REMOTE_SRC")" ok "2528 cc2 stopped, snapshot kept: not judged lost"
+# 10i. #2429's case: every node lost its snapshot, the runner too
+zk_all() {
+    zkreset cc1:zookeeper cc2:zookeeper cc3:zookeeper ; RUNNER=cc1
+    zkdir cc1 log.100000001 ; zkdir cc2 log.100000002 ; zkdir cc3 log.100000003
+}
+zk_all
+ck "$(zklost "$REMOTE_SRC")" lost "2528 every node lost its snapshot: found"
+PRE2528_REF=34380836
+if git -C "$DIR" show "$PRE2528_REF:core/sdk_sh/modules.pre/sdk_remote.sh" > "$BASE_SRC" 2>/dev/null; then
+    zk_miss cc1
+    ck "$(zklost "$BASE_SRC")" ok "negative control 2528: cc2's lost snapshot is missed"
+    zk_kept
+    ck "$(zklost "$BASE_SRC")" lost "negative control 2528: cc2's kept snapshot reads as lost"
+else
+    echo "SKIP: negative control needs git object $PRE2528_REF"
+fi
+unset -f ssh
+CUBE_NODE_CONTROL_HOSTNAMES=(cc1)
 
 # ---- B1: check_repair DataPipe = zookeeper repair, then kafka repair ----
 # 11. the kafka repair must not wipe the broker the zookeeper repair just started

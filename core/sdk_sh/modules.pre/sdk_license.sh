@@ -37,7 +37,8 @@ host_remote_run()
     if [ "$host" == $HOSTNAME ] ; then
         $@ 2>/dev/null
     else
-        ssh root@$host $@ 2>/dev/null
+        # quoted: a glob in the command expands on $host, not on this node (#2528)
+        ssh root@$host "$@" 2>/dev/null
     fi
 }
 
