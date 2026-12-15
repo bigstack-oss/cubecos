@@ -327,8 +327,8 @@ UpdateCfg(std::string region, std::string domain, std::string userPass, std::str
         // loudly: on a freshly built rootfs the caracal venv holds no masakarimonitors
         // and hostmonitor dies with FailedToDropPrivileges, and on a node upgraded in
         // place the helper imports the 17.0.1 still sitting there and answers a 19.0.0
-        // parent. glance, cinder, nova, neutron, cyborg and manila pin the epoxy
-        // helper for the same reason.
+        // parent. Every service pins the helper of the venv it runs in, for the same
+        // reason.
         //
         // /etc/sudoers.d/masakari authorises exactly this path -- the two have to move
         // together, or privsep is refused by sudo instead of failing to import. A
