@@ -306,12 +306,13 @@ PINNED_DNF += 30dcacac3537f4f6bfb31d1986c7dbe54e15e255fadc2f08e26d0b1cfffec98c p
 # 2.1.2-6.el9_9, where Stream's newest builds carry the same version and release without the suffix.
 # Each set moves together, as above: java-25's crypto-adapter needs headless at its exact release;
 # python3, python3-libs, python3-devel (x86_64 and i686) and python-unversioned-command require each
-# other's exact build; libzstd moves with zstd. Each comes out once Stream ships a build with all of
-# the Rocky build's fixes, as nginx did: it was here at 1.20.1-32.el9_9.2.rocky.0.1 until Stream's
-# 1.20.1-33.el9, which carries that build's fixes. rocky_rpm_url's second argument takes these from
-# 9.9's tree; the list above stays on ROCKY_PATH, since librabbitmq, python3-tornado and
-# python3-urllib3 are no longer in 9.9's tree at their pinned builds. Rocky keeps the i686 copy of
-# python3 in CRB.
+# other's exact build; libzstd moves with zstd, and libzstd-devel with libzstd, since the image also
+# installs libzstd-devel and Stream's requires its own build's libzstd. Each comes out once Stream
+# ships a build with all of the Rocky build's fixes, as nginx did: it was here at
+# 1.20.1-32.el9_9.2.rocky.0.1 until Stream's 1.20.1-33.el9, which carries that build's fixes.
+# rocky_rpm_url's second argument takes these from 9.9's tree; the list above stays on ROCKY_PATH,
+# since librabbitmq, python3-tornado and python3-urllib3 are no longer in 9.9's tree at their pinned
+# builds. Rocky keeps the i686 copy of python3 in CRB.
 ROCKY_9_9_ERRATA_RPMS := \
 	AppStream/j/java-25-openjdk-headless-25.0.5.1.2-1.1.el9.x86_64 \
 	AppStream/j/java-25-openjdk-crypto-adapter-25.0.5.1.2-1.1.el9.x86_64 \
@@ -324,6 +325,7 @@ ROCKY_9_9_ERRATA_RPMS := \
 	AppStream/p/python-unversioned-command-3.9.25-17.el9_9.1.noarch \
 	BaseOS/z/zstd-1.5.5-1.el9_9.1.x86_64 \
 	BaseOS/l/libzstd-1.5.5-1.el9_9.1.x86_64 \
+	AppStream/l/libzstd-devel-1.5.5-1.el9_9.1.x86_64 \
 	AppStream/p/perl-HTTP-Date-6.05-7.el9_9.1.noarch \
 	BaseOS/p/python3-urwid-2.1.2-6.el9_9.x86_64
 ROOTFS_DNF_DL_FROM += $(foreach p,$(ROCKY_9_9_ERRATA_RPMS),$(call rocky_rpm_url,$(p),pub/rocky/9.9))
@@ -338,6 +340,7 @@ PINNED_DNF += daff49276bf777b07688d4c7a52978de60c5837dde46302d84f728464696223e p
 PINNED_DNF += 35ca882facc43e652cdaedbf67e30544078657f885435845690d36adef7f3b79 python-unversioned-command-3.9.25-17.el9_9.1.noarch.rpm
 PINNED_DNF += 959006ab921605413f7d7e285c3c605c4c4775d624acfe0736daf323877224f6 zstd-1.5.5-1.el9_9.1.x86_64.rpm
 PINNED_DNF += fc5fa7ff31187ea93efd6876438495cbdc39f476426acfcdb3f1b5dc2b3ffdf6 libzstd-1.5.5-1.el9_9.1.x86_64.rpm
+PINNED_DNF += a4e0e5770e669f7629b8cd7f9fba9d9e6df06093662fd850b762b18fbb14c7b1 libzstd-devel-1.5.5-1.el9_9.1.x86_64.rpm
 PINNED_DNF += 5c66f5ac580c41220ae1460afdb898dc77d7da97e06732846fbcf27c085cf862 perl-HTTP-Date-6.05-7.el9_9.1.noarch.rpm
 PINNED_DNF += a631f2b53db87fde053906512f35be272b0ce0602f801934373035c114091086 python3-urwid-2.1.2-6.el9_9.x86_64.rpm
 
