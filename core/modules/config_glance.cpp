@@ -57,11 +57,11 @@ static const char OPENRC[] = "/etc/admin-openrc.sh";
  * to find. Naming the caracal helper removed the dependency on another component's
  * symlink before that happened.
  *
- * The pin therefore has to follow glance across every venv boundary, and it moved to
- * the epoxy venv with glance (#656). The caracal helper has had no user since masakari
- * followed (#665), so leaving the pin behind would fail on a fresh build, which has no
- * caracal helper, and on a node upgraded in place would keep a python 3.12 glance-api
- * on os-brick 6.11.1 driving the leftover 3.11 helper on 6.7.3, the silent pairing.
+ * The pin therefore has to follow glance across every venv boundary: it moved to the
+ * epoxy venv with glance (#656), and to the gazpacho venv with #2369. The epoxy helper
+ * stays installed for the services still on epoxy, so leaving glance's pin behind
+ * would not fail at build time: it would pair a python 3.13 glance-api on os-brick
+ * 7.0.0 with a 3.12 helper on 6.11.1, the silent pairing, on every node.
  * /etc/sudoers.d/glance authorises exactly this path, so the two move together.
  *
  * helper_command is what takes rootwrap out of the path -- oslo.privsep documents
@@ -70,7 +70,7 @@ static const char OPENRC[] = "/etc/admin-openrc.sh";
  * capabilities come from os-brick's own decorator, and the helper was verified to
  * still start with CAP_SYS_ADMIN either way.
  */
-static const char PRIVSEP_HELPER[] = "sudo /opt/openstack-epoxy/bin/privsep-helper";
+static const char PRIVSEP_HELPER[] = "sudo /opt/openstack-gazpacho/bin/privsep-helper";
 
 static const char USERPASS[] = "0ZsvkS1bHXYsywTx";
 static const char DBPASS[] = "g6CEJCNFT6ufPY22";

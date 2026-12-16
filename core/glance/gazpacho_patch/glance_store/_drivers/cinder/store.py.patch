@@ -1,6 +1,6 @@
 --- _drivers/cinder/store.py
 +++ _drivers/cinder/store.py
-@@ -780,8 +780,19 @@
+@@ -918,8 +918,19 @@
                 not conn.conn.do_local_attach):
                  yield device['path']
              else:
