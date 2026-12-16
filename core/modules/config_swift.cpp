@@ -246,6 +246,25 @@ Commit(bool modified, int dryLevel)
     return true;
 }
 
+// The S3 front door is OpenStack resources (cubecos#2508), so it is synced once the cluster
+// runs, by the master alone. Octavia's own cluster_start may come later and a load balancer
+// takes minutes, so the sync runs in the background, bounded.
+static int
+ClusterStartMain(int argc, char **argv)
+{
+    if (argc != 1)
+        return EXIT_FAILURE;
+
+    if (!IsControl(s_eCubeRole) || !G(IS_MASTER))
+        return EXIT_SUCCESS;
+
+    std::string sharedId = G(SHARED_ID);
+    HexUtilSystemF(0, 0, "timeout -k 10 3600 " HEX_SDK " os_s3_front_door_sync %s %s >/dev/null 2>&1 &",
+                   sharedId.c_str(), s_cubeRegion.newValue().c_str());
+
+    return EXIT_SUCCESS;
+}
+
 CONFIG_MODULE(swift, 0, Parse, 0, 0, Commit);
 // startup sequence
 CONFIG_REQUIRES(swift, memcache);
@@ -255,4 +274,6 @@ CONFIG_OBSERVES(swift, cubesys, ParseCube, NotifyCube);
 
 CONFIG_MIGRATE(swift, SETUP_MARK);
 CONFIG_MIGRATE(swift, SETUP_S3_MARK);
+
+CONFIG_TRIGGER_WITH_SETTINGS(swift, "cluster_start", ClusterStartMain);
 
