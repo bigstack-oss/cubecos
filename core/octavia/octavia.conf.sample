@@ -63,17 +63,6 @@
 # Deprecated group/name - [DEFAULT]/logdir
 #log_dir = <None>
 
-# DEPRECATED: Uses logging handler designed to watch file system. When log file
-# is moved or removed this handler will open a new log file with specified path
-# instantaneously. It makes sense only if log_file option is specified and
-# Linux platform is used. This option is ignored if log_config_append is set
-# (boolean value)
-# This option is deprecated for removal.
-# Its value may be silently ignored in the future.
-# Reason: This function is known to have bene broken for long time, and depends
-# on the unmaintained library
-#watch_log_file = false
-
 # Use syslog for logging. Existing syslog format is DEPRECATED and will be
 # changed later to honor RFC5424. This option is ignored if log_config_append
 # is set (boolean value)
@@ -155,7 +144,7 @@
 
 # List of package logging levels in logger=LEVEL pairs. This option is ignored
 # if log_config_append is set (list value)
-#default_log_levels = amqp=WARN,amqplib=WARN,boto=WARN,qpid=WARN,sqlalchemy=WARN,suds=INFO,oslo.messaging=INFO,oslo_messaging=INFO,iso8601=WARN,requests.packages.urllib3.connectionpool=WARN,urllib3.connectionpool=WARN,websocket=WARN,requests.packages.urllib3.util.retry=WARN,urllib3.util.retry=WARN,keystonemiddleware=WARN,routes.middleware=WARN,stevedore=WARN,taskflow=WARN,keystoneauth=WARN,oslo.cache=INFO,oslo_policy=INFO,dogpile.core.dogpile=INFO
+#default_log_levels = amqp=WARN,boto=WARN,sqlalchemy=WARN,suds=INFO,oslo.messaging=INFO,oslo_messaging=INFO,iso8601=WARN,requests.packages.urllib3.connectionpool=WARN,urllib3.connectionpool=WARN,websocket=WARN,requests.packages.urllib3.util.retry=WARN,urllib3.util.retry=WARN,keystonemiddleware=WARN,routes.middleware=WARN,stevedore=WARN,taskflow=WARN,keystoneauth=WARN,oslo.cache=INFO,oslo_policy=INFO,dogpile.core.dogpile=INFO
 
 # Enables or disables publication of error events (boolean value)
 #publish_errors = false
@@ -372,11 +361,11 @@
 
 # Default OpenSSL cipher string (colon-separated) for new TLS-enabled listeners
 # (string value)
-#default_listener_ciphers = TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256:DHE-RSA-AES256-GCM-SHA384:DHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-RSA-AES128-GCM-SHA256:DHE-RSA-AES256-SHA256:DHE-RSA-AES128-SHA256:ECDHE-RSA-AES256-SHA384:ECDHE-RSA-AES128-SHA256
+#default_listener_ciphers = TLS_AES_128_GCM_SHA256:TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:DHE-RSA-AES128-GCM-SHA256:DHE-RSA-AES256-GCM-SHA384:DHE-RSA-CHACHA20-POLY1305
 
 # Default OpenSSL cipher string (colon-separated) for new TLS-enabled pools
 # (string value)
-#default_pool_ciphers = TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256:DHE-RSA-AES256-GCM-SHA384:DHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-RSA-AES128-GCM-SHA256:DHE-RSA-AES256-SHA256:DHE-RSA-AES128-SHA256:ECDHE-RSA-AES256-SHA384:ECDHE-RSA-AES128-SHA256
+#default_pool_ciphers = TLS_AES_128_GCM_SHA256:TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:DHE-RSA-AES128-GCM-SHA256:DHE-RSA-AES256-GCM-SHA384:DHE-RSA-CHACHA20-POLY1305
 
 # Colon separated list of OpenSSL ciphers. Usage of these ciphers will be
 # blocked (string value)
@@ -458,13 +447,13 @@
 #
 
 # Use this endpoint to connect to Barbican, for example:
-# "http://localhost:9311/" (string value)
+# "http://localhost:9311/" (uri value)
 #barbican_endpoint = <None>
 
 # Version of the Barbican API, for example: "v1" (string value)
 #barbican_api_version = <None>
 
-# Use this endpoint to connect to Keystone (string value)
+# Use this endpoint to connect to Keystone (uri value)
 # Deprecated group/name - [key_manager]/auth_url
 #auth_endpoint = http://localhost/identity/v3
 
@@ -499,6 +488,28 @@
 # When True, if sending a user token to a REST API, also send a service token.
 # For more information, refer to the documentation. (boolean value)
 #send_service_user_token = false
+
+# PEM encoded Certificate Authority to use when verifying HTTPs connections
+# (string value)
+#cafile = <None>
+
+# PEM encoded client certificate cert file (string value)
+#certfile = <None>
+
+# PEM encoded client certificate key file (string value)
+#keyfile = <None>
+
+# Verify HTTPS connections (boolean value)
+#insecure = false
+
+# Timeout value for http requests (integer value)
+#timeout = <None>
+
+# Collect per-API call timing information (boolean value)
+#collect_timing = false
+
+# Log requests to multiple loggers (boolean value)
+#split_loggers = false
 
 
 [barbican_service_user]
@@ -585,9 +596,11 @@
 # None (string value)
 #ca_private_key_passphrase = <None>
 
-# Passphrase for encrypting Amphora Certificates and Private Keys. Must be 32,
-# base64(url) compatible, characters long. Defaults to
-# env[TLS_PASS_AMPS_DEFAULT] or insecure-key-do-not-use-this-key (string value)
+# List of passphrase for encrypting Amphora Certificates and Private Keys,
+# first in list is used for encryption while all other keys is used to decrypt
+# previously encrypted data. Each key must be 32, base64(url) compatible,
+# characters long. Defaults to env[TLS_PASS_AMPS_DEFAULT] or a list with
+# default key insecure-key-do-not-use-this-key (list value)
 #server_certs_key_passphrase = insecure-key-do-not-use-this-key
 
 # Certificate signing digest. Defaults to env[OS_OCTAVIA_CA_SIGNING_DIGEST] or
@@ -628,6 +641,7 @@
 #insecure = false
 
 # Size of volume, in GB, for Amphora instance (integer value)
+# Minimum value: 1
 #volume_size = 16
 
 # Type of volume for Amphorae volume root disk (string value)
@@ -793,17 +807,17 @@
 
 # Indicate which headers are safe to expose to the API. Defaults to HTTP Simple
 # Headers (list value)
-#expose_headers =
+#expose_headers = X-Auth-Token,X-Openstack-Request-Id
 
 # Maximum cache age of CORS preflight requests (integer value)
 #max_age = 3600
 
 # Indicate which methods can be used during the actual request (list value)
-#allow_methods = OPTIONS,GET,HEAD,POST,PUT,DELETE,TRACE,PATCH
+#allow_methods = GET,PUT,POST,DELETE
 
 # Indicate which header field names may be used during the actual request (list
 # value)
-#allow_headers =
+#allow_headers = X-Auth-Token,X-Openstack-Request-Id
 
 
 [database]
@@ -833,6 +847,17 @@
 # The SQLAlchemy asyncio connection string to use to connect to the slave
 # database (string value)
 #asyncio_slave_connection = <None>
+
+# Whether or not to assume a reader context needs to guarantee it can read data
+# committed by a writer assuming replication lag is present; defaults to True.
+# When False, a reader context works the same as async_reader and will select
+# the slave database if present. When using a galera cluster, this can be set
+# to False only if you set mysql_wsrep_sync_wait to 1 (this will guarantee that
+# the reader will wait until writesets are committed).Note that this may incur
+# a performance degradation within the galera cluster. Note also that this
+# parameter has no effect if you do not set any slave_connection (boolean
+# value)
+#synchronous_reader = true
 
 # The SQL mode to be used for MySQL sessions. This option, including the
 # default, overrides any server-set SQL mode. To use whatever SQL mode is set
@@ -1158,11 +1183,6 @@
 # From oslo.middleware.healthcheck
 #
 
-# DEPRECATED: The path to respond to healtcheck requests on (string value)
-# This option is deprecated for removal.
-# Its value may be silently ignored in the future.
-#path = /healthcheck
-
 # Show more detailed information as part of the response. Security note:
 # Enabling this option may expose sensitive details about the service being
 # monitored. Be sure to verify that it will not violate your security policies
@@ -1261,9 +1281,13 @@
 # Deprecated group/name - [key_manager]/api_class
 #backend = barbican
 
-# The type of authentication credential to create. Possible values are 'token',
-# 'password', 'keystone_token', and 'keystone_password'. Required if no context
-# is passed to the credential factory (string value)
+# The type of authentication credential to create. Required if no context is
+# passed to the credential factory (string value)
+# Possible values:
+# token - <No description provided>
+# password - <No description provided>
+# keystone_token - <No description provided>
+# keystone_password - <No description provided>
 #auth_type = <None>
 
 # Token for authentication. Required for 'token' and 'keystone_token' auth_type
@@ -1278,7 +1302,7 @@
 # auth_type (string value)
 #password = <None>
 
-# Use this endpoint to connect to Keystone (string value)
+# Use this endpoint to connect to Keystone (uri value)
 #auth_url = <None>
 
 # User ID for authentication. Optional for 'keystone_token' and
@@ -1424,6 +1448,32 @@
 # used for key derivation (string value)
 #memcache_secret_key = <None>
 
+# (Optional) Global toggle for TLS usage when comunicating with the caching
+# servers (boolean value)
+#memcache_tls_enabled = false
+
+# (Optional) Path to a file of concatenated CA certificates in PEM format
+# necessary to establish the caching server's authenticity. If tls_enabled is
+# False, this option is ignored (string value)
+#memcache_tls_cafile = <None>
+
+# (Optional) Path to a single file in PEM format containing the client's
+# certificate as well as any number of CA certificates needed to establish the
+# certificate's authenticity. This file is only required when client side
+# authentication is necessary. If tls_enabled is False, this option is ignored
+# (string value)
+#memcache_tls_certfile = <None>
+
+# (Optional) Path to a single file containing the client's private key in.
+# Otherwhise the private key will be taken from the file specified in
+# tls_certfile. If tls_enabled is False, this option is ignored (string value)
+#memcache_tls_keyfile = <None>
+
+# (Optional) Set the available ciphers for sockets created with the TLS
+# context. It should be a string in the OpenSSL cipher list format. If not
+# specified, all OpenSSL enabled ciphers will be available (string value)
+#memcache_tls_allowed_ciphers = <None>
+
 # (Optional) Number of seconds memcached server is considered dead before it is
 # tried again (integer value)
 #memcache_pool_dead_retry = 300
@@ -1470,11 +1520,13 @@
 # allow_expired check (list value)
 #service_token_roles = service
 
-# For backwards compatibility reasons we must let valid service tokens pass
-# that don't pass the service_token_roles check as valid. Setting this true
-# will become the default in a future release and should be enabled if possible
-# (boolean value)
-#service_token_roles_required = false
+# When set to True, service tokens must contain a role from the
+# service_token_roles list to be considered valid. This prevents end-user
+# tokens from being used as service tokens and ensures proper service-to-
+# service authentication. Setting this to False is NOT RECOMMENDED as it allows
+# any valid token to be used as a service token, which can bypass access-rule
+# checks and weaken composite-auth protections (boolean value)
+#service_token_roles_required = true
 
 # The name or type of the service as it appears in the service catalog. This is
 # used to validate tokens that have restricted access rules (string value)
@@ -1572,6 +1624,149 @@
 # Reason: The cafile option defined by keystoneauth1 is the new name for this
 # option.
 #ca_certificates_file = <None>
+
+# PEM encoded Certificate Authority to use when verifying HTTPs connections
+# (string value)
+#cafile = <None>
+
+# PEM encoded client certificate cert file (string value)
+#certfile = <None>
+
+# PEM encoded client certificate key file (string value)
+#keyfile = <None>
+
+# Verify HTTPS connections (boolean value)
+#insecure = false
+
+# Timeout value for http requests (integer value)
+#timeout = <None>
+
+# Collect per-API call timing information (boolean value)
+#collect_timing = false
+
+# Log requests to multiple loggers (boolean value)
+#split_loggers = false
+
+# Authentication type to load (string value)
+# Deprecated group/name - [neutron]/auth_plugin
+#auth_type = <None>
+
+# Config Section from which to load plugin specific options (string value)
+#auth_section = <None>
+
+# Authentication URL (string value)
+#auth_url = <None>
+
+# Scope for system operations (string value)
+#system_scope = <None>
+
+# Domain ID to scope to (string value)
+#domain_id = <None>
+
+# Domain name to scope to (string value)
+#domain_name = <None>
+
+# Project ID to scope to (string value)
+#project_id = <None>
+
+# Project name to scope to (string value)
+#project_name = <None>
+
+# Domain ID containing project (string value)
+#project_domain_id = <None>
+
+# Domain name containing project (string value)
+#project_domain_name = <None>
+
+# ID of the trust to use as a trustee use (string value)
+#trust_id = <None>
+
+# Optional domain ID to use with v3 and v2 parameters. It will be used for both
+# the user and project domain in v3 and ignored in v2 authentication (string
+# value)
+#default_domain_id = <None>
+
+# Optional domain name to use with v3 API and v2 parameters. It will be used
+# for both the user and project domain in v3 and ignored in v2 authentication
+# (string value)
+#default_domain_name = <None>
+
+# User's user ID (string value)
+#user_id = <None>
+
+# User's username (string value)
+# Deprecated group/name - [neutron]/user_name
+#username = <None>
+
+# User's domain ID (string value)
+#user_domain_id = <None>
+
+# User's domain name (string value)
+#user_domain_name = <None>
+
+# User's password (string value)
+#password = <None>
+
+# Tenant ID (string value)
+#tenant_id = <None>
+
+# Tenant Name (string value)
+#tenant_name = <None>
+
+# The default service_type for endpoint URL discovery (string value)
+#service_type = <None>
+
+# The default service_name for endpoint URL discovery (string value)
+#service_name = <None>
+
+# List of interfaces, in order of preference, for endpoint URL (list value)
+#valid_interfaces = <None>
+
+# The default region_name for endpoint URL discovery (string value)
+#region_name = <None>
+
+# Always use this endpoint URL for requests for this client. NOTE: The
+# unversioned endpoint should be specified here; to request a particular API
+# version, use the `version`, `min-version`, and/or `max-version` options
+# (string value)
+#endpoint_override = <None>
+
+# Minimum Major API version within a given Major API version for endpoint URL
+# discovery. Mutually exclusive with min_version and max_version (string value)
+#version = <None>
+
+# The minimum major version of a given API, intended to be used as the lower
+# bound of a range with max_version. Mutually exclusive with version. If
+# min_version is given with no max_version it is as if max version is "latest"
+# (string value)
+#min_version = <None>
+
+# The maximum major version of a given API, intended to be used as the upper
+# bound of a range with min_version. Mutually exclusive with version (string
+# value)
+#max_version = <None>
+
+# The maximum number of retries that should be attempted for connection errors
+# (integer value)
+#connect_retries = <None>
+
+# Delay (in seconds) between two retries for connection errors. If not set,
+# exponential retry starting with 0.5 seconds up to a maximum of 60 seconds is
+# used (floating point value)
+#connect_retry_delay = <None>
+
+# The maximum number of retries that should be attempted for retriable HTTP
+# status codes (integer value)
+#status_code_retries = <None>
+
+# Delay (in seconds) between two retries for retriable status codes. If not
+# set, exponential retry starting with 0.5 seconds up to a maximum of 60
+# seconds is used (floating point value)
+#status_code_retry_delay = <None>
+
+# List of retriable HTTP status codes that should be retried. If not set
+# default to  [503] (list value)
+#retriable_status_codes = <None>
 
 
 [nova]
@@ -1763,11 +1958,15 @@
 # verification (boolean value)
 #ssl_enforce_hostname_verification = false
 
-# Global toggle for enforcing the OpenSSL FIPS mode. This feature requires
-# Python support. This is available in Python 3.9 in all environments and may
-# have been backported to older Python versions on select environments. If the
-# Python executable used does not support OpenSSL FIPS mode, an exception will
-# be raised (boolean value)
+# DEPRECATED: Global toggle for enforcing the OpenSSL FIPS mode. This feature
+# requires Python support. This is available in Python 3.9 in all environments
+# and may have been backported to older Python versions on select environments.
+# If the Python executable used does not support OpenSSL FIPS mode, an
+# exception will be raised (boolean value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: FIPS_mode_set API was removed in OpenSSL 3.0.0. This option has no
+# effect now.
 #ssl_enforce_fips_mode = false
 
 # DEPRECATED: (DEPRECATED) It is recommend not to use this option anymore. Run
@@ -1866,7 +2065,6 @@
 # length it can put memory pressure on a cluster. This option can limit the
 # number of messages in the quorum queue. Used only when rabbit_quorum_queue is
 # enabled, Default 0 which means dont set a limit (integer value)
-# Deprecated group/name - [oslo_messaging_rabbit]/rabbit_quroum_max_memory_length
 #rabbit_quorum_max_memory_length = 0
 
 # By default all messages are maintained in memory if a quorum queue grows in
@@ -1874,7 +2072,6 @@
 # number of memory bytes used by the quorum queue. Used only when
 # rabbit_quorum_queue is enabled, Default 0 which means dont set a limit
 # (integer value)
-# Deprecated group/name - [oslo_messaging_rabbit]/rabbit_quroum_max_memory_bytes
 #rabbit_quorum_max_memory_bytes = 0
 
 # Positive integer representing duration in seconds for queue TTL (x-expires).
@@ -1958,9 +2155,7 @@
 # From oslo.middleware.sizelimit
 #
 
-# The maximum body size for each  request, in bytes (integer value)
-# Deprecated group/name - [DEFAULT]/osapi_max_request_body_size
-# Deprecated group/name - [DEFAULT]/max_request_body_size
+# The maximum body size for each request, in bytes (integer value)
 #max_request_body_size = 114688
 
 
@@ -2033,6 +2228,26 @@
 #remote_timeout = 60
 
 
+[oslo_reports]
+
+#
+# From oslo.reports
+#
+
+# Path to a log directory where to create a file (string value)
+#log_dir = <None>
+
+# The path to a file to watch for changes to trigger the reports, instead of
+# signals. Setting this option disables the signal trigger for the reports. If
+# application is running as a WSGI application it is recommended to use this
+# instead of signals (string value)
+#file_event_handler = <None>
+
+# How many seconds to wait between polls when file_event_handler is set
+# (integer value)
+#file_event_handler_interval = 1
+
+
 [quotas]
 
 #
@@ -2067,13 +2282,6 @@
 # From octavia
 #
 
-# Authentication URL (string value)
-#auth_url = <None>
-
-# Authentication type to load (string value)
-# Deprecated group/name - [service_auth]/auth_plugin
-#auth_type = <None>
-
 # PEM encoded Certificate Authority to use when verifying HTTPs connections
 # (string value)
 #cafile = <None>
@@ -2081,8 +2289,54 @@
 # PEM encoded client certificate cert file (string value)
 #certfile = <None>
 
+# PEM encoded client certificate key file (string value)
+#keyfile = <None>
+
+# Verify HTTPS connections (boolean value)
+#insecure = false
+
+# Timeout value for http requests (integer value)
+#timeout = <None>
+
 # Collect per-API call timing information (boolean value)
 #collect_timing = false
+
+# Log requests to multiple loggers (boolean value)
+#split_loggers = false
+
+# Authentication type to load (string value)
+# Deprecated group/name - [service_auth]/auth_plugin
+#auth_type = <None>
+
+# Config Section from which to load plugin specific options (string value)
+#auth_section = <None>
+
+# Authentication URL (string value)
+#auth_url = <None>
+
+# Scope for system operations (string value)
+#system_scope = <None>
+
+# Domain ID to scope to (string value)
+#domain_id = <None>
+
+# Domain name to scope to (string value)
+#domain_name = <None>
+
+# Project ID to scope to (string value)
+#project_id = <None>
+
+# Project name to scope to (string value)
+#project_name = <None>
+
+# Domain ID containing project (string value)
+#project_domain_id = <None>
+
+# Domain name containing project (string value)
+#project_domain_name = <None>
+
+# ID of the trust to use as a trustee use (string value)
+#trust_id = <None>
 
 # Optional domain ID to use with v3 and v2 parameters. It will be used for both
 # the user and project domain in v3 and ignored in v2 authentication (string
@@ -2094,65 +2348,27 @@
 # (string value)
 #default_domain_name = <None>
 
-# Domain ID to scope to (string value)
-#domain_id = <None>
+# User's user ID (string value)
+#user_id = <None>
 
-# Domain name to scope to (string value)
-#domain_name = <None>
+# User's username (string value)
+# Deprecated group/name - [service_auth]/user_name
+#username = <None>
 
-# Verify HTTPS connections (boolean value)
-#insecure = false
+# User's domain ID (string value)
+#user_domain_id = <None>
 
-# PEM encoded client certificate key file (string value)
-#keyfile = <None>
+# User's domain name (string value)
+#user_domain_name = <None>
 
 # User's password (string value)
 #password = <None>
-
-# Domain ID containing project (string value)
-#project_domain_id = <None>
-
-# Domain name containing project (string value)
-#project_domain_name = <None>
-
-# Project ID to scope to (string value)
-# Deprecated group/name - [service_auth]/tenant_id
-#project_id = <None>
-
-# Project name to scope to (string value)
-# Deprecated group/name - [service_auth]/tenant_name
-#project_name = <None>
-
-# Log requests to multiple loggers (boolean value)
-#split_loggers = false
-
-# Scope for system operations (string value)
-#system_scope = <None>
 
 # Tenant ID (string value)
 #tenant_id = <None>
 
 # Tenant Name (string value)
 #tenant_name = <None>
-
-# Timeout value for http requests (integer value)
-#timeout = <None>
-
-# ID of the trust to use as a trustee use (string value)
-#trust_id = <None>
-
-# User's domain id (string value)
-#user_domain_id = <None>
-
-# User's domain name (string value)
-#user_domain_name = <None>
-
-# User id (string value)
-#user_id = <None>
-
-# Username (string value)
-# Deprecated group/name - [service_auth]/user_name
-#username = <None>
 
 
 [task_flow]
@@ -2265,23 +2481,28 @@
 # AppRole secret_id for authentication with vault (string value)
 #approle_secret_id = <None>
 
-# Mountpoint of KV store in Vault to use, for example: secret (string value)
+# Mountpoint of KV store in Vault to use (string value)
 #kv_mountpoint = secret
 
 # Path relative to root of KV store in Vault to use (string value)
 #kv_path = <None>
 
-# Version of KV store in Vault to use, for example: 2 (integer value)
+# Version of KV store in Vault to use (integer value)
+# Possible values:
+# 1 - <No description provided>
+# 2 - <No description provided>
 #kv_version = 2
 
-# Use this endpoint to connect to Vault, for example: "http://127.0.0.1:8200"
-# (string value)
+# Use this endpoint to connect to Vault (uri value)
 #vault_url = http://127.0.0.1:8200
 
 # Absolute path to ca cert file (string value)
 #ssl_ca_crt_file = <None>
 
-# SSL Enabled/Disabled (boolean value)
+# DEPRECATED: SSL Enabled/Disabled (boolean value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: This option has no effect.
 #use_ssl = false
 
 # Vault Namespace to use for all requests to Vault. Vault Namespaces feature is
