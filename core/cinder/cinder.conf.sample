@@ -42,6 +42,11 @@
 # zstd - Use the Zstandard compression algorithm
 #backup_compression_algorithm = zlib
 
+# Attempt to create new container for supported drivers, when it does not
+# exist. When set to False, operator must ensure presence of configured
+# container. (boolean value)
+#backup_create_containers = true
+
 # Backup metadata version to be used when backing up volume metadata. If this
 # number is bumped, make sure the service doing the restore supports the new
 # version. (integer value)
@@ -341,6 +346,10 @@
 # also must set the service_user group and enable send_service_user_token.
 # (boolean value)
 #backup_swift_service_auth = false
+
+# Name of swift region to use. Useful if keystone manages more than one region.
+# (string value)
+#backup_swift_region_name = <None>
 
 # Driver to use for backups. (string value)
 #backup_driver = cinder.backup.drivers.swift.SwiftBackupDriver
@@ -815,34 +824,36 @@
 # The backend name for a given driver implementation (string value)
 #volume_backend_name = <None>
 
-# Method used to wipe old volumes (string value)
+# This option is applicable *only* to the LVM driver when thick volumes are
+# being used.  See https://cinder.openstack.org/admin/security.html#data-
+# leakage for more information. Method used to wipe old volumes (LVM only)
+# (string value)
 # Possible values:
-# none - <No description provided>
-# zero - <No description provided>
+# none - Do not wipe volumes on deletion
+# zero - (default) Zero out volumes on deletion
 #volume_clear = zero
 
-# Size in MiB to wipe at start of old volumes. 1024 MiB at max. 0 => all
-# (integer value)
+# This option is applicable *only* to the LVM driver when thick volumes are
+# being used. Size in MiB to wipe at start of old volumes (LVM only). 0 means
+# to wipe all (integer value)
 # Maximum value: 1024
 #volume_clear_size = 0
 
-# The flag to pass to ionice to alter the i/o priority of the process used to
-# zero a volume after deletion, for example "-c3" for idle only priority.
-# (string value)
+# This option is applicable *only* to the LVM driver when thick volumes are
+# being used. The flag to pass to ionice to alter the i/o priority of the
+# process used to zero a volume after deletion (LVM only). Example: pass "-c3"
+# for idle only priority (string value)
 #volume_clear_ionice = <None>
 
-# Target user-land tool to use. tgtadm is default, use lioadm for LIO iSCSI
-# support, scstadmin for SCST target support, iscsictl for Chelsio iSCSI
-# Target, nvmet for NVMEoF support, spdk-nvmeof for SPDK NVMe-oF, or fake for
-# testing. (string value)
+# Target user-land tool to use. (string value)
 # Possible values:
-# tgtadm - <No description provided>
-# lioadm - <No description provided>
-# scstadmin - <No description provided>
-# iscsictl - <No description provided>
-# nvmet - <No description provided>
-# spdk-nvmeof - <No description provided>
-# fake - <No description provided>
+# tgtadm - (default) Linux SCSI Target Administration Utility
+# lioadm - LIO iSCSI support
+# scstadmin - SCST target support
+# iscsictl - Chelsio iSCSI Target support
+# nvmet - for NVMEoF support
+# spdk-nvmeof - for SPDK NVMe-oF
+# fake - for testing
 #target_helper = tgtadm
 
 # Volume configuration file storage directory (string value)
@@ -850,18 +861,6 @@
 
 # Chiscsi (CXT) global defaults configuration file (string value)
 #chiscsi_conf = /etc/chelsio-iscsi/chiscsi.conf
-
-# DEPRECATED: Sets the behavior of the iSCSI target to either perform blockio
-# or fileio optionally, auto can be set and Cinder will autodetect type of
-# backing device (string value)
-# Possible values:
-# blockio - <No description provided>
-# fileio - <No description provided>
-# auto - <No description provided>
-# This option is deprecated for removal since 2024.2.
-# Its value may be silently ignored in the future.
-# Reason: No longer used (was for ietadm).
-#iscsi_iotype = fileio
 
 # The default block size used when copying/clearing volumes (string value)
 #volume_dd_blocksize = 1M
@@ -873,29 +872,26 @@
 # The upper limit of bandwidth of volume copy. 0 => unlimited (integer value)
 #volume_copy_bps_limit = 0
 
-# Sets the behavior of the iSCSI target to either perform write-back(on) or
-# write-through(off). This parameter is valid if target_helper is set to
+# For tgtadm: Sets the behavior of the iSCSI target to either perform write-
+# back or write-through. This parameter is valid if target_helper is set to
 # tgtadm. (string value)
 # Possible values:
-# on - <No description provided>
-# off - <No description provided>
+# on - (default) Perform write-back
+# off - Perform write-through
 #iscsi_write_cache = on
 
-# Sets the target-specific flags for the iSCSI target. Only used for tgtadm to
-# specify backing device flags using bsoflags option. The specified string is
-# passed as is to the underlying tool. (string value)
+# For tgtadm: Sets the target-specific flags for the iSCSI target. Only used
+# for tgtadm to specify backing device flags using bsoflags option. The
+# specified string is passed as is to the underlying tool. (string value)
 #iscsi_target_flags =
 
-# Determines the target protocol for new volumes, created with tgtadm, lioadm
-# and nvmet target helpers. In order to enable RDMA, this parameter should be
-# set with the value "iser". The supported iSCSI protocol values are "iscsi"
-# and "iser", in case of nvmet target set to "nvmet_rdma" or "nvmet_tcp".
-# (string value)
+# Determines the target protocol for new volumes created with tgtadm, lioadm
+# and nvmet target helpers. (string value)
 # Possible values:
-# iscsi - <No description provided>
-# iser - <No description provided>
-# nvmet_rdma - <No description provided>
-# nvmet_tcp - <No description provided>
+# iscsi - (default) Use iSCSI target protocol
+# iser - Use iSCSI Extensions for RDMA
+# nvmet_rdma - Use RDMA with an nvmet target
+# nvmet_tcp - Use TCP with an nvmet target
 #target_protocol = iscsi
 
 # The path to the client certificate key for verification, if the driver
@@ -970,8 +966,8 @@
 # Protocol for transferring data between host and storage back-end. (string
 # value)
 # Possible values:
-# iSCSI - <No description provided>
-# FC - <No description provided>
+# iSCSI - (default) iSCSI
+# FC - Fibre Channel
 #storage_protocol = iSCSI
 
 # Set this to True when you want to allow an unsupported driver to start.
@@ -984,6 +980,23 @@
 # storage_availability_zone option value is used as the default for all
 # backends. (string value)
 #backend_availability_zone = <None>
+
+# Configure the reported geometry (physical, logical) block size as 512 native
+# (512/512), 512e emulated (4096/512) or 4k native (4096/4096). This hints to
+# the operating system the desired size of I/O updates submitted to the disk.
+# If unset, no hints will be provided. Windows systems send 512b-aligned I/O by
+# default (unlike Linux which typically submits 4k-aligned I/O). Setting this
+# option to 512e may allow the operating system to submit a 4k operation
+# instead which will prevent some drivers (e.g. Ceph RBD) needing to do an
+# expensive read-modify-write of the smaller operation. 512e is the recommended
+# setting as 4k native can cause compatibility issues with some software and
+# operating system versions. (string value)
+# Possible values:
+# <None> - Do not hint disk geometry
+# 512 - 512 native (512/512)
+# 512e - 512 emulated (4096/512)
+# 4k - 4k native (4096/4086)
+#disk_geometry = <None>
 
 # DEPRECATED: The maximum number of times to rescan iSER target to find volume
 # (integer value)
@@ -1262,6 +1275,50 @@
 # Minimum value: 0
 # Maximum value: 255
 #hitachi_replication_number = 0
+
+# Mirror unit ID used for asynchronous remote replication (integer value)
+# Minimum value: 0
+# Maximum value: 3
+#hitachi_replication_mun = 1
+
+# Size in gigabytes of the journal used for asynchronous remote replication
+# (integer value)
+# Minimum value: 10
+# Maximum value: 1024
+#hitachi_replication_journal_size = <None>
+
+# Delay in seconds before a volume pair is split after the data in a journal
+# volume reaches its maximum (integer value)
+# Minimum value: 0
+# Maximum value: 600
+#hitachi_replication_journal_overflow_tolerance = 60
+
+# Whether or not to cache restore journal data in asynchronous remote
+# replication (boolean value)
+#hitachi_replication_journal_use_cache = true
+
+# Site-to-site journal data transfer speed in megabits per second in
+# asynchronous remote replication (string value)
+# Possible values:
+# 3 - <No description provided>
+# 10 - <No description provided>
+# 100 - <No description provided>
+# 256 - <No description provided>
+#hitachi_replication_journal_transfer_speed = 256
+
+# Journal data creation speed for initial copy in asynchronous remote
+# replication (string value)
+# Possible values:
+# L - <No description provided>
+# M - <No description provided>
+# H - <No description provided>
+#hitachi_replication_journal_creation_speed = L
+
+# Delay in minutes before a volume pair is split after path failure occurs
+# (integer value)
+# Minimum value: 0
+# Maximum value: 60
+#hitachi_replication_journal_path_failure_tolerance = 5
 
 # ID of secondary storage system (string value)
 #hitachi_mirror_storage_id = <None>
@@ -1634,17 +1691,6 @@
 # Deprecated group/name - [DEFAULT]/logdir
 #log_dir = <None>
 
-# DEPRECATED: Uses logging handler designed to watch file system. When log file
-# is moved or removed this handler will open a new log file with specified path
-# instantaneously. It makes sense only if log_file option is specified and
-# Linux platform is used. This option is ignored if log_config_append is set.
-# (boolean value)
-# This option is deprecated for removal.
-# Its value may be silently ignored in the future.
-# Reason: This function is known to have bene broken for long time, and depends
-# on the unmaintained library
-#watch_log_file = false
-
 # Use syslog for logging. Existing syslog format is DEPRECATED and will be
 # changed later to honor RFC5424. This option is ignored if log_config_append
 # is set. (boolean value)
@@ -1726,7 +1772,7 @@
 
 # List of package logging levels in logger=LEVEL pairs. This option is ignored
 # if log_config_append is set. (list value)
-#default_log_levels = amqp=WARN,amqplib=WARN,boto=WARN,qpid=WARN,sqlalchemy=WARN,suds=INFO,oslo.messaging=INFO,oslo_messaging=INFO,iso8601=WARN,requests.packages.urllib3.connectionpool=WARN,urllib3.connectionpool=WARN,websocket=WARN,requests.packages.urllib3.util.retry=WARN,urllib3.util.retry=WARN,keystonemiddleware=WARN,routes.middleware=WARN,stevedore=WARN,taskflow=WARN,keystoneauth=WARN,oslo.cache=INFO,oslo_policy=INFO,dogpile.core.dogpile=INFO
+#default_log_levels = amqp=WARN,boto=WARN,sqlalchemy=WARN,suds=INFO,oslo.messaging=INFO,oslo_messaging=INFO,iso8601=WARN,requests.packages.urllib3.connectionpool=WARN,urllib3.connectionpool=WARN,websocket=WARN,requests.packages.urllib3.util.retry=WARN,urllib3.util.retry=WARN,keystonemiddleware=WARN,routes.middleware=WARN,stevedore=WARN,taskflow=WARN,keystoneauth=WARN,oslo.cache=INFO,oslo_policy=INFO,dogpile.core.dogpile=INFO
 
 # Enables or disables publication of error events. (boolean value)
 #publish_errors = false
@@ -1956,34 +2002,36 @@
 # The backend name for a given driver implementation (string value)
 #volume_backend_name = <None>
 
-# Method used to wipe old volumes (string value)
+# This option is applicable *only* to the LVM driver when thick volumes are
+# being used.  See https://cinder.openstack.org/admin/security.html#data-
+# leakage for more information. Method used to wipe old volumes (LVM only)
+# (string value)
 # Possible values:
-# none - <No description provided>
-# zero - <No description provided>
+# none - Do not wipe volumes on deletion
+# zero - (default) Zero out volumes on deletion
 #volume_clear = zero
 
-# Size in MiB to wipe at start of old volumes. 1024 MiB at max. 0 => all
-# (integer value)
+# This option is applicable *only* to the LVM driver when thick volumes are
+# being used. Size in MiB to wipe at start of old volumes (LVM only). 0 means
+# to wipe all (integer value)
 # Maximum value: 1024
 #volume_clear_size = 0
 
-# The flag to pass to ionice to alter the i/o priority of the process used to
-# zero a volume after deletion, for example "-c3" for idle only priority.
-# (string value)
+# This option is applicable *only* to the LVM driver when thick volumes are
+# being used. The flag to pass to ionice to alter the i/o priority of the
+# process used to zero a volume after deletion (LVM only). Example: pass "-c3"
+# for idle only priority (string value)
 #volume_clear_ionice = <None>
 
-# Target user-land tool to use. tgtadm is default, use lioadm for LIO iSCSI
-# support, scstadmin for SCST target support, iscsictl for Chelsio iSCSI
-# Target, nvmet for NVMEoF support, spdk-nvmeof for SPDK NVMe-oF, or fake for
-# testing. (string value)
+# Target user-land tool to use. (string value)
 # Possible values:
-# tgtadm - <No description provided>
-# lioadm - <No description provided>
-# scstadmin - <No description provided>
-# iscsictl - <No description provided>
-# nvmet - <No description provided>
-# spdk-nvmeof - <No description provided>
-# fake - <No description provided>
+# tgtadm - (default) Linux SCSI Target Administration Utility
+# lioadm - LIO iSCSI support
+# scstadmin - SCST target support
+# iscsictl - Chelsio iSCSI Target support
+# nvmet - for NVMEoF support
+# spdk-nvmeof - for SPDK NVMe-oF
+# fake - for testing
 #target_helper = tgtadm
 
 # Volume configuration file storage directory (string value)
@@ -1991,18 +2039,6 @@
 
 # Chiscsi (CXT) global defaults configuration file (string value)
 #chiscsi_conf = /etc/chelsio-iscsi/chiscsi.conf
-
-# DEPRECATED: Sets the behavior of the iSCSI target to either perform blockio
-# or fileio optionally, auto can be set and Cinder will autodetect type of
-# backing device (string value)
-# Possible values:
-# blockio - <No description provided>
-# fileio - <No description provided>
-# auto - <No description provided>
-# This option is deprecated for removal since 2024.2.
-# Its value may be silently ignored in the future.
-# Reason: No longer used (was for ietadm).
-#iscsi_iotype = fileio
 
 # The default block size used when copying/clearing volumes (string value)
 #volume_dd_blocksize = 1M
@@ -2014,29 +2050,26 @@
 # The upper limit of bandwidth of volume copy. 0 => unlimited (integer value)
 #volume_copy_bps_limit = 0
 
-# Sets the behavior of the iSCSI target to either perform write-back(on) or
-# write-through(off). This parameter is valid if target_helper is set to
+# For tgtadm: Sets the behavior of the iSCSI target to either perform write-
+# back or write-through. This parameter is valid if target_helper is set to
 # tgtadm. (string value)
 # Possible values:
-# on - <No description provided>
-# off - <No description provided>
+# on - (default) Perform write-back
+# off - Perform write-through
 #iscsi_write_cache = on
 
-# Sets the target-specific flags for the iSCSI target. Only used for tgtadm to
-# specify backing device flags using bsoflags option. The specified string is
-# passed as is to the underlying tool. (string value)
+# For tgtadm: Sets the target-specific flags for the iSCSI target. Only used
+# for tgtadm to specify backing device flags using bsoflags option. The
+# specified string is passed as is to the underlying tool. (string value)
 #iscsi_target_flags =
 
-# Determines the target protocol for new volumes, created with tgtadm, lioadm
-# and nvmet target helpers. In order to enable RDMA, this parameter should be
-# set with the value "iser". The supported iSCSI protocol values are "iscsi"
-# and "iser", in case of nvmet target set to "nvmet_rdma" or "nvmet_tcp".
-# (string value)
+# Determines the target protocol for new volumes created with tgtadm, lioadm
+# and nvmet target helpers. (string value)
 # Possible values:
-# iscsi - <No description provided>
-# iser - <No description provided>
-# nvmet_rdma - <No description provided>
-# nvmet_tcp - <No description provided>
+# iscsi - (default) Use iSCSI target protocol
+# iser - Use iSCSI Extensions for RDMA
+# nvmet_rdma - Use RDMA with an nvmet target
+# nvmet_tcp - Use TCP with an nvmet target
 #target_protocol = iscsi
 
 # The path to the client certificate key for verification, if the driver
@@ -2111,8 +2144,8 @@
 # Protocol for transferring data between host and storage back-end. (string
 # value)
 # Possible values:
-# iSCSI - <No description provided>
-# FC - <No description provided>
+# iSCSI - (default) iSCSI
+# FC - Fibre Channel
 #storage_protocol = iSCSI
 
 # Set this to True when you want to allow an unsupported driver to start.
@@ -2125,6 +2158,23 @@
 # storage_availability_zone option value is used as the default for all
 # backends. (string value)
 #backend_availability_zone = <None>
+
+# Configure the reported geometry (physical, logical) block size as 512 native
+# (512/512), 512e emulated (4096/512) or 4k native (4096/4096). This hints to
+# the operating system the desired size of I/O updates submitted to the disk.
+# If unset, no hints will be provided. Windows systems send 512b-aligned I/O by
+# default (unlike Linux which typically submits 4k-aligned I/O). Setting this
+# option to 512e may allow the operating system to submit a 4k operation
+# instead which will prevent some drivers (e.g. Ceph RBD) needing to do an
+# expensive read-modify-write of the smaller operation. 512e is the recommended
+# setting as 4k native can cause compatibility issues with some software and
+# operating system versions. (string value)
+# Possible values:
+# <None> - Do not hint disk geometry
+# 512 - 512 native (512/512)
+# 512e - 512 emulated (4096/512)
+# 4k - 4k native (4096/4086)
+#disk_geometry = <None>
 
 # DEPRECATED: The maximum number of times to rescan iSER target to find volume
 # (integer value)
@@ -2388,6 +2438,14 @@
 # Minimum value: 1
 #rest_api_read_timeout = 30
 
+# Maximum size of the vTree associated with an entry in the image volume cache.
+# When the size is exceeded, the cache entry will be replaced with one created
+# from a new vTree. A value of 0 means the size is limited by the PowerFlex
+# vTree snapshot limit. (integer value)
+# Minimum value: 0
+# Maximum value: 126
+#powerflex_max_image_cache_vtree_size = 0
+
 # Use this value to specify length of the interval in seconds. (integer value)
 #interval = 3
 
@@ -2501,6 +2559,14 @@
 # calls to the PowerStore backend. (integer value)
 # Minimum value: 1
 #rest_api_call_read_timeout = 30
+
+# Host connectivity of PowerStore Metro volumes. (string value)
+# Possible values:
+# Local_Only - <No description provided>
+# Metro_Optimize_Both - <No description provided>
+# Metro_Optimize_Local - <No description provided>
+# Metro_Optimize_Remote - <No description provided>
+#powerstore_host_connectivity = Local_Only
 
 # File with the list of available NFS shares. (string value)
 #nfs_shares_config = /etc/cinder/nfs_shares
@@ -2767,6 +2833,9 @@
 # Format of host groups, iSCSI targets, and server objects. (string value)
 #hitachi_group_name_format = <None>
 
+# Enables or disables to extend volume having snapshots. (boolean value)
+#hitachi_extend_snapshot_volumes = false
+
 # This option will allow detaching volume immediately. If set False, storage
 # may take few minutes to detach volume after I/O. (boolean value)
 #hitachi_rest_disable_io_wait = true
@@ -2841,6 +2910,13 @@
 
 # Host mode option for host group or iSCSI target. (list value)
 #hitachi_host_mode_options =
+
+# Set True to enable object caching of certain REST objects for better
+# performance. (boolean value)
+#hitachi_rest_use_object_caching = true
+
+# The maximum number of workers for concurrent requests. (integer value)
+#hitachi_rest_max_request_workers = 8
 
 # Target port names for pair of the host group or iSCSI target (list value)
 #hitachi_rest_pair_target_ports =
@@ -3032,6 +3108,13 @@
 
 # Host mode option for host group or iSCSI target. (list value)
 #hpexp_host_mode_options =
+
+# Set True to enable object caching of certain REST objects for better
+# performance. (boolean value)
+#hpexp_rest_use_object_caching = true
+
+# The maximum number of workers for concurrent requests. (integer value)
+#hpexp_rest_max_request_workers = 16
 
 # If True, the driver will configure FC zoning between the server and the
 # storage system provided that FC zoning manager is enabled. (boolean value)
@@ -3242,6 +3325,10 @@
 # "pool2" (string value)
 #storwize_svc_mirror_pool = <None>
 
+# Specifies the name of the pool in which mirrored copy is stored for aux
+# volume. Example: "pool2" (string value)
+#storwize_svc_aux_mirror_pool = <None>
+
 # Specifies the name of the portset in which the host is to be created. (string
 # value)
 #storwize_portset = <None>
@@ -3279,8 +3366,10 @@
 # Virtualize Family. (boolean value)
 #storwize_svc_retain_aux_volume = false
 
-# Parameter to enable or disable Volume Group(True/False) (boolean value)
-#storwize_volume_group = false
+# Parameter to allow or prevent volumes with legacy FlashCopy mappings to be
+# part of volume_group_enabled and temporary_volume_group_enabled groups.
+# (boolean value)
+#migrate_from_flashcopy = true
 
 # Connect with multipath (FC only; iSCSI multipath is controlled by Nova)
 # (boolean value)
@@ -3788,6 +3877,11 @@
 # (string value)
 #netapp_vserver = <None>
 
+# This option specifies whether to enable ASA r2 workflows for NetApp
+# disaggregated platform. When set to True, the driver will use ASA r2 specific
+# client and workflows for interacting with NetApp ONTAP. (boolean value)
+#netapp_disaggregated_platform = false
+
 # The quantity to be multiplied by the requested volume size to ensure enough
 # space is available on the virtual storage server (Vserver) to fulfill the
 # volume creation request.  Note: this option is deprecated and will be removed
@@ -3866,6 +3960,36 @@
 # Deprecated group/name - [backend_defaults]/netapp_volume_list
 # Deprecated group/name - [backend_defaults]/netapp_storage_pools
 #netapp_pool_name_search_pattern = (.+)
+
+# Specifies the maximum time (in seconds) to retry the LUN clone operation when
+# an ONTAP "device busy" error occurs. (integer value)
+# Minimum value: 0
+#netapp_lun_clone_busy_timeout = 30
+
+# Specifies the time interval (in seconds) to retry the LUN clone operation
+# when an ONTAP "device busy" error occurs. (integer value)
+# Minimum value: 0
+#netapp_lun_clone_busy_interval = 3
+
+# Specifies the time interval (in seconds) between updates of
+# netapp_dedupe_used_percent for ONTAP backend pools. When the scheduled update
+# runs, netapp_dedupe_used_percent will only be refreshed if the specified time
+# has elapsed since the last Choosing a lower value results in more frequent
+# updates, which increases the load on ONTAP. Conversely, setting a higher
+# value means the netapp_dedupe_used_percent may be slightly outdated but
+# reduces the load on ONTAP. (integer value)
+# Minimum value: 60
+#netapp_dedupe_cache_expiry_duration = 600
+
+# Specifies the time interval (in seconds) between updates of performance
+# utilization for ONTAP backend pools. When the scheduled update runs,
+# performance utilization will only be refreshed if the specified time has
+# elapsed since the last update. Choosing a lower value results in more
+# frequent updates, which increases the load on ONTAP. Conversely, setting a
+# higher value means the performance utilization data may be slightly outdated
+# but reduces the load on ONTAP. (integer value)
+# Minimum value: 60
+#netapp_performance_cache_expiry_duration = 300
 
 # Multi opt of dictionaries to represent the aggregate mapping between source
 # and destination back ends when using whole back end replication. For every
@@ -4174,6 +4298,9 @@
 # exist). (string value)
 #pure_replication_pod_name = cinder-pod
 
+# Pure Ghost Pod name to retype sync replication. (string value)
+#pure_ghost_pod_name = cinder-ghost-pod
+
 # CIDR of FlashArray iSCSI targets hosts are allowed to connect to. Default
 # will allow connection to any IPv4 address. This parameter now supports IPv6
 # subnets. Ignored when pure_iscsi_cidr_list is set. (string value)
@@ -4211,6 +4338,11 @@
 # replicated to one array and async replicated to a separate array. (boolean
 # value)
 #pure_trisync_enabled = false
+
+# When enabled SafeMode protection will be enforced for all objects created by
+# the Pure Cinder driver. This overrides the pure_eradicate_on_delete parameter
+# and forces it to be false. (boolean value)
+#pure_safemode_enabled = false
 
 # The URL to management QNAP Storage. Driver does not support IPv6 address in
 # URL. (uri value)
@@ -4577,6 +4709,86 @@
 # Interval (in seconds) for retrieving copy progress. (integer value)
 #tyds_copy_progress_interval = 3
 
+# Name of Virtual IP pool (string value)
+#vast_vippool_name = <None>
+
+# VAST subsystem name (string value)
+#vast_subsystem = <None>
+
+# VAST tenant name – required for additional filtering when multiple subsystems
+# share the same name. (string value)
+#vast_tenant_name = <None>
+
+# Volume name prefix (string value)
+#vast_volume_prefix = openstack-vol-
+
+# Snapshot name prefix (string value)
+#vast_snapshot_prefix = openstack-snap-
+
+# API token for accessing VAST mgmt. If provided, it will be used instead of
+# 'san_login' and 'san_password'. (string value)
+#vast_api_token =
+
+# Use qcow2 volumes. (boolean value)
+#vmstore_qcow2_volumes = false
+
+# Base directory that contains NFS share mount points. (string value)
+#vmstore_mount_point_base = $state_path/mnt
+
+# Vmstore RESTful API interface protocol. (string value)
+# Possible values:
+# http - <No description provided>
+# https - <No description provided>
+#vmstore_rest_protocol = https
+
+# Vmstore RESTful API interface port (integer value)
+#vmstore_rest_port = 443
+
+# User name to connect to Vmstore RESTful API interface. (string value)
+#vmstore_user = admin
+
+# User password to connect to Vmstore RESTful API interface. (string value)
+#vmstore_password = <None>
+
+# IP address or hostname for management communication with Vmstore RESTful API
+# interface. (string value)
+#vmstore_rest_address = <None>
+
+# Specifies the time limit (in seconds), within which the connection to Vmstore
+# RESTful API interface must be established. (floating point value)
+#vmstore_rest_connect_timeout = 30
+
+# Specifies the time limit (in seconds), within which Vmstore RESTful API
+# interface must send a response. (floating point value)
+#vmstore_rest_read_timeout = 300
+
+# Specifies the backoff factor to apply between connection attempts to Vmstore
+# RESTful API interface. (floating point value)
+#vmstore_rest_backoff_factor = 1
+
+# Specifies the number of times to repeat Vmstore RESTful API calls in case of
+# connection errors or Vmstore appliance retriable errors. (integer value)
+#vmstore_rest_retry_count = 5
+
+# OpenStack region for Vmstore hypervisor refresh call. (string value)
+#vmstore_refresh_openstack_region = RegionOne
+
+# OpenStack controller hostname or IP address. Used for VMstore hypervisor
+# refresh operations. If not set, attempts to resolve from Keystone config.
+# (string value)
+#vmstore_openstack_hostname = <None>
+
+# Specifies the number of times to repeat Vmstore RESTful API call to
+# cinder/host/refresh in case of connection errors or Vmstore appliance
+# retriable errors. (integer value)
+#vmstore_refresh_retry_count = 1
+
+# Defines whether the volumes need to be thin-provisioned. (boolean value)
+#vmstore_sparsed_volumes = true
+
+# Human-readable description for the backend. (string value)
+#vmstore_dataset_description =
+
 # IP address for connecting to VMware vCenter server. (string value)
 #vmware_host_ip = <None>
 
@@ -4699,27 +4911,6 @@
 # Default format that will be used when creating volumes if no volume format is
 # specified. (string value)
 #vzstorage_default_volume_format = raw
-
-# Path to store VHD backed volumes (string value)
-#windows_iscsi_lun_path = C:\iSCSIVirtualDisks
-
-# File with the list of available smbfs shares. (string value)
-#smbfs_shares_config = C:\OpenStack\smbfs_shares.txt
-
-# Default format that will be used when creating volumes if no volume format is
-# specified. (string value)
-# Possible values:
-# vhd - <No description provided>
-# vhdx - <No description provided>
-#smbfs_default_volume_format = vhd
-
-# Base dir containing mount points for smbfs shares. (string value)
-#smbfs_mount_point_base = C:\OpenStack\_mnt
-
-# Mappings between share locations and pool names. If not specified, the share
-# names will be used as pool names. Example:
-# //addr/share:pool_name,//addr/share2:pool_name2 (dict value)
-#smbfs_pool_mappings =
 
 # storage pool name (string value)
 #pool_name =
@@ -4849,13 +5040,13 @@
 #
 
 # Use this endpoint to connect to Barbican, for example:
-# "http://localhost:9311/" (string value)
+# "http://localhost:9311/" (uri value)
 #barbican_endpoint = <None>
 
 # Version of the Barbican API, for example: "v1" (string value)
 #barbican_api_version = <None>
 
-# Use this endpoint to connect to Keystone (string value)
+# Use this endpoint to connect to Keystone (uri value)
 # Deprecated group/name - [key_manager]/auth_url
 #auth_endpoint = http://localhost/identity/v3
 
@@ -4903,6 +5094,28 @@
 # middleware.
 #  (boolean value)
 #send_service_user_token = false
+
+# PEM encoded Certificate Authority to use when verifying HTTPs connections.
+# (string value)
+#cafile = <None>
+
+# PEM encoded client certificate cert file (string value)
+#certfile = <None>
+
+# PEM encoded client certificate key file (string value)
+#keyfile = <None>
+
+# Verify HTTPS connections. (boolean value)
+#insecure = false
+
+# Timeout value for http requests (integer value)
+#timeout = <None>
+
+# Collect per-API call timing information. (boolean value)
+#collect_timing = false
+
+# Log requests to multiple loggers. (boolean value)
+#split_loggers = false
 
 
 [barbican_service_user]
@@ -5086,6 +5299,17 @@
 # database. (string value)
 #asyncio_slave_connection = <None>
 
+# Whether or not to assume a reader context needs to guarantee it can read data
+# committed by a writer assuming replication lag is present; defaults to True.
+# When False, a reader context works the same as async_reader and will select
+# the slave database if present. When using a galera cluster, this can be set
+# to False only if you set mysql_wsrep_sync_wait to 1 (this will guarantee that
+# the reader will wait until writesets are committed).Note that this may incur
+# a performance degradation within the galera cluster. Note also that this
+# parameter has no effect if you do not set any slave_connection. (boolean
+# value)
+#synchronous_reader = true
+
 # The SQL mode to be used for MySQL sessions. This option, including the
 # default, overrides any server-set SQL mode. To use whatever SQL mode is set
 # by the server configuration, set this to no value. Example: mysql_sql_mode=
@@ -5186,16 +5410,51 @@
 #enable_unsupported_driver = false
 
 
+[glance]
+
+#
+# From cinder
+#
+
+# Name of glance region to use. Useful if keystone manages more than one
+# region. (string value)
+#region_name = <None>
+
+# PEM encoded Certificate Authority to use when verifying HTTPs connections.
+# (string value)
+#cafile = <None>
+
+# PEM encoded client certificate cert file (string value)
+#certfile = <None>
+
+# PEM encoded client certificate key file (string value)
+#keyfile = <None>
+
+# Verify HTTPS connections. (boolean value)
+#insecure = false
+
+# Timeout value for http requests (integer value)
+#timeout = <None>
+
+# Collect per-API call timing information. (boolean value)
+#collect_timing = false
+
+# Log requests to multiple loggers. (boolean value)
+#split_loggers = false
+
+# Authentication type to load (string value)
+# Deprecated group/name - [glance]/auth_plugin
+#auth_type = <None>
+
+# Config Section from which to load plugin specific options (string value)
+#auth_section = <None>
+
+
 [healthcheck]
 
 #
 # From oslo.middleware
 #
-
-# DEPRECATED: The path to respond to healtcheck requests on. (string value)
-# This option is deprecated for removal.
-# Its value may be silently ignored in the future.
-#path = /healthcheck
 
 # Show more detailed information as part of the response. Security note:
 # Enabling this option may expose sensitive details about the service being
@@ -5241,9 +5500,13 @@
 # Deprecated group/name - [key_manager]/api_class
 #backend = barbican
 
-# The type of authentication credential to create. Possible values are 'token',
-# 'password', 'keystone_token', and 'keystone_password'. Required if no context
-# is passed to the credential factory. (string value)
+# The type of authentication credential to create. Required if no context is
+# passed to the credential factory. (string value)
+# Possible values:
+# token - <No description provided>
+# password - <No description provided>
+# keystone_token - <No description provided>
+# keystone_password - <No description provided>
 #auth_type = <None>
 
 # Token for authentication. Required for 'token' and 'keystone_token' auth_type
@@ -5258,7 +5521,7 @@
 # auth_type. (string value)
 #password = <None>
 
-# Use this endpoint to connect to Keystone. (string value)
+# Use this endpoint to connect to Keystone. (uri value)
 #auth_url = <None>
 
 # User ID for authentication. Optional for 'keystone_token' and
@@ -5411,6 +5674,32 @@
 # used for key derivation. (string value)
 #memcache_secret_key = <None>
 
+# (Optional) Global toggle for TLS usage when comunicating with the caching
+# servers. (boolean value)
+#memcache_tls_enabled = false
+
+# (Optional) Path to a file of concatenated CA certificates in PEM format
+# necessary to establish the caching server's authenticity. If tls_enabled is
+# False, this option is ignored. (string value)
+#memcache_tls_cafile = <None>
+
+# (Optional) Path to a single file in PEM format containing the client's
+# certificate as well as any number of CA certificates needed to establish the
+# certificate's authenticity. This file is only required when client side
+# authentication is necessary. If tls_enabled is False, this option is ignored.
+# (string value)
+#memcache_tls_certfile = <None>
+
+# (Optional) Path to a single file containing the client's private key in.
+# Otherwhise the private key will be taken from the file specified in
+# tls_certfile. If tls_enabled is False, this option is ignored. (string value)
+#memcache_tls_keyfile = <None>
+
+# (Optional) Set the available ciphers for sockets created with the TLS
+# context. It should be a string in the OpenSSL cipher list format. If not
+# specified, all OpenSSL enabled ciphers will be available. (string value)
+#memcache_tls_allowed_ciphers = <None>
+
 # (Optional) Number of seconds memcached server is considered dead before it is
 # tried again. (integer value)
 #memcache_pool_dead_retry = 300
@@ -5457,11 +5746,13 @@
 # allow_expired check. (list value)
 #service_token_roles = service
 
-# For backwards compatibility reasons we must let valid service tokens pass
-# that don't pass the service_token_roles check as valid. Setting this true
-# will become the default in a future release and should be enabled if
-# possible. (boolean value)
-#service_token_roles_required = false
+# When set to True, service tokens must contain a role from the
+# service_token_roles list to be considered valid. This prevents end-user
+# tokens from being used as service tokens and ensures proper service-to-
+# service authentication. Setting this to False is NOT RECOMMENDED as it allows
+# any valid token to be used as a service token, which can bypass access-rule
+# checks and weaken composite-auth protections. (boolean value)
+#service_token_roles_required = true
 
 # The name or type of the service as it appears in the service catalog. This is
 # used to validate tokens that have restricted access rules. (string value)
@@ -5552,8 +5843,7 @@
 
 # Number of attempts for the multipath device to be ready for I/O after it was
 # created. Readiness is checked with ``multipath -C``. See related
-# ``wait_mpath_device_interval`` config option. Default value is 4. (integer
-# value)
+# ``wait_mpath_device_interval`` config option. (integer value)
 # Minimum value: 1
 #wait_mpath_device_attempts = 4
 
@@ -5561,7 +5851,7 @@
 # of attempts is set in ``wait_mpath_device_attempts``. Time in seconds to wait
 # for each retry is ``base ^ attempt * interval``, so for 4 attempts (1 attempt
 # 3 retries) and 1 second interval will yield: 2, 4 and 8 seconds. Note that
-# there is no wait before first attempt. Default value is 1. (integer value)
+# there is no wait before first attempt. (integer value)
 # Minimum value: 1
 #wait_mpath_device_interval = 1
 
@@ -5716,11 +6006,15 @@
 # verification. (boolean value)
 #ssl_enforce_hostname_verification = false
 
-# Global toggle for enforcing the OpenSSL FIPS mode. This feature requires
-# Python support. This is available in Python 3.9 in all environments and may
-# have been backported to older Python versions on select environments. If the
-# Python executable used does not support OpenSSL FIPS mode, an exception will
-# be raised. (boolean value)
+# DEPRECATED: Global toggle for enforcing the OpenSSL FIPS mode. This feature
+# requires Python support. This is available in Python 3.9 in all environments
+# and may have been backported to older Python versions on select environments.
+# If the Python executable used does not support OpenSSL FIPS mode, an
+# exception will be raised. (boolean value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: FIPS_mode_set API was removed in OpenSSL 3.0.0. This option has no
+# effect now.
 #ssl_enforce_fips_mode = false
 
 # DEPRECATED: (DEPRECATED) It is recommend not to use this option anymore. Run
@@ -5819,7 +6113,6 @@
 # length it can put memory pressure on a cluster. This option can limit the
 # number of messages in the quorum queue. Used only when rabbit_quorum_queue is
 # enabled, Default 0 which means dont set a limit. (integer value)
-# Deprecated group/name - [oslo_messaging_rabbit]/rabbit_quroum_max_memory_length
 #rabbit_quorum_max_memory_length = 0
 
 # By default all messages are maintained in memory if a quorum queue grows in
@@ -5827,7 +6120,6 @@
 # number of memory bytes used by the quorum queue. Used only when
 # rabbit_quorum_queue is enabled, Default 0 which means dont set a limit.
 # (integer value)
-# Deprecated group/name - [oslo_messaging_rabbit]/rabbit_quroum_max_memory_bytes
 #rabbit_quorum_max_memory_bytes = 0
 
 # Positive integer representing duration in seconds for queue TTL (x-expires).
@@ -5903,9 +6195,7 @@
 # From oslo.middleware
 #
 
-# The maximum body size for each  request, in bytes. (integer value)
-# Deprecated group/name - [DEFAULT]/osapi_max_request_body_size
-# Deprecated group/name - [DEFAULT]/max_request_body_size
+# The maximum body size for each request, in bytes. (integer value)
 #max_request_body_size = 114688
 
 # Whether the application is behind a proxy or not. This determines if the
@@ -6052,6 +6342,10 @@
 # Logger name to use for this privsep context.  By default all contexts log
 # with oslo_privsep.daemon. (string value)
 #logger_name = oslo_privsep.daemon
+
+# Print the exception traceback happened in the daemon in the client logger
+# (boolean value)
+#log_daemon_traceback = false
 
 
 [profiler]
@@ -6316,7 +6610,8 @@
 #client_key = <None>
 
 # Timeout is the number of seconds the request will wait for your client to
-# establish a connection to a remote machine call on the socket. (string value)
+# establish a connection to a remote machine call on the socket. (integer
+# value)
 #timeout = 60
 
 
@@ -6460,23 +6755,28 @@
 # AppRole secret_id for authentication with vault (string value)
 #approle_secret_id = <None>
 
-# Mountpoint of KV store in Vault to use, for example: secret (string value)
+# Mountpoint of KV store in Vault to use (string value)
 #kv_mountpoint = secret
 
 # Path relative to root of KV store in Vault to use. (string value)
 #kv_path = <None>
 
-# Version of KV store in Vault to use, for example: 2 (integer value)
+# Version of KV store in Vault to use. (integer value)
+# Possible values:
+# 1 - <No description provided>
+# 2 - <No description provided>
 #kv_version = 2
 
-# Use this endpoint to connect to Vault, for example: "http://127.0.0.1:8200"
-# (string value)
+# Use this endpoint to connect to Vault (uri value)
 #vault_url = http://127.0.0.1:8200
 
 # Absolute path to ca cert file (string value)
 #ssl_ca_crt_file = <None>
 
-# SSL Enabled/Disabled (boolean value)
+# DEPRECATED: SSL Enabled/Disabled (boolean value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: This option has no effect.
 #use_ssl = false
 
 # Vault Namespace to use for all requests to Vault. Vault Namespaces feature is
