@@ -1,5 +1,5 @@
---- masakarimonitors/instancemonitor/libvirt_handler/eventfilter.py	2026-07-11 04:37:26.728435994 +0800
-+++ masakarimonitors/instancemonitor/libvirt_handler/eventfilter.py	2026-07-11 04:37:26.728435994 +0800
+--- masakarimonitors/instancemonitor/libvirt_handler/eventfilter.py
++++ masakarimonitors/instancemonitor/libvirt_handler/eventfilter.py
 @@ -12,6 +12,7 @@
  # See the License for the specific language governing permissions and
  # limitations under the License.
@@ -8,7 +8,7 @@
  import socket
  import sys
  import threading
-@@ -36,6 +37,24 @@
+@@ -36,7 +37,25 @@
  
      def __init__(self):
          self.callback = callback.Callback()
@@ -20,7 +20,7 @@
 +            target=self._send_loop, name='notification_sender')
 +        self._sender_thread.setDaemon(True)
 +        self._sender_thread.start()
-+
+ 
 +    def _send_loop(self):
 +        while True:
 +            args = self._event_queue.get()
@@ -30,9 +30,10 @@
 +                LOG.exception("Failed to process libvirt event: %s" % (args,))
 +            finally:
 +                self._event_queue.task_done()
- 
++
      def vir_event_filter(self, eventID, eventType, detail, uuID):
          """Filter events from libvirt.
+ 
 @@ -66,14 +85,11 @@
                  eventID_val = evft.eventID_dic[eventID]
                  detail_val = evft.detail_dic[eventID][eventType][detail]

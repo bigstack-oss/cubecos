@@ -1,6 +1,6 @@
 --- masakari/compute/nova.py
 +++ masakari/compute/nova.py
-@@ -85,6 +85,13 @@
+@@ -84,6 +84,13 @@
      @param timeout: Number of seconds to wait for an answer before raising a
          Timeout exception (None to disable)
      """

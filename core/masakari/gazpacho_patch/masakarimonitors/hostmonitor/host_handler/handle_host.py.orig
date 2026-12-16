@@ -88,11 +88,14 @@ class HandleHost(driver.DriverBase):
             out, err = utils.execute(*command, run_as_root=True)
 
             if err:
-                raise Exception
+                raise Exception("Service check for %s returned errors: %s"
+                % (target_service, err))
 
             return True
 
         except Exception:
+            LOG.warning("Failed to check pacemaker service '%s'.",
+                        target_service, exc_info=True)
             return False
 
     def _check_hb_line(self):
@@ -125,18 +128,16 @@ class HandleHost(driver.DriverBase):
                 return 0
 
         # Check whether the necessary parameters are set.
-        if CONF.host.corosync_multicast_interfaces is None or \
-            CONF.host.corosync_multicast_ports is None:
+        if not CONF.host.corosync_multicast_interfaces or \
+                not CONF.host.corosync_multicast_ports:
             msg = ("corosync_multicast_interfaces or "
                    "corosync_multicast_ports is not set.")
             LOG.error("%s", msg)
             return 2
 
         # Check whether the corosync communication is normal.
-        corosync_multicast_interfaces = \
-            CONF.host.corosync_multicast_interfaces.split(',')
-        corosync_multicast_ports = \
-            CONF.host.corosync_multicast_ports.split(',')
+        corosync_multicast_interfaces = CONF.host.corosync_multicast_interfaces
+        corosync_multicast_ports = CONF.host.corosync_multicast_ports
 
         if len(corosync_multicast_interfaces) != len(corosync_multicast_ports):
             msg = ("Incorrect parameters corosync_multicast_interfaces or "
@@ -146,7 +147,7 @@ class HandleHost(driver.DriverBase):
 
         is_nic_normal = False
         for num in range(0, len(corosync_multicast_interfaces)):
-            cmd_str = ("timeout %s tcpdump -n -c 1 -p -i %s port %s") \
+            cmd_str = ("timeout %s tcpdump -n -c 1 -p -i %s port %d") \
                 % (CONF.host.tcpdump_timeout,
                    corosync_multicast_interfaces[num],
                    corosync_multicast_ports[num])
@@ -308,6 +309,15 @@ class HandleHost(driver.DriverBase):
 
         return event
 
+    def _normalize_host_status(self, host_status):
+        if host_status is None:
+            return None
+
+        try:
+            return 'online' if int(host_status) > 0 else 'offline'
+        except ValueError:
+            return host_status
+
     def _check_if_status_changed(self, node_state_tag_list):
 
         # Check if host status changed.
@@ -317,9 +327,13 @@ class HandleHost(driver.DriverBase):
             if hostname == self.my_hostname:
                 continue
 
-            current_status = node_state_tag.get('crmd')
+            current_status = self._normalize_host_status(
+                node_state_tag.get('crmd')
+            )
             self._update_monitoring_data(hostname, current_status)
-            old_status = self.status_holder.get_host_status(hostname)
+            old_status = self._normalize_host_status(
+                self.status_holder.get_host_status(hostname)
+            )
 
             # If old_status is None, This is first get of host status.
             if old_status is None:

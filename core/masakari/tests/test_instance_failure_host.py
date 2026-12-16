@@ -1,4 +1,4 @@
-"""epoxy_patch engine/manager.py.patch: an instance-failure notification from
+"""gazpacho_patch engine/manager.py.patch: an instance-failure notification from
 a host the instance does not run on (e.g. the destination of a failed live
 migration) is ignored; pristine masakari restarts the instance.
 
@@ -16,7 +16,7 @@ import unittest
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ENGINE = os.path.join(HERE, '..', 'epoxy_patch', 'masakari', 'engine')
+ENGINE = os.path.join(HERE, '..', 'gazpacho_patch', 'masakari', 'engine')
 UUID = 'f85ec18d-db3d-4529-8622-1b5a1270ea9e'
 
 

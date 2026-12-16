@@ -1,22 +1,20 @@
---- masakarimonitors/hostmonitor/host_handler/handle_host.py	2025-04-10 14:09:56.019108722 +0800
-+++ masakarimonitors/hostmonitor/host_handler/handle_host.py	2026-07-01 10:00:52.890704914 +0800
-@@ -124,53 +124,24 @@
+--- masakarimonitors/hostmonitor/host_handler/handle_host.py
++++ masakarimonitors/hostmonitor/host_handler/handle_host.py
+@@ -127,51 +127,24 @@
                  LOG.info("Works on pacemaker-remote.")
                  return 0
  
 -        # Check whether the necessary parameters are set.
--        if CONF.host.corosync_multicast_interfaces is None or \
--            CONF.host.corosync_multicast_ports is None:
+-        if not CONF.host.corosync_multicast_interfaces or \
+-                not CONF.host.corosync_multicast_ports:
 -            msg = ("corosync_multicast_interfaces or "
 -                   "corosync_multicast_ports is not set.")
 -            LOG.error("%s", msg)
 -            return 2
 -
 -        # Check whether the corosync communication is normal.
--        corosync_multicast_interfaces = \
--            CONF.host.corosync_multicast_interfaces.split(',')
--        corosync_multicast_ports = \
--            CONF.host.corosync_multicast_ports.split(',')
+-        corosync_multicast_interfaces = CONF.host.corosync_multicast_interfaces
+-        corosync_multicast_ports = CONF.host.corosync_multicast_ports
 -
 -        if len(corosync_multicast_interfaces) != len(corosync_multicast_ports):
 -            msg = ("Incorrect parameters corosync_multicast_interfaces or "
@@ -26,7 +24,7 @@
 -
 -        is_nic_normal = False
 -        for num in range(0, len(corosync_multicast_interfaces)):
--            cmd_str = ("timeout %s tcpdump -n -c 1 -p -i %s port %s") \
+-            cmd_str = ("timeout %s tcpdump -n -c 1 -p -i %s port %d") \
 -                % (CONF.host.tcpdump_timeout,
 -                   corosync_multicast_interfaces[num],
 -                   corosync_multicast_ports[num])
@@ -55,21 +53,21 @@
 +                                     run_as_root=True)
 +        except Exception:
              LOG.error("Corosync communication is failed.")
-             return 1
- 
++            return 1
++
 +        # healthy: knet peers 'connected' or udpu 'no faults'; faulty ring
 +        # or no connected peer is a failure
 +        lowered = out.lower()
 +        if 'faulty' in lowered or ('connected' not in lowered
 +                                   and 'no faults' not in lowered):
 +            LOG.error("Corosync communication is failed: %s", out)
-+            return 1
-+
+             return 1
+ 
 +        LOG.info("Corosync communication is normal.")
          return 0
  
      def _check_host_status_by_crmadmin(self):
-@@ -388,7 +359,7 @@
+@@ -402,7 +375,7 @@
  
          node_state_tag_list = [CibSchemaCompliantTag(n)
                                 for n in node_state_tag_list
