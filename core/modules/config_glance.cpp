@@ -358,6 +358,8 @@ SetDefaults(Configs& config)
     config["DEFAULT"]["node_staging_uri"] = "file:///mnt/cephfs/glance_tmp_transition";
 
     config["os_brick"]["lock_path"] = "/var/lock/os_brick";
+    // glance_store's cinder store takes an external lock to detach a volume
+    config["oslo_concurrency"]["lock_path"] = "/var/lib/glance/locks";
 
     // os_brick.privileged.default, the only privsep context a glance-api reaches. It
     // is on a live path only for a <volumeType>:cinder store, which exists solely for
