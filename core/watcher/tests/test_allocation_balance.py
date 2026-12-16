@@ -1,11 +1,11 @@
 # Unit tests for the cube allocation_balance strategy.
 #
-# Outside core/watcher/epoxy_patch/ because watcher.mk installs everything in
+# Outside core/watcher/gazpacho_patch/ because watcher.mk installs everything in
 # the patch dir verbatim onto the rootfs.
 #
 # Runs standalone (watcher is stubbed when not importable):
 #   python3.11 -m unittest discover -s core/watcher/tests -v
-# or against a node's epoxy venv with the real watcher base classes.
+# or against a node's gazpacho venv with the real watcher base classes.
 
 import importlib.util
 import os
@@ -14,7 +14,7 @@ import types
 import unittest
 
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir,
-                   'epoxy_patch', 'watcher', 'decision_engine', 'strategy',
+                   'gazpacho_patch', 'watcher', 'decision_engine', 'strategy',
                    'strategies', 'allocation_balance.py')
 
 

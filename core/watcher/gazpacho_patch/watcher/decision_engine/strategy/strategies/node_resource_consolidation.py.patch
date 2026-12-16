@@ -1,22 +1,13 @@
 --- watcher/decision_engine/strategy/strategies/node_resource_consolidation.py
 +++ watcher/decision_engine/strategy/strategies/node_resource_consolidation.py
-@@ -141,6 +141,9 @@
-                 key=lambda x: x.vcpus,
-                 reverse=True)
-             for server in sorted_servers:
-+                # CubeCOS: never migrate an audit-scope-excluded instance
-+                if server.watcher_exclude:
-+                    continue
-                 parameters = {'migration_type': 'live',
-                               'source_node': node.hostname,
-                               'resource_name': server.name}
-@@ -226,6 +229,12 @@
+@@ -237,6 +237,13 @@
              used_resource = self.compute_model.get_node_used_resources(node)
              if used_resource['vcpu'] > 0:
-                 servers = self.compute_model.get_node_instances(node)
+                 servers = self.get_migratable_instances(node)
 +                # CubeCOS: a node holding audit-scope-excluded instances
 +                # cannot be emptied, so it is never a source
-+                if any(s.watcher_exclude for s in servers):
++                if any(s.watcher_exclude
++                       for s in self.compute_model.get_node_instances(node)):
 +                    LOG.info("node %s holds audit-excluded instances",
 +                             node.hostname)
 +                    continue

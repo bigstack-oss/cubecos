@@ -1,4 +1,4 @@
-"""epoxy_patch outlet_temp_control.py.patch: the migrate action names the
+"""gazpacho_patch outlet_temp_control.py.patch: the migrate action names the
 source and destination by host name, which nova accepts, not by node UUID.
 
     python3.11 -m unittest discover -s core/watcher/tests -v
@@ -11,7 +11,7 @@ import unittest
 from test_prometheus_hw_metrics import load, patched
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OTC = os.path.join(HERE, '..', 'epoxy_patch', 'watcher', 'decision_engine',
+OTC = os.path.join(HERE, '..', 'gazpacho_patch', 'watcher', 'decision_engine',
                    'strategy', 'strategies', 'outlet_temp_control.py')
 
 

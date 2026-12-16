@@ -1,6 +1,6 @@
 # Unit tests for the cube vm_placement_rules strategy.
 #
-# Outside core/watcher/epoxy_patch/ because watcher.mk installs everything in
+# Outside core/watcher/gazpacho_patch/ because watcher.mk installs everything in
 # the patch dir verbatim onto the rootfs.
 #
 # Runs standalone (watcher is stubbed when not importable):
@@ -14,7 +14,7 @@ import types
 import unittest
 
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir,
-                   'epoxy_patch', 'watcher', 'decision_engine', 'strategy',
+                   'gazpacho_patch', 'watcher', 'decision_engine', 'strategy',
                    'strategies', 'vm_placement_rules.py')
 
 
@@ -394,41 +394,47 @@ class TestRuleSet(unittest.TestCase):
         self.assertEqual([], s.actions)
 
 
-class FakeNova(object):
+class FakeCompute(object):
+    """openstacksdk's compute proxy: generators of resources."""
+
     def __init__(self, groups=(), migrations=()):
-        self.server_groups = types.SimpleNamespace(
-            list=lambda all_projects=False: list(groups))
-        self.migrations = types.SimpleNamespace(
-            list=lambda instance_uuid=None: [
-                m for m in migrations if m.instance_uuid == instance_uuid])
+        self._groups = list(groups)
+        self._migrations = list(migrations)
+
+    def server_groups(self, *, all_projects=False, **query):
+        return iter(self._groups)
+
+    def migrations(self, server_id=None, **query):
+        return (m for m in self._migrations if m.server_id == server_id)
 
 
 class TestNovaLookups(unittest.TestCase):
-    """The real lookups, against a fake novaclient (microversion 2.56)."""
+    """The real lookups, against a fake openstacksdk compute proxy."""
 
-    def strategy(self, nova):
+    def strategy(self, compute):
         s = vpr.VMPlacementRules.__new__(vpr.VMPlacementRules)
-        s.osc = types.SimpleNamespace(nova=lambda: nova)
+        s._sdk_compute = compute
         s._moves = {}
         return s
 
     def test_hard_group_members_are_held(self):
         g = types.SimpleNamespace
-        s = self.strategy(FakeNova(groups=[
-            g(policies=['affinity'], members=['a', 'b']),
-            g(policies=['soft-anti-affinity'], members=['c']),
-            g(policy='anti-affinity', members=['d'])]))
+        s = self.strategy(FakeCompute(groups=[
+            g(policies=['affinity'], policy=None, member_ids=['a', 'b']),
+            g(policies=['soft-anti-affinity'], policy=None,
+              member_ids=['c']),
+            g(policies=None, policy='anti-affinity', member_ids=['d'])]))
         self.assertEqual({'a', 'b', 'd'}, s._held_instances(None))
 
     def test_latest_migration_wins(self):
         m = types.SimpleNamespace
-        s = self.strategy(FakeNova(migrations=[
-            m(instance_uuid='a', status='completed',
+        s = self.strategy(FakeCompute(migrations=[
+            m(server_id='a', status='completed',
               created_at='2026-12-10T21:21:44.000000',
               updated_at='2026-12-10T21:22:27.000000'),
-            m(instance_uuid='a', status='running',
+            m(server_id='a', status='running',
               created_at='2026-12-10T21:23:21.000000', updated_at=None),
-            m(instance_uuid='b', status='completed',
+            m(server_id='b', status='completed',
               created_at='2026-12-10T21:00:00.000000',
               updated_at='2026-12-10T21:00:30.000000')]))
         self.assertEqual(
@@ -568,7 +574,7 @@ class TestAuditLookups(FakeWatcherObjects):
                         action('created-only', None, ago(5))]
         self.install(Action=Action)
         s = vpr.VMPlacementRules.__new__(vpr.VMPlacementRules)
-        s.osc = types.SimpleNamespace(nova=lambda: FakeNova())
+        s._sdk_compute = FakeCompute()
         s._now = lambda: NOW
         self.assertEqual({'recent', 'created-only'},
                          s._held_instances(types.SimpleNamespace(uuid='au')))

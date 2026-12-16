@@ -1,4 +1,3 @@
-# -*- encoding: utf-8 -*-
 # Copyright (c) 2017 chinac.com
 #
 # Authors: suzhengwei<suzhengwei@chinac.com>
@@ -27,16 +26,18 @@ LOG = log.getLogger(__name__)
 
 
 class HostMaintenance(base.HostMaintenanceBaseStrategy):
-    """[PoC]Host Maintenance
+    """Host Maintenance
 
     *Description*
 
         It is a migration strategy for one compute node maintenance,
         without having the user's application been interrupted.
-        If given one backup node, the strategy will firstly
+        If given one backup node (where backup node is the
+        destination node for migration), the strategy will firstly
         migrate all instances from the maintenance node to
         the backup node. If the backup node is not provided,
         it will migrate all instances, relying on nova-scheduler.
+        The maintenance node will then be disabled.
 
     *Requirements*
 
@@ -44,18 +45,22 @@ class HostMaintenance(base.HostMaintenanceBaseStrategy):
 
     *Limitations*
 
-       - This is a proof of concept that is not meant to be used in production
-       - It migrates all instances from one host to other hosts. It's better to
-         execute such strategy when load is not heavy, and use this algorithm
-         with `ONESHOT` audit.
        - It assumes that cold and live migrations are possible.
+
+     .. note::
+         It migrates all instances from one host to other hosts.
+         It is recommended to use this strategy in a planned maintenance
+         window where the load is low to minimize impact on the workloads,
+         and use this algorithm with `ONESHOT` audit.
+
     """
 
     INSTANCE_MIGRATION = "migrate"
     CHANGE_NOVA_SERVICE_STATE = "change_nova_service_state"
+    INSTANCE_STOP = "stop"
 
     def __init__(self, config, osc=None):
-        super(HostMaintenance, self).__init__(config, osc)
+        super().__init__(config, osc)
 
     @classmethod
     def get_name(cls):
@@ -83,16 +88,24 @@ class HostMaintenance(base.HostMaintenanceBaseStrategy):
                                    "will backup the maintenance node.",
                     "type": "string",
                 },
+                "disable_live_migration": {
+                    "description": "Disable live migration in maintenance. "
+                                   "If True, active instances will be cold "
+                                   "migrated if `disable_cold_migration` is "
+                                   "not set, otherwise they will be stopped.",
+                    "type": "boolean",
+                    "default": False,
+                },
+                "disable_cold_migration": {
+                    "description": "Disable cold migration in maintenance. "
+                                   "If True, non-active instances will not be "
+                                   "cold migrated.",
+                    "type": "boolean",
+                    "default": False,
+                },
             },
             "required": ["maintenance_node"],
         }
-
-    def get_disabled_compute_nodes_with_reason(self, reason=None):
-        return {uuid: cn for uuid, cn in
-                self.compute_model.get_all_compute_nodes().items()
-                if cn.state == element.ServiceState.ONLINE.value and
-                cn.status == element.ServiceState.DISABLED.value and
-                cn.disabled_reason == reason}
 
     def get_instance_state_str(self, instance):
         """Get instance state in string format"""
@@ -171,8 +184,17 @@ class HostMaintenance(base.HostMaintenanceBaseStrategy):
         if node_status_str != element.ServiceState.ENABLED.value:
             self.add_action_enable_compute_node(node)
 
-    def instance_migration(self, instance, src_node, des_node=None):
-        """Add an action for instance migration into the solution.
+    def add_action_stop_instance(self, instance):
+        """Add an action for instance stop into the solution."""
+        self.solution.add_action(
+            action_type=self.INSTANCE_STOP,
+            resource_id=instance.uuid)
+
+    def instance_handle(self, instance, src_node, des_node=None):
+        """Add an action for instance handling into the solution.
+
+        Depending on the configuration and instance state, this may stop the
+        instance, live/cold migrate it, or do nothing.
 
         :param instance: instance object
         :param src_node: node object
@@ -181,13 +203,36 @@ class HostMaintenance(base.HostMaintenanceBaseStrategy):
         :return: None
         """
         instance_state_str = self.get_instance_state_str(instance)
+        disable_live_migration = self.input_parameters.get(
+            'disable_live_migration', False)
+        disable_cold_migration = self.input_parameters.get(
+            'disable_cold_migration', False)
+
+        # Case 1: Both migrations disabled -> only stop active instance
+        if disable_live_migration and disable_cold_migration:
+            if instance_state_str == element.InstanceState.ACTIVE.value:
+                self.add_action_stop_instance(instance)
+            return
+
+        # Case 2: Handle instance based on state and migration options
         if instance_state_str == element.InstanceState.ACTIVE.value:
-            migration_type = 'live'
+            # For active instance
+            if disable_live_migration:
+                # Cold migrate active instance
+                migration_type = 'cold'
+            else:
+                # Live migrate active instance when live migration is allowed
+                migration_type = 'live'
         else:
+            # For non-active instance
+            if disable_cold_migration:
+                # Non-active instance, cold migration disabled, do nothing
+                return
+            # Cold migrate non-active instance
             migration_type = 'cold'
 
         params = {'migration_type': migration_type,
-                  'source_node': src_node.uuid,
+                  'source_node': src_node.hostname,
                   'resource_name': instance.name}
         if des_node:
             params['destination_node'] = des_node.hostname
@@ -204,7 +249,12 @@ class HostMaintenance(base.HostMaintenanceBaseStrategy):
         """
         instances = self.compute_model.get_node_instances(source_node)
         for instance in instances:
-            self.instance_migration(instance, source_node, destination_node)
+            if instance.watcher_exclude:
+                LOG.debug(
+                    "Instance is excluded by scope, skipped: %s", instance.uuid
+                )
+                continue
+            self.instance_handle(instance, source_node, destination_node)
 
     def safe_maintain(self, maintenance_node, backup_node=None):
         """safe maintain one compute node
@@ -239,7 +289,12 @@ class HostMaintenance(base.HostMaintenanceBaseStrategy):
         self.add_action_maintain_compute_node(maintenance_node)
         instances = self.compute_model.get_node_instances(maintenance_node)
         for instance in instances:
-            self.instance_migration(instance, maintenance_node)
+            if instance.watcher_exclude:
+                LOG.debug(
+                    "Instance is excluded by scope, skipped: %s", instance.uuid
+                )
+                continue
+            self.instance_handle(instance, maintenance_node)
 
     def pre_execute(self):
         self._pre_execute()

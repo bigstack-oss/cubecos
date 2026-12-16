@@ -1,8 +1,9 @@
-"""epoxy_patch host_maintenance.py.patch and
+"""gazpacho_patch host_maintenance.py.patch and
 node_resource_consolidation.py.patch: audit-scope-excluded instances
 (watcher_exclude) are never planned. host_maintenance refuses a node that
-holds any and names the source node by host name; node_resource_consolidation
-never drains a node that holds any.
+holds any; node_resource_consolidation never drains a node that holds any.
+Watcher 16 skips the excluded instances itself but still maintains or drains
+the node around them.
 
     python3.11 -m unittest discover -s core/watcher/tests -v
 """
@@ -17,7 +18,7 @@ import types
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SDIR = os.path.join(HERE, '..', 'epoxy_patch', 'watcher', 'decision_engine',
+SDIR = os.path.join(HERE, '..', 'gazpacho_patch', 'watcher', 'decision_engine',
                     'strategy', 'strategies')
 
 
@@ -198,9 +199,11 @@ class TestHostMaintenance(unittest.TestCase):
         s.do_execute()
         return s
 
-    def test_pristine_plans_excluded_instances(self):
+    def test_pristine_maintains_around_excluded_instances(self):
         s = self._run(self.orig, [Inst('vm'), Inst('amphora', exclude=True)])
-        self.assertIn('amphora', migrated(s))
+        self.assertEqual(['vm'], migrated(s))
+        self.assertEqual('change_nova_service_state',
+                         s.solution.actions[0]['action_type'])
 
     def test_excluded_instance_refuses_maintenance(self):
         insts = [Inst('vm'), Inst('amp1', exclude=True),
@@ -212,11 +215,6 @@ class TestHostMaintenance(unittest.TestCase):
             s.do_execute()
         self.assertIn('cube45 has 2 audit-excluded instances', str(cm.exception))
         self.assertEqual([], s.solution.actions)
-
-    def test_pristine_source_node_is_uuid(self):
-        s = self._run(self.orig, [Inst('vm')])
-        a = [a for a in s.solution.actions if a['action_type'] == 'migrate']
-        self.assertEqual('uuid-cube45', a[0]['input_parameters']['source_node'])
 
     def test_source_node_is_hostname(self):
         s = self._run(self.mod, [Inst('vm1'), Inst('vm2')])
@@ -263,10 +261,11 @@ class TestNodeResourceConsolidation(unittest.TestCase):
         s.do_execute()
         return s
 
-    def test_pristine_drains_node_with_excluded_instances(self):
+    def test_pristine_drains_around_excluded_instances(self):
         s = self._run(self.orig, self._model(
             [Inst('vm'), Inst('amphora', exclude=True)]))
-        self.assertIn('amphora', migrated(s))
+        self.assertIn('vm', migrated(s))
+        self.assertNotIn('amphora', migrated(s))
 
     def test_node_with_excluded_instances_is_not_drained(self):
         for choice in ('auto', 'specify'):

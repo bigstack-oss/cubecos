@@ -1,17 +1,6 @@
 --- watcher/decision_engine/strategy/strategies/host_maintenance.py
 +++ watcher/decision_engine/strategy/strategies/host_maintenance.py
-@@ -186,8 +186,9 @@
-         else:
-             migration_type = 'cold'
- 
-+        # CubeCOS: nova takes the host name, not the node uuid
-         params = {'migration_type': migration_type,
--                  'source_node': src_node.uuid,
-+                  'source_node': src_node.hostname,
-                   'resource_name': instance.name}
-         if des_node:
-             params['destination_node'] = des_node.hostname
-@@ -252,6 +253,15 @@
+@@ -307,6 +307,15 @@
  
          # if no VMs in the maintenance_node, just maintain the compute node
          src_node = self.compute_model.get_node_by_name(maintenance_node)

@@ -156,6 +156,18 @@ class VMPlacementRules(base.UnclassifiedStrategy):
                             audit.uuid)
         return self.input_parameters.get('rules', [])
 
+    def _compute(self):
+        """The openstacksdk compute proxy, made once per strategy.
+
+        watcher 16 dropped novaclient and with it OpenStackClients.nova();
+        NovaHelper holds the sdk connection upstream's strategies use.
+        """
+        if getattr(self, '_sdk_compute', None) is None:
+            from watcher.common import nova_helper
+            self._sdk_compute = nova_helper.NovaHelper(
+                osc=self.osc).connection.compute
+        return self._sdk_compute
+
     @staticmethod
     def _now():
         # naive UTC, as nova and watcher timestamps are
@@ -169,12 +181,12 @@ class VMPlacementRules(base.UnclassifiedStrategy):
         audit planned failed recently (nova would most likely refuse again).
         """
         held = set()
-        for group in self.osc.nova().server_groups.list(all_projects=True):
+        for group in self._compute().server_groups(all_projects=True):
             # 'policies' up to microversion 2.63, 'policy' from 2.64
             policies = set(getattr(group, 'policies', None) or
                            [getattr(group, 'policy', None)])
             if policies & HARD_POLICIES:
-                held.update(group.members)
+                held.update(group.member_ids)
         if audit is not None:
             from watcher.common import context
             from watcher import objects
@@ -218,7 +230,7 @@ class VMPlacementRules(base.UnclassifiedStrategy):
     def _last_move(self, uuid):
         """(status, when) of the instance's latest migration, or None."""
         if uuid not in self._moves:
-            moves = self.osc.nova().migrations.list(instance_uuid=uuid)
+            moves = list(self._compute().migrations(server_id=uuid))
             last = max(moves, key=lambda m: m.created_at, default=None)
             self._moves[uuid] = None if last is None else (
                 last.status, datetime.datetime.strptime(

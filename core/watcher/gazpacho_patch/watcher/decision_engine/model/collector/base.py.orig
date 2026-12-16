@@ -1,4 +1,3 @@
-# -*- encoding: utf-8 -*-
 # Copyright (c) 2015 b<>com
 #
 # Authors: Jean-Emile DARTOIS <jean-emile.dartois@b-com.com>
@@ -125,9 +124,10 @@ class BaseClusterDataModelCollector(loadable.LoadableSingleton,
     STALE_MODEL = model_root.ModelRoot(stale=True)
 
     def __init__(self, config, osc=None):
-        super(BaseClusterDataModelCollector, self).__init__(config)
+        super().__init__(config)
         self.osc = osc if osc else clients.OpenStackClients()
         self.lock = threading.RLock()
+        self.sync_lock = threading.RLock()
         self._audit_scope_handler = None
         self._cluster_data_model = None
         self._data_model_scope = None
@@ -189,27 +189,34 @@ class BaseClusterDataModelCollector(loadable.LoadableSingleton,
         """Synchronize the cluster data model
 
         Whenever called this synchronization will perform a drop-in replacement
-        with the existing cluster data model
+        with the existing cluster data model. The sync lock is held for the
+        full duration so notification handlers wait until the new model is
+        current before applying updates.
         """
-        self.cluster_data_model = self.execute()
+        with self.sync_lock:
+            try:
+                self.cluster_data_model = self.execute()
+            except Exception as e:
+                LOG.exception(e)
+                self.set_cluster_data_model_as_stale()
 
 
-class BaseModelBuilder(object):
+class BaseModelBuilder:
 
     def call_retry(self, f, *args, **kwargs):
         """Attempts to call external service
 
         Attempts to access data from the external service and handles
         exceptions. The retrieval should be retried in accordance
-        to the value of api_call_retries
+        to the value of api_query_max_retries
         :param f: The method that performs the actual querying for metrics
         :param args: Array of arguments supplied to the method
         :param kwargs: The amount of arguments supplied to the method
         :return: The value as retrieved from the external service
         """
 
-        num_retries = CONF.collector.api_call_retries
-        timeout = CONF.collector.api_query_timeout
+        num_retries = CONF.collector.api_query_max_retries
+        interval = CONF.collector.api_query_interval
 
         for i in range(num_retries):
             try:
@@ -219,8 +226,8 @@ class BaseModelBuilder(object):
                 self.call_retry_reset(e)
                 LOG.warning("Retry %d of %d, error while calling service "
                             "retry in %s seconds",
-                            i+1, num_retries, timeout)
-                time.sleep(timeout)
+                            i+1, num_retries, interval)
+                time.sleep(interval)
         raise
 
     @abc.abstractmethod

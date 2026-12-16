@@ -1,6 +1,6 @@
 --- watcher/decision_engine/strategy/strategies/storage_capacity_balance.py
 +++ watcher/decision_engine/strategy/strategies/storage_capacity_balance.py
-@@ -65,6 +65,8 @@
+@@ -64,6 +64,8 @@
          self.pool_type_cache = dict()
          self.source_pools = []
          self.dest_pools = []
@@ -9,7 +9,7 @@
  
      @property
      def cinder(self):
-@@ -114,10 +116,21 @@
+@@ -113,10 +115,21 @@
          """
          ex_pools = self.config.ex_pools
          pools = cinder.get_storage_pool_list()
@@ -32,7 +32,7 @@
      def get_volumes(self, cinder):
          """Get all volumes with status in available or in-use and no snapshot.
  
-@@ -190,7 +203,7 @@
+@@ -189,7 +202,7 @@
          for pool in reversed(self.dest_pools):
              total_cap = float(pool.total_capacity_gb)
              allocated = float(pool.allocated_capacity_gb)
@@ -41,7 +41,7 @@
              if total_cap * ratio < allocated + float(volume.size):
                  LOG.info("pool %s allocated over", pool.name)
                  continue
-@@ -247,7 +260,7 @@
+@@ -246,7 +259,7 @@
                  continue
              total_cap = float(pool.total_capacity_gb)
              allocated = float(pool.allocated_capacity_gb)

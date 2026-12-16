@@ -1,4 +1,3 @@
-# -*- encoding: utf-8 -*-
 # Copyright (c) 2016 Intel Corp
 #
 # Authors: Junjie-Huang <junjie.huang@intel.com>
@@ -28,13 +27,16 @@ LOG = log.getLogger(__name__)
 
 
 class WorkloadBalance(base.WorkloadStabilizationBaseStrategy):
-    """[PoC]Workload balance using live migration
+    """Workload balance using live migration
 
     *Description*
 
         It is a migration strategy based on the VM workload of physical
         servers. It generates solutions to move a workload whenever a server's
         CPU or RAM utilization % is higher than the specified threshold.
+        The threshold specified is used to trigger a migration,
+        but it is also used to determine if there is an available host,
+        with low enough utilization, to migrate the instance.
         The VM to be moved should make the host close to average workload
         of all compute nodes.
 
@@ -48,7 +50,6 @@ class WorkloadBalance(base.WorkloadStabilizationBaseStrategy):
 
     *Limitations*
 
-       - This is a proof of concept that is not meant to be used in production
        - We cannot forecast how many servers should be migrated. This is the
          reason why we only plan a single virtual machine migration at a time.
          So it's better to use this algorithm with `CONTINUOUS` audits.
@@ -70,7 +71,7 @@ class WorkloadBalance(base.WorkloadStabilizationBaseStrategy):
         :type config: :py:class:`~.Struct` instance
         :param osc: :py:class:`~.OpenStackClients` instance
         """
-        super(WorkloadBalance, self).__init__(config, osc)
+        super().__init__(config, osc)
         # the migration plan will be triggered when the CPU or RAM
         # utilization % reaches threshold
         self._meter = None
@@ -105,7 +106,9 @@ class WorkloadBalance(base.WorkloadStabilizationBaseStrategy):
                     "default": "instance_cpu_usage"
                 },
                 "threshold": {
-                    "description": "workload threshold for migration",
+                    "description": "Workload threshold for migration - "
+                                   "used for source and destination hosts. "
+                                   "It is always a percentage value.",
                     "type": "number",
                     "default": 25.0
                 },
@@ -189,33 +192,77 @@ class WorkloadBalance(base.WorkloadStabilizationBaseStrategy):
             workload = instance_data['workload']
             # calculate the available resources
             free_res = self.compute_model.get_node_free_resources(host)
-            if (free_res['vcpu'] >= required_cores and
-                    free_res['memory'] >= required_mem and
-                    free_res['disk'] >= required_disk):
-                if self._meter == 'instance_cpu_usage':
-                    usage = src_instance_workload + workload
-                    usage_percent = usage / host.vcpus * 100
-                    limit = self.threshold / 100 * host.vcpus
-                    if usage < limit:
-                        destination_hosts.append(instance_data)
-                    LOG.debug(f"Host {host.hostname} evaluated as destination "
-                              f"for {instance_to_migrate.uuid}. Host usage "
-                              f"for cpu would be {usage_percent}."
-                              f"The threshold is: {self.threshold}. "
-                              f"selected: {usage < limit}"
-                              )
-                if self._meter == 'instance_ram_usage':
-                    usage = src_instance_workload + workload
-                    usage_percent = usage / host.memory * 100
-                    limit = self.threshold / 100 * host.memory
-                    if usage < limit:
-                        destination_hosts.append(instance_data)
-                    LOG.debug(f"Host {host.hostname} evaluated as destination "
-                              f"for {instance_to_migrate.uuid}. Host usage "
-                              f"for ram would be {usage_percent}."
-                              f"The threshold is: {self.threshold}. "
-                              f"selected: {usage < limit}"
-                              )
+            if free_res['vcpu'] < required_cores:
+                LOG.debug(
+                    "Host %(host)s rejected for instance %(instance)s: "
+                    "insufficient vCPUs (available: %(available)s, "
+                    "required: %(required)s)",
+                    dict(
+                        host=host.hostname,
+                        instance=instance_to_migrate.uuid,
+                        available=free_res['vcpu'],
+                        required=required_cores,
+                    ),
+                )
+                continue
+            if free_res['memory'] < required_mem:
+                LOG.debug(
+                    "Host %(host)s rejected for instance %(instance)s: "
+                    "insufficient memory (available: %(available)s MB, "
+                    "required: %(required)s MB)",
+                    dict(
+                        host=host.hostname,
+                        instance=instance_to_migrate.uuid,
+                        available=free_res['memory'],
+                        required=required_mem,
+                    ),
+                )
+                continue
+            if free_res['disk'] < required_disk:
+                LOG.debug(
+                    "Host %(host)s rejected for instance %(instance)s: "
+                    "insufficient disk (available: %(available)s GB, "
+                    "required: %(required)s GB)",
+                    dict(
+                        host=host.hostname,
+                        instance=instance_to_migrate.uuid,
+                        available=free_res['disk'],
+                        required=required_disk,
+                    ),
+                )
+                continue
+            if self._meter == 'instance_cpu_usage':
+                usage = src_instance_workload + workload
+                usage_percent = usage / host.vcpus * 100
+                limit = self.threshold / 100 * host.vcpus
+                if usage < limit:
+                    destination_hosts.append(instance_data)
+                LOG.debug(
+                    "Host %s evaluated as destination for %s. "
+                    "Host usage for cpu would be %s."
+                    "The threshold is: %s. selected: %s",
+                    host.hostname,
+                    instance_to_migrate.uuid,
+                    usage_percent,
+                    self.threshold,
+                    usage < limit,
+                )
+            if self._meter == 'instance_ram_usage':
+                usage = src_instance_workload + workload
+                usage_percent = usage / host.memory * 100
+                limit = self.threshold / 100 * host.memory
+                if usage < limit:
+                    destination_hosts.append(instance_data)
+                LOG.debug(
+                    "Host %s evaluated as destination for %s. "
+                    "Host usage for ram would be %s."
+                    "The threshold is: %s. selected: %s",
+                    host.hostname,
+                    instance_to_migrate.uuid,
+                    usage_percent,
+                    self.threshold,
+                    usage < limit,
+                )
         return destination_hosts
 
     def group_hosts_by_cpu_or_ram_util(self):
@@ -323,6 +370,10 @@ class WorkloadBalance(base.WorkloadStabilizationBaseStrategy):
         instance_to_migrate = self.choose_instance_to_migrate(
             source_nodes, avg_workload, workload_cache)
         if not instance_to_migrate:
+            LOG.debug(
+                "No suitable instance found to migrate from "
+                "any overloaded source node"
+            )
             return self.solution
         source_node, instance_src = instance_to_migrate
         # find the hosts that have enough resource for the VM to be migrated
@@ -331,9 +382,12 @@ class WorkloadBalance(base.WorkloadStabilizationBaseStrategy):
         # sort the filtered result by workload
         # pick up the lowest one as dest server
         if not destination_hosts:
-            # for instance.
-            LOG.warning("No proper target host could be found, it might "
-                        "be because of there's no enough CPU/Memory/DISK")
+            LOG.warning(
+                "No proper target host could be found for instance "
+                "%(instance)s. Check debug logs for per-host rejection "
+                "details.",
+                dict(instance=instance_src.uuid),
+            )
             return self.solution
         destination_hosts = sorted(destination_hosts,
                                    key=lambda x: (x[self._meter]))

@@ -1,4 +1,3 @@
-# -*- encoding: utf-8 -*-
 #
 # Copyright 2013 Hewlett-Packard Development Company, L.P.
 #
@@ -111,7 +110,7 @@ class Connection(api.BaseConnection):
     }
 
     def __init__(self):
-        super(Connection, self).__init__()
+        super().__init__()
 
     def __add_simple_filter(self, query, model, fieldname, value, operator_):
         field = getattr(model, fieldname)
@@ -198,7 +197,7 @@ class Connection(api.BaseConnection):
         if 'deleted' in filters:
             deleted_filter = filters.pop('deleted')
             op = 'eq' if not bool(deleted_filter) else 'neq'
-            filters['deleted__%s' % op] = 0
+            filters[f'deleted__{op}'] = 0
 
         plain_fields = tuple(
             (list(plain_fields) or []) +
@@ -382,7 +381,8 @@ class Connection(api.BaseConnection):
         if filters is None:
             filters = {}
 
-        plain_fields = ['uuid', 'state', 'audit_id', 'strategy_id']
+        plain_fields = ['uuid', 'state', 'audit_id', 'strategy_id',
+                        'hostname']
         join_fieldmap = JoinMap(
             audit_uuid=NaturalJoinFilter(
                 join_fieldname="uuid", join_model=models.Audit),
@@ -588,6 +588,7 @@ class Connection(api.BaseConnection):
                                     self._add_audit_templates_filters,
                                     *args, **kwargs)
 
+    @oslo_db_api.retry_on_deadlock
     def create_audit_template(self, values):
         # ensure defaults are present for new audit_templates
         if not values.get('uuid'):
@@ -664,6 +665,7 @@ class Connection(api.BaseConnection):
                                     self._add_audits_filters,
                                     *args, **kwargs)
 
+    @oslo_db_api.retry_on_deadlock
     def create_audit(self, values):
         # ensure defaults are present for new audits
         if not values.get('uuid'):
@@ -709,6 +711,7 @@ class Connection(api.BaseConnection):
         return self._get_audit(
             context, fieldname="name", value=audit_name, eager=eager)
 
+    @oslo_db_api.retry_on_deadlock
     def destroy_audit(self, audit_id):
         def is_audit_referenced(session, audit_id):
             """Checks whether the audit is referenced by action_plan(s)."""
@@ -784,6 +787,7 @@ class Connection(api.BaseConnection):
         return self._get_action(
             context, fieldname="uuid", value=action_uuid, eager=eager)
 
+    @oslo_db_api.retry_on_deadlock
     def destroy_action(self, action_id):
         with _session_for_write() as session:
             query = session.query(models.Action)
@@ -792,6 +796,7 @@ class Connection(api.BaseConnection):
             if count != 1:
                 raise exception.ActionNotFound(action_id)
 
+    @oslo_db_api.retry_on_deadlock
     def update_action(self, action_id, values):
         # NOTE(dtantsur): this can lead to very strange errors
         if 'uuid' in values:
@@ -852,6 +857,7 @@ class Connection(api.BaseConnection):
         return self._get_action_plan(
             context, fieldname="uuid", value=action_plan_uuid, eager=eager)
 
+    @oslo_db_api.retry_on_deadlock
     def destroy_action_plan(self, action_plan_id):
         def is_action_plan_referenced(session, action_plan_id):
             """Checks whether the action_plan is referenced by action(s)."""
@@ -875,6 +881,7 @@ class Connection(api.BaseConnection):
 
             query.delete()
 
+    @oslo_db_api.retry_on_deadlock
     def update_action_plan(self, action_plan_id, values):
         if 'uuid' in values:
             raise exception.Invalid(
@@ -905,15 +912,37 @@ class Connection(api.BaseConnection):
     # ### EFFICACY INDICATORS ### #
 
     def get_efficacy_indicator_list(self, *args, **kwargs):
-        return self._get_model_list(models.EfficacyIndicator,
-                                    self._add_efficacy_indicators_filters,
-                                    *args, **kwargs)
+        eff_ind_models = self._get_model_list(
+            models.EfficacyIndicator,
+            self._add_efficacy_indicators_filters,
+            *args, **kwargs
+            )
+        for indicator in eff_ind_models:
+            if indicator.data is not None:
+                # jgilaber: use the data value since it stores the value
+                # properly, see https://bugs.launchpad.net/watcher/+bug/2103458
+                # for more details
+                indicator.value = indicator.data
+            else:
+                # if data is None, it means that we're reading data from a
+                # database created before the 15f7375ca737 revision, use the
+                # value column
+                indicator.data = indicator.value
+                # store the new column in the database
+                self._update(models.EfficacyIndicator,
+                             indicator.id, indicator)
+
+        return eff_ind_models
 
     def create_efficacy_indicator(self, values):
         # ensure defaults are present for new efficacy indicators
         if not values.get('uuid'):
             values['uuid'] = utils.generate_uuid()
 
+        # jgilaber: use the data column since it stores the value
+        # properly, see https://bugs.launchpad.net/watcher/+bug/2103458
+        # for more details
+        values['data'] = values.get('value')
         try:
             efficacy_indicator = self._create(models.EfficacyIndicator, values)
         except db_exc.DBDuplicateEntry:
@@ -922,8 +951,25 @@ class Connection(api.BaseConnection):
 
     def _get_efficacy_indicator(self, context, fieldname, value, eager):
         try:
-            return self._get(context, model=models.EfficacyIndicator,
-                             fieldname=fieldname, value=value, eager=eager)
+            efficacy_indicator = self._get(context,
+                                           model=models.EfficacyIndicator,
+                                           fieldname=fieldname,
+                                           value=value, eager=eager)
+
+            if efficacy_indicator.data is not None:
+                # jgilaber: use the data value since it stores the value
+                # properly, see https://bugs.launchpad.net/watcher/+bug/2103458
+                # for more details
+                efficacy_indicator.value = efficacy_indicator.data
+            else:
+                # if data is None, it means that we're reading data from a
+                # database created before the 15f7375ca737 revision, use the
+                # value column
+                efficacy_indicator.data = efficacy_indicator.value
+                # store the new column in the database
+                self._update(models.EfficacyIndicator, efficacy_indicator.id,
+                             efficacy_indicator)
+            return efficacy_indicator
         except exception.ResourceNotFound:
             raise exception.EfficacyIndicatorNotFound(efficacy_indicator=value)
 

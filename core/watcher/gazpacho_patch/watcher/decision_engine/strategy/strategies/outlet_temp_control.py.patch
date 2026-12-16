@@ -1,6 +1,6 @@
 --- watcher/decision_engine/strategy/strategies/outlet_temp_control.py
 +++ watcher/decision_engine/strategy/strategies/outlet_temp_control.py
-@@ -264,8 +264,9 @@
+@@ -263,8 +263,9 @@
          if self.compute_model.migrate_instance(
                  instance_src, mig_source_node, mig_destination_node):
              parameters = {'migration_type': 'live',

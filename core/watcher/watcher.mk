@@ -1,26 +1,17 @@
 # Cube SDK
 # watcher installation
 
-# https://releases.openstack.org/epoxy/index.html#epoxy-watcher -- 14.1.2 is the newest
-# 2025.1 release, the same "last numeric revision of the series" rule #1204 and #643 used
-# to land on 10.0.0 and 12.1.0. Over 14.0.0 it carries upstream's fixes for the
-# prometheus host queries (fqdn_label instead of the instance label, host_ram_usage in
-# KiB), an action plan now reported FAILED when one of its actions failed rather than
-# SUCCEEDED, 400 instead of 500 for a malformed audit, host_maintenance no longer
-# migrating onto disabled hosts, a policy check on the webhook trigger, and service
-# start/stop logs that no longer print the transport URL.
-# stable/2025.1 carries two commits past it, both unreleased: "Add strategy as filter on
-# /v1/audits/detail endpoint", an api feature, and "Fix allowed_nodes corruption in
-# ComputeScope" (LP#1988981), which only reaches audits scoped by availability zone --
-# a pre-existing bug, in 12.1.0 as well, and nothing in this tree creates such an audit.
-WATCHER_VER := 14.1.2
+# https://releases.openstack.org/gazpacho/index.html#gazpacho-watcher -- 16.0.3 is the
+# newest 2026.1 release, the same "last numeric revision of the series" rule #1204,
+# #643 and #670 used.
+WATCHER_VER := 16.0.3
 
 WATCHER_CONF_DIR := /etc/watcher
 WATCHER_APP_DIR := /var/cache/watcher
 WATCHER_LOG_DIR := /var/log/watcher
 WATCHER_RUN_DIR := /var/run/watcher
 
-# The service moves into the epoxy venv; the osc plugin and the dashboard do not follow
+# The service moves into the gazpacho venv; the osc plugin and the dashboard do not follow
 # it -- see the second install block. WATCHER_SRCDIR deliberately stops at site-packages
 # instead of descending into watcher/ the way cyborg.mk, nova.mk and neutron.mk do,
 # because the entry point registration at the bottom of this file reaches the dist-info
@@ -41,50 +32,51 @@ WATCHER_RUN_DIR := /var/run/watcher
 # Testing with --dry-run --reverse first detects the already-applied case and skips it,
 # which keeps the convention and makes the loop genuinely re-runnable.
 #
-# epoxy_patch/ carries two of caracal_patch/'s five changes. The prometheus datasource
-# caracal_patch/ backported from 2025.1 is 14.1.2's own now: its datasources/prometheus.py
-# and conf/prometheus_client.py were verbatim upstream and are byte-identical to
-# 14.1.2's, and 14.1.2's datasources/manager.py and conf/__init__.py register them with
-# exactly the lines the two caracal patches added, so all four files go. What is left:
+# gazpacho_patch/ is epoxy_patch/ rebased onto 16.0.3, less two changes 16.0.3 ships:
+# the nova notification map (live_migration_post_dest.end updates a migrated instance)
+# and host_maintenance's host name as the migrate source. The prometheus changes
+# moved with the code they change: 16.0.3 keeps the metric map and the queries in
+# datasources/prometheus_base.py, shared with the new aetos datasource, and
+# prometheus.py is a thin subclass upstream has deprecated. What is carried:
 #   decision_engine/strategy/strategies/workload_balance.py
 #       the workload_cache.get() guard for an instance the cache does not hold, the
 #       note on why ceilometer_memory_usage takes no unit conversion, and the
-#       diagnostics at INFO. 14.1.2 adopted the destination-host and host-usage lines
-#       itself (d6750e40) at DEBUG, so the patch now raises upstream's own lines
-#       instead of adding its own, and the host_metric it computed is upstream's too.
+#       diagnostics at INFO.
 #   decision_engine/strategy/strategies/allocation_balance.py
-#       the CubeCOS strategy, installed verbatim and byte-identical to caracal's. It
-#       has no upstream counterpart; strategies/base.py is unchanged between 12.1.0
-#       and 14.1.2 and the model methods it calls kept their signatures.
+#       the CubeCOS strategy, installed verbatim. It has no upstream counterpart, and
+#       the model methods it calls kept their signatures.
 #   decision_engine/strategy/strategies/vm_placement_rules.py
-#       the CubeCOS strategy that keeps VM placement rules (#2295), new in 14.1.2,
-#       installed verbatim.
+#       the CubeCOS strategy that keeps VM placement rules (#2295), installed
+#       verbatim. It reads nova's server groups and migrations through NovaHelper's
+#       openstacksdk connection, since 16.0.3 has no novaclient.
 #   decision_engine/model/collector/base.py
 #       upstream 5431c5af: the model lock is released when building the model raises.
-#       14.1.2 keeps it when an audit's first read of the model fails (nova unreachable),
+#       16.0.3 keeps it when an audit's first read of the model fails (nova unreachable),
 #       and a later failed sync then blocks marking the model stale; audit runs and syncs
 #       stop and the continuous audit stays ONGOING.
 #   db/sqlalchemy/api.py
 #       a service looked up by name returns the latest-seen row instead of a 500 when
 #       an HA cluster has one row per host under that name.
-#   decision_engine/datasources/prometheus.py
+#   decision_engine/datasources/prometheus_base.py
 #       host_* hardware meters mapped to ipmi_exporter sensors and instance_l3_cache_usage
 #       to ceilometer_cpu_l3_cache; range durations in whole seconds.
 #   decision_engine/strategy/strategies/noisy_neighbor.py
 #       the L3 getter's base signature, a watcher-priority sort and source pick that
 #       tolerate missing values, scope-excluded instances skipped, host names to nova.
+#       16.0.3 marks the strategy deprecated, for removal in 2026.2.
 #   decision_engine/strategy/strategies/outlet_temp_control.py
 #       host names, not node UUIDs, as the migrate source/destination.
 #   decision_engine/strategy/strategies/storage_capacity_balance.py
 #       pools filtered without pool_name (Ceph RBD), the string oversubscription ratio
 #       coerced to float, planned with the weight planner.
 #   decision_engine/strategy/strategies/host_maintenance.py
-#       a node holding audit-scope-excluded instances fails the audit; host name as
-#       the migrate source.
+#       a node holding audit-scope-excluded instances fails the audit. 16.0.3 skips
+#       those instances but still puts the node into maintenance around them.
 #   decision_engine/strategy/strategies/node_resource_consolidation.py
-#       nodes holding audit-scope-excluded instances, and those instances, are never moved.
-WATCHER_SRCDIR := $(ROOTDIR)$(OPENSTACK_HOME_DIR)/lib/python$(PYTHON_VER)/site-packages
-WATCHER_PATCHDIR := $(COREDIR)/watcher/$(OPENSTACK_RELEASE)_patch
+#       a node holding audit-scope-excluded instances is never drained. 16.0.3 skips
+#       those instances but still drains the node around them.
+WATCHER_SRCDIR := $(ROOTDIR)$(NEXT_OPENSTACK_HOME_DIR)/lib/python$(NEXT_PYTHON_VER)/site-packages
+WATCHER_PATCHDIR := $(COREDIR)/watcher/$(NEXT_OPENSTACK_RELEASE)_patch
 
 # https://releases.openstack.org/epoxy/index.html#epoxy-watcher-dashboard -- 13.0.0 is
 # the epoxy release, and the only one of the series.
@@ -94,19 +86,19 @@ WATCHER_PATCHDIR := $(COREDIR)/watcher/$(OPENSTACK_RELEASE)_patch
 # branches were deleted at EOL, so there was no branch for installpip's fallback chain
 # to resolve. #636 moved the panel to the caracal release, which is on PyPI as a wheel,
 # and the tag hack went with it; #662 took it on to epoxy with horizon. The panel talks
-# to the api over HTTP, whose maximum microversion is 1.4 in both 12.1.0 and 14.1.2,
-# which is why it could stay a release behind the service while horizon did.
+# to the api over HTTP, which is why it can stay behind the service with horizon: the
+# 16.0.3 api's maximum microversion is 1.6.
 WATCHER_DASHBOARD_VER := 13.0.0
 
-# install watcher into the epoxy venv
+# install watcher into the gazpacho venv
 #
-# watcher runs out of the epoxy venv, not the caracal one it shared with horizon,
-# skyline and the osc clients. It could not be bumped in place: 14.x requires
-# oslo.policy>=4.5.0 and python-observabilityclient>=0.3.0, which
-# os-caracal-pip-upper-constraints.txt held at 4.3.0 and 0.1.1. So the service moved
-# alone into $(OPENSTACK_HOME_DIR), the same shape as its caracal hop (#643), one
-# release on, after keystone, glance, cinder, nova/placement, neutron, barbican,
-# cyborg, designate, heat, ironic, manila, masakari and octavia.
+# watcher runs out of the gazpacho venv, not the epoxy one it shares with the 2025.1
+# services still there. It cannot be bumped in place: 16.x requires
+# python-observabilityclient>=1.1.0, which os-epoxy-pip-upper-constraints.txt holds at
+# 0.4.0. So the service moves alone into $(NEXT_OPENSTACK_HOME_DIR), the same shape
+# as its caracal (#643) and epoxy (#670) hops. 16.0.3 moves the alembic head from
+# 609bec748f2a to 7150a7d8f228 through two revisions, which migrate_watcher_db's
+# upgrade applies.
 #
 # Nothing about the packaging changes -- watcher was already a pinned pip install when
 # it lived in the antelope venv, so this hop only moves it. openstack-watcher.spec has
@@ -116,40 +108,37 @@ WATCHER_DASHBOARD_VER := 13.0.0
 # relocate out of the venv prefix. The watcher user and group come from
 # core/heavyfs/account/centos9 statically, so shadow-utils is not needed either.
 #
-# python-observabilityclient, which this file used to name for the backported
-# datasource, is in 14.1.2's own requirements.txt now, so it is not named any more.
-# Three packages are, because watcher's requirements.txt asks for none of them:
+# Three packages are named because watcher's requirements.txt asks for none of them:
 #   PyMySQL                config_watcher.cpp writes a mysql+pymysql:// connection
 #   oslo.messaging[kafka]  config_watcher.cpp points the notification transport at
 #                          kafka://
 #   python-memcached       config_watcher.cpp writes memcached_servers, which makes
 #                          keystonemiddleware import memcache on its first token
 #                          validation
-# All three happen to be in this venv already, but a dependency nothing asks for is
-# one that disappears silently.
+# A dependency nothing asks for is one that disappears silently.
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)chroot $(ROOTDIR) bash -c "source $(OPENSTACK_HOME_DIR)/bin/activate && \
-		$(OPENSTACK_PIP_INSTALL) -c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+	$(Q)chroot $(ROOTDIR) bash -c "source $(NEXT_OPENSTACK_HOME_DIR)/bin/activate && \
+		$(NEXT_OPENSTACK_PIP_INSTALL) -c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 			python-watcher==$(WATCHER_VER) \
 			PyMySQL \
 			\"oslo.messaging[kafka]\" \
 			python-memcached"
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
-	$(Q)# Link binaries. This is exactly the set the rpms put in /usr/bin, which is
-	$(Q)# every console_script watcher declares plus the one wsgi_script; 2025.1
-	$(Q)# declares the same seven as 2024.1. The units, config_watcher.cpp and
-	$(Q)# hex_sdk's migrate_watcher_db all reach the service through these, so the
-	$(Q)# retarget here is the whole of their move.
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/watcher-api /usr/bin/watcher-api
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/watcher-api-wsgi /usr/bin/watcher-api-wsgi
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/watcher-applier /usr/bin/watcher-applier
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/watcher-db-manage /usr/bin/watcher-db-manage
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/watcher-decision-engine /usr/bin/watcher-decision-engine
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/watcher-status /usr/bin/watcher-status
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/watcher-sync /usr/bin/watcher-sync
+	$(Q)# Link binaries: every console_script watcher declares. The units,
+	$(Q)# config_watcher.cpp and hex_sdk's migrate_watcher_db all reach the service
+	$(Q)# through these, so the retarget here is the whole of their move. The
+	$(Q)# watcher-api-wsgi script 16.0.3 still declares is deprecated and nothing ran
+	$(Q)# it -- openstack-watcher-api.service starts the watcher-api console script --
+	$(Q)# so its link goes.
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/watcher-api /usr/bin/watcher-api
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/watcher-applier /usr/bin/watcher-applier
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/watcher-db-manage /usr/bin/watcher-db-manage
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/watcher-decision-engine /usr/bin/watcher-decision-engine
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/watcher-status /usr/bin/watcher-status
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/watcher-sync /usr/bin/watcher-sync
 
 # the osc plugin and the web ui plugin
 #
@@ -161,7 +150,8 @@ rootfs_install::
 # constraint #632, #633 and #634 also hit for python-barbicanclient,
 # python-cyborgclient and python-designateclient, and in caracal from #670, which
 # moved only the service, until #662 moved the cli -- the split heat's (#661),
-# masakari's (#665) and octavia's (#667) hops made too.
+# masakari's (#665) and octavia's (#667) hops made too. #2387 moves only the service
+# again, so the plugin stays in the epoxy venv with the cli.
 #
 # It is named explicitly rather than left to watcher-dashboard's requirements.txt, which
 # also asks for it. designate.mk carries the story: a client that arrives only as a side

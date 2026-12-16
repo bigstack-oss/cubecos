@@ -1,4 +1,4 @@
-"""epoxy_patch prometheus.py.patch + noisy_neighbor.py.patch: the Prometheus
+"""gazpacho_patch prometheus_base.py.patch + noisy_neighbor.py.patch: the Prometheus
 datasource serves host_outlet_temp / host_inlet_temp / host_airflow /
 host_power from ipmi_exporter and instance_l3_cache_usage from hex_sdk's
 ceilometer_cpu_l3_cache and renders whole-second ranges; noisy_neighbor calls
@@ -19,8 +19,9 @@ import types
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-WATCHER = os.path.join(HERE, '..', 'epoxy_patch', 'watcher')
-PROM = os.path.join(WATCHER, 'decision_engine', 'datasources', 'prometheus.py')
+WATCHER = os.path.join(HERE, '..', 'gazpacho_patch', 'watcher')
+PROM = os.path.join(WATCHER, 'decision_engine', 'datasources',
+                    'prometheus_base.py')
 NOISY = os.path.join(WATCHER, 'decision_engine', 'strategy', 'strategies',
                      'noisy_neighbor.py')
 
@@ -122,7 +123,13 @@ class FakeClient(object):
 
 
 def helper(mod_):
-    h = object.__new__(mod_.PrometheusHelper)
+    # PrometheusBase is abstract since watcher 16; PrometheusHelper only
+    # supplies the client and the two label names
+    cls = type('Helper', (mod_.PrometheusBase,), {
+        '_setup_prometheus_client': lambda self: None,
+        '_get_fqdn_label': lambda self: 'fqdn',
+        '_get_instance_uuid_label': lambda self: 'resource'})
+    h = object.__new__(cls)
     h.prometheus = FakeClient()
     h.prometheus_fqdn_label = 'fqdn'
     h.prometheus_fqdn_labels = {'cube45', 'cube46'}
@@ -158,12 +165,12 @@ class TestPrometheusHwMetrics(unittest.TestCase):
     def test_pristine_maps_hw_meters_to_none(self):
         for m in ('host_outlet_temp', 'host_inlet_temp', 'host_airflow',
                   'host_power', 'instance_l3_cache_usage'):
-            self.assertIsNone(self.orig.PrometheusHelper.METRIC_MAP[m])
+            self.assertIsNone(self.orig.PrometheusBase.METRIC_MAP[m])
 
     def test_hw_meters_are_mapped(self):
         for m in ('host_outlet_temp', 'host_inlet_temp', 'host_airflow',
                   'host_power', 'instance_l3_cache_usage'):
-            self.assertIsNotNone(self.mod.PrometheusHelper.METRIC_MAP[m])
+            self.assertIsNotNone(self.mod.PrometheusBase.METRIC_MAP[m])
 
     def test_outlet_temp_query_pins_host_and_takes_max(self):
         h = helper(self.mod)
@@ -241,7 +248,7 @@ class TestPrometheusHwMetrics(unittest.TestCase):
         self.assertIn('name=~"System Temp"', h.prometheus.queries[0])
 
     def test_default_regexes_on_r630_sensor_names(self):
-        mm = self.mod.PrometheusHelper.METRIC_MAP
+        mm = self.mod.PrometheusBase.METRIC_MAP
         outlet = promql_name_regex(mm['host_outlet_temp'])
         inlet = promql_name_regex(mm['host_inlet_temp'])
         airflow = promql_name_regex(mm['host_airflow'])
@@ -263,7 +270,12 @@ class TestNoisyNeighborL3Call(unittest.TestCase):
             class NoisyNeighborBaseStrategy(object):
                 def __init__(self, config, osc=None):
                     pass
+            # watcher 16 marks NoisyNeighbor deprecated (removal 2026.2)
+            removals = mod('debtcollector.removals',
+                           removed_class=lambda *a, **k: (lambda c: c))
             return {
+                'debtcollector': mod('debtcollector', removals=removals),
+                'debtcollector.removals': removals,
                 'watcher.decision_engine.strategy': mod(
                     'watcher.decision_engine.strategy'),
                 'watcher.decision_engine.strategy.strategies': mod(

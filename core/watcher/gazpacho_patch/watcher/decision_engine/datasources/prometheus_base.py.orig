@@ -1,4 +1,4 @@
-# Copyright 2024 Red Hat, Inc.
+# Copyright 2025 Red Hat, Inc.
 #
 # Licensed under the Apache License, Version 2.0 (the "License"); you may
 # not use this file except in compliance with the License. You may obtain
@@ -12,10 +12,12 @@
 # License for the specific language governing permissions and limitations
 # under the License.
 #
+import abc
+
 from observabilityclient import prometheus_client
 from oslo_config import cfg
 from oslo_log import log
-import re
+
 from watcher._i18n import _
 from watcher.common import exception
 from watcher.decision_engine.datasources import base
@@ -24,14 +26,14 @@ CONF = cfg.CONF
 LOG = log.getLogger(__name__)
 
 
-class PrometheusHelper(base.DataSourceBase):
-    """PrometheusHelper class for retrieving metrics from Prometheus server
+class PrometheusBase(base.DataSourceBase):
+    """Base class for Prometheus-based datasources
 
-    This class implements the DataSourceBase to allow Watcher to query
-    Prometheus as a data source for metrics.
+    This class contains shared functionality for querying Prometheus-like
+    metrics sources. Subclasses should implement _setup_prometheus_client
+    to provide the appropriate client configuration.
     """
 
-    NAME = 'prometheus'
     METRIC_MAP = dict(host_cpu_usage='node_cpu_seconds_total',
                       host_ram_usage='node_memory_MemAvailable_bytes',
                       host_outlet_temp=None,
@@ -47,22 +49,20 @@ class PrometheusHelper(base.DataSourceBase):
     AGGREGATES_MAP = dict(mean='avg', max='max', min='min', count='avg')
 
     def __init__(self):
-        """Initialise the PrometheusHelper
+        """Initialise the PrometheusBase
 
-        The prometheus helper uses the PrometheusAPIClient provided by
-        python-observabilityclient.
+        The prometheus based datasource classes use the PrometheusAPIClient
+        provided by python-observabilityclient.
         The prometheus_fqdn_labels contains a list the values contained in
         the fqdn_label in the Prometheus instance. When making queries to
         Prometheus we use the fqdn_label to specify the node for which
          metrics are to be retrieved.
-        host, port and fqdn_label come from watcher_client
+        The fqdn_label comes from watcher_client
         config. The prometheus_fqdn_label allows override of the required label
         in Prometheus scrape configs that specifies each target's fqdn.
         """
         self.prometheus = self._setup_prometheus_client()
-        self.prometheus_fqdn_label = (
-            CONF.prometheus_client.fqdn_label
-        )
+        self.prometheus_fqdn_label = self._get_fqdn_label()
         self.prometheus_fqdn_labels = (
             self._build_prometheus_fqdn_labels()
         )
@@ -70,71 +70,32 @@ class PrometheusHelper(base.DataSourceBase):
             self._build_prometheus_host_instance_map()
         )
 
+    @abc.abstractmethod
     def _setup_prometheus_client(self):
-        """Initialise the prometheus client with config options
+        """Initialize the prometheus client with appropriate configuration
 
-        Use the prometheus_client options in watcher.conf to setup
-        the PrometheusAPIClient client object and return it.
-        :raises watcher.common.exception.MissingParameter if
-                prometheus host or port is not set in the watcher.conf
-                under the [prometheus_client] section.
-        :raises watcher.common.exception.InvalidParameter if
-                the prometheus host or port have invalid format.
+        Subclasses must implement this method to provide their specific
+        client configuration (direct connection, keystone auth, etc.)
+
+        :return: PrometheusAPIClient instance
         """
-        def _validate_host_port(host, port):
-            if len(host) > 255:
-                return (False, "hostname is too long: '%s'" % host)
-            if host[-1] == '.':
-                host = host[:-1]
-            legal_hostname = re.compile(
-                "(?!-)[a-z0-9-]{1,63}(?<!-)$", re.IGNORECASE)
-            if not all(legal_hostname.match(host_part)
-                       for host_part in host.split(".")):
-                return (False, "hostname '%s' failed regex match " % host)
-            try:
-                assert bool(1 <= int(port) <= 65535)
-            except (AssertionError, ValueError):
-                return (False, "missing or invalid port number '%s' "
-                        % port)
-            return (True, "all good")
+        raise NotImplementedError()
 
-        _host = CONF.prometheus_client.host
-        _port = CONF.prometheus_client.port
-        if (not _host or not _port):
-            raise exception.MissingParameter(
-                message=(_(
-                    "prometheus host and port must be set in watcher.conf "
-                    "under the [prometheus_client] section. Can't initialise "
-                    "the datasource without valid host and port."))
-            )
-        validated, reason = _validate_host_port(_host, _port)
-        if (not validated):
-            raise exception.InvalidParameter(
-                message=(_(
-                    "A valid prometheus host and port are required. The #"
-                    "values found in watcher.conf are '%(host)s' '%(port)s'. "
-                    "This fails validation for the following reason: "
-                    "%(reason)s.")
-                    % {'host': _host, 'port': _port, 'reason': reason})
-            )
-        the_client = prometheus_client.PrometheusAPIClient(
-            "%s:%s" % (_host, _port))
+    @abc.abstractmethod
+    def _get_fqdn_label(self):
+        """Get the FQDN label configuration
 
-        # check if tls options or basic_auth options are set and use them
-        prometheus_user = CONF.prometheus_client.username
-        prometheus_pass = CONF.prometheus_client.password
-        prometheus_ca_cert = CONF.prometheus_client.cafile
-        prometheus_client_cert = CONF.prometheus_client.certfile
-        prometheus_client_key = CONF.prometheus_client.keyfile
-        if (prometheus_ca_cert):
-            the_client.set_ca_cert(prometheus_ca_cert)
-            if (prometheus_client_cert and prometheus_client_key):
-                the_client.set_client_cert(
-                    prometheus_client_cert, prometheus_client_key)
-        if (prometheus_user and prometheus_pass):
-            the_client.set_basic_auth(prometheus_user, prometheus_pass)
+        :return: String containing the FQDN label name
+        """
+        raise NotImplementedError()
 
-        return the_client
+    @abc.abstractmethod
+    def _get_instance_uuid_label(self):
+        """Get the instance UUID label configuration
+
+        :return: String containing the instance UUID label name
+        """
+        raise NotImplementedError()
 
     def _build_prometheus_fqdn_labels(self):
         """Build the list of fqdn_label values to be used in host queries
@@ -293,7 +254,7 @@ class PrometheusHelper(base.DataSourceBase):
                 known or currently supported (prometheus meter name).
         """
         query_args = None
-        uuid_label_key = CONF.prometheus_client.instance_uuid_label
+        uuid_label_key = self._get_instance_uuid_label()
         if (meter is None or aggregate is None or instance_label is None or
                 period is None):
             raise exception.InvalidParameter(
@@ -307,27 +268,25 @@ class PrometheusHelper(base.DataSourceBase):
 
         if meter == 'node_cpu_seconds_total':
             query_args = (
-                "100 - (%(agg)s by (%(label)s)(rate(%(meter)s"
-                "{mode='idle',%(label)s='%(label_value)s'}[%(period)ss])) "
+                f"100 - ({aggregate} by ({self.prometheus_fqdn_label})"
+                f"(rate({meter}{{mode='idle',"
+                f"{self.prometheus_fqdn_label}='{instance_label}'}}"
+                f"[{period}s])) "
                 "* 100)"
-                % {'label': self.prometheus_fqdn_label,
-                   'label_value': instance_label, 'agg': aggregate,
-                   'meter': meter, 'period': period}
             )
         elif meter == 'node_memory_MemAvailable_bytes':
             # Prometheus metric is in B and we need to return KB
             query_args = (
-                "(node_memory_MemTotal_bytes{%(label)s='%(label_value)s'} "
-                "- %(agg)s_over_time(%(meter)s{%(label)s='%(label_value)s'}"
-                "[%(period)ss])) / 1024"
-                % {'label': self.prometheus_fqdn_label,
-                   'label_value': instance_label, 'agg': aggregate,
-                   'meter': meter, 'period': period}
+                f"(node_memory_MemTotal_bytes{{"
+                f"{self.prometheus_fqdn_label}='{instance_label}'}} "
+                f"- {aggregate}_over_time({meter}{{"
+                f"{self.prometheus_fqdn_label}='{instance_label}'}}"
+                f"[{period}s])) / 1024"
             )
         elif meter == 'ceilometer_memory_usage':
             query_args = (
-                "%s_over_time(%s{%s='%s'}[%ss])" %
-                (aggregate, meter, uuid_label_key, instance_label, period)
+                f"{aggregate}_over_time({meter}{{"
+                f"{uuid_label_key}='{instance_label}'}}[{period}s])"
             )
         elif meter == 'ceilometer_cpu':
             # We are converting the total cumulative cpu time (ns) to cpu usage
@@ -343,12 +302,9 @@ class PrometheusHelper(base.DataSourceBase):
                 )
                 vcpus = 1
             query_args = (
-                "clamp_max((%(agg)s by (%(label)s)"
-                "(rate(%(meter)s{%(label)s='%(label_value)s'}[%(period)ss]))"
-                "/10e+8) *(100/%(vcpus)s), 100)"
-                % {'label': uuid_label_key, 'label_value': instance_label,
-                   'agg': aggregate, 'meter': meter, 'period': period,
-                   'vcpus': vcpus}
+                f"clamp_max(({aggregate} by ({uuid_label_key})"
+                f"(rate({meter}{{{uuid_label_key}='{instance_label}'}}"
+                f"[{period}s]))/10e+8) *(100/{vcpus}), 100)"
             )
         else:
             raise exception.InvalidParameter(

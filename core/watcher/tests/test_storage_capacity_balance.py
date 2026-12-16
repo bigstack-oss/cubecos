@@ -1,4 +1,4 @@
-"""epoxy_patch storage_capacity_balance.py.patch: get_pools() filters on the
+"""gazpacho_patch storage_capacity_balance.py.patch: get_pools() filters on the
 pool part of the cinder pool name when the driver reports no pool_name
 (Ceph RBD), instead of raising AttributeError on every audit, and
 max_over_subscription_ratio, a string from cinder, is coerced to float,
@@ -17,7 +17,7 @@ import types
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(HERE, '..', 'epoxy_patch', 'watcher', 'decision_engine',
+SRC = os.path.join(HERE, '..', 'gazpacho_patch', 'watcher', 'decision_engine',
                    'strategy', 'strategies', 'storage_capacity_balance.py')
 
 
