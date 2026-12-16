@@ -23,8 +23,10 @@
 #
 # The epoxy hop split them again: #667 moved the service to the epoxy venv and left
 # the client in the caracal one, next to /usr/bin/openstack, in a block of its own.
-# #662 moved the CLI to epoxy, so that block installs the client there now, 3.10.0
-# beside the 16.1.0 api.
+# #662 moved the CLI to epoxy, so that block installs the client there now. The
+# gazpacho hop splits them once more: the service moves to the gazpacho venv and the
+# client stays in epoxy with /usr/bin/openstack, 3.10.0 against the 18.0.1 api, until
+# the CLI moves too (#2390).
 #
 # NOTE: unlike heat, health_octavia_check() is *not* what depends on this.
 # It checks systemd units, the blackbox_exporter probe of the API and the
@@ -35,7 +37,8 @@
 # octavia-dashboard wheel installed further down. It was dropped when octavia moved
 # to pip because Horizon still ran on the system python 3.9 and could not import a
 # package from a venv; #609 moved Horizon into the antelope venv, so the Load Balancer
-# panel came back, #636 moved both to caracal and #662 to epoxy. Registering it is
+# panel came back, #636 moved both to caracal and #662 to epoxy. It stays in epoxy
+# with the served horizon when the service moves to gazpacho. Registering it is
 # core/horizon's job, where every dashboard action lives.
 #
 # The octavia user and group are carried statically by
@@ -45,19 +48,14 @@
 OCTAVIA_CONF_DIR := /etc/octavia
 OCTAVIA_CONFDIR := $(ROOTDIR)$(OCTAVIA_CONF_DIR)
 
-OCTAVIA_SRCDIR := $(ROOTDIR)$(OPENSTACK_HOME_DIR)/lib/python$(PYTHON_VER)/site-packages/octavia
-OCTAVIA_PATCHDIR := $(COREDIR)/octavia/$(OPENSTACK_RELEASE)_patch/octavia
+OCTAVIA_SRCDIR := $(ROOTDIR)$(NEXT_OPENSTACK_HOME_DIR)/lib/python$(NEXT_PYTHON_VER)/site-packages/octavia
+OCTAVIA_PATCHDIR := $(COREDIR)/octavia/$(NEXT_OPENSTACK_RELEASE)_patch/octavia
 
-# https://releases.openstack.org/epoxy/index.html#epoxy-octavia -- 16.1.0 is the newest
-# 2025.1 release, the same "last numeric revision of the series" rule #1206 and #640
-# used to land on 12.0.1 and 14.0.2. 16.1.0 over 16.0.1 carries three security fixes --
-# HAProxy config injection through a listener's or pool's tls_ciphers and through an
-# L7 policy's redirect_url / redirect_prefix, and a QoS policy of another project
-# accepted on a VIP -- and upstream's own fix for the ZooKeeper session churn this tree
-# used to carry a patch for. core/octavia/Makefile builds the amphora image from this
-# same tag, so the agent inside the image and the controllers outside it stay one
-# release.
-OCTAVIA_VER := 16.1.0
+# 18.0.1 is the newest 2026.1 release, by the "last numeric revision of the series"
+# rule #1206, #640 and #667 used to land on 12.0.1, 14.0.2 and 16.1.0.
+# core/octavia/Makefile builds the amphora image from this same tag, so the agent
+# inside the image and the controllers outside it stay one release.
+OCTAVIA_VER := 18.0.1
 
 # octavia-dashboard follows horizon, not the octavia service: it installs next to
 # horizon because that is where collectstatic collects panels from. #662 moved horizon
@@ -68,15 +66,14 @@ OCTAVIA_VER := 16.1.0
 # upper-constraints (that file only covers libraries), so the pin is explicit.
 OCTAVIA_DASHBOARD_VER := 15.0.1
 
-# install octavia into the epoxy venv
+# install octavia into the gazpacho venv
 #
-# octavia runs out of the epoxy venv, not the caracal one it shared with the 2024.1
-# services still there. It could not be bumped in place: 16.x requires
-# octavia-lib>=3.8.0 and taskflow>=5.9.0, which os-caracal-pip-upper-constraints.txt
-# held at 3.5.0 and 5.6.0 for watcher, which stayed on 2024.1 until #670. So the
-# service moved alone into $(OPENSTACK_HOME_DIR), the same shape as its caracal hop
-# (#640), one release on, after keystone, glance, cinder, nova/placement, neutron,
-# barbican, cyborg, designate, heat, ironic, manila and masakari.
+# octavia runs out of $(NEXT_OPENSTACK_HOME_DIR), the same shape as its epoxy hop
+# (#667), one release on. 18.0.1's requirements differ from 16.1.0's only in
+# oslo.policy>=4.5.0 and taskflow!=6.0.0. Neither thing that put designate-api and
+# heat-api under uWSGI applies: 18.0.1 still ships the octavia-api console script,
+# and octavia imports neither oslo.service nor eventlet, so there is no backend for it
+# to pick. octavia-api keeps running its console script.
 #
 # The /usr/bin/octavia-* links follow the service: the four units, config_octavia.cpp
 # and hex_sdk's migrate_octavia_db all reach octavia through them.
@@ -110,10 +107,10 @@ rootfs_install::
 	$(Q)#   python-memcached       config_octavia.cpp writes memcached_servers, which
 	$(Q)#                          makes keystonemiddleware import memcache on its
 	$(Q)#                          first token validation
-	$(Q)# All five happen to be in this venv already, but a dependency nothing asks
-	$(Q)# for is one that disappears silently.
-	$(Q)chroot $(ROOTDIR) bash -c "source $(OPENSTACK_HOME_DIR)/bin/activate && \
-		$(OPENSTACK_PIP_INSTALL) -c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+	$(Q)# The last three happen to be in this venv already, but a dependency nothing
+	$(Q)# asks for is one that disappears silently.
+	$(Q)chroot $(ROOTDIR) bash -c "source $(NEXT_OPENSTACK_HOME_DIR)/bin/activate && \
+		$(NEXT_OPENSTACK_PIP_INSTALL) -c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 			octavia==$(OCTAVIA_VER) \
 			octavia-lib \
 			kazoo \
@@ -126,16 +123,16 @@ rootfs_install::
 	$(Q)# also gains amphora-agent, amphora-health-checker, amphora-interface,
 	$(Q)# haproxy-vrrp-check and prometheus-proxy; those run *inside* the
 	$(Q)# amphora VM and are provided by the amphora image, so they are left
-	$(Q)# unlinked on purpose. octavia-wsgi, for serving the api under a wsgi
-	$(Q)# container, is left unlinked too: octavia-api.service execs octavia-api
-	$(Q)# directly. 2025.1 declares the same set as 2024.1.
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/octavia-api /usr/bin/octavia-api
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/octavia-worker /usr/bin/octavia-worker
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/octavia-health-manager /usr/bin/octavia-health-manager
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/octavia-housekeeping /usr/bin/octavia-housekeeping
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/octavia-db-manage /usr/bin/octavia-db-manage
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/octavia-driver-agent /usr/bin/octavia-driver-agent
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/octavia-status /usr/bin/octavia-status
+	$(Q)# unlinked on purpose. 2026.1 declares the same set as 2025.1, less
+	$(Q)# octavia-wsgi, which was never linked: octavia-api.service execs
+	$(Q)# octavia-api directly.
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/octavia-api /usr/bin/octavia-api
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/octavia-worker /usr/bin/octavia-worker
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/octavia-health-manager /usr/bin/octavia-health-manager
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/octavia-housekeeping /usr/bin/octavia-housekeeping
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/octavia-db-manage /usr/bin/octavia-db-manage
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/octavia-driver-agent /usr/bin/octavia-driver-agent
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/octavia-status /usr/bin/octavia-status
 
 # the osc plugin
 #
@@ -156,8 +153,8 @@ rootfs_install::
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
 
 # Whole-file downstream copies, if any -- anything under PATCHDIR that is not a
-# *.py.patch or its *.py.orig. Nothing uses this today: both carried changes are
-# unified diffs below.
+# *.py.patch or its *.py.orig. Nothing uses this today: every carried change is a
+# unified diff below.
 rootfs_install::
 	$(Q)[ -d $(OCTAVIA_PATCHDIR) ] && rsync -a --exclude='*.py.patch' --exclude='*.py.orig' $(OCTAVIA_PATCHDIR)/ $(OCTAVIA_SRCDIR)/ || /bin/true
 
@@ -167,20 +164,10 @@ rootfs_install::
 # shows what we changed, and --forward keeps re-runs idempotent while a failed
 # hunk aborts the build, so upstream drift is caught here rather than shipped.
 #
-# Four are carried:
+# Three are carried:
 #
 #   compute/drivers/nova_driver.py  meta={'HA_Enabled': 'False'} on the amphora
 #                                   boot, so masakari does not evacuate amphorae
-#   cmd/status.py                   import octavia.common.policy, which is what
-#                                   registers the [oslo_policy] group that
-#                                   _check_yaml_policy() reads. Without it
-#                                   `octavia-status upgrade check` dies with
-#                                   "NoSuchOptError: no such option oslo_policy in
-#                                   group [DEFAULT]" before printing any result.
-#                                   Still upstream's bug at 16.1.0 -- the import
-#                                   list is unchanged since 12.0.1, and master's
-#                                   is too. #1206 carried this as a whole-file
-#                                   copy; a diff is what catches the next drift.
 #   controller/worker/v2/
 #     taskflow_jobboard_driver.py   taskflow's connect() re-start()s the shared
 #                                   kazoo client; on a reconnecting client kazoo
@@ -192,9 +179,17 @@ rootfs_install::
 #                                   amphora_health.busy (LB -> ERROR, amphora
 #                                   untouched) and let the next HM cycle retry.
 #
-# The first two apply to 16.1.0 unchanged. status.py is byte-identical to 14.0.2's, and
-# nova_driver.py moved by one f-string conversion outside the hunk, so its .orig is
-# refreshed and the .patch is a pure rename.
+# All three apply to 18.0.1 at -F0. taskflow_jobboard_driver.py is byte-identical to
+# 16.1.0's, so upstream still has the hang; taskflow 6.2.0's zookeeper jobboard differs
+# from 5.12.0's only in string formatting and super() calls. controller_worker.py and
+# nova_driver.py changed outside the hunks, so their .orig files are 18.0.1's, and
+# nova_driver.py's hunk moved down four lines.
+#
+# epoxy_patch/ also carried cmd/status.py, an `import octavia.common.policy` so that
+# `octavia-status upgrade check` would not die with "NoSuchOptError: no such option
+# oslo_policy in group [DEFAULT]" in _check_yaml_policy(). 18.0.1 removed that check,
+# and octavia.common.policy no longer registers [oslo_policy] at import, so the patch
+# had nothing left to fix: 18.0.1's own octavia-status prints every check without it.
 #
 # caracal_patch/ also carried controller/worker/v2/taskflow_jobboard_driver.py, the
 # backport of upstream's shared ZooKeeper client (#640). It is not carried at epoxy:

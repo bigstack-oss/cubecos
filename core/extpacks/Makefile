@@ -13,7 +13,7 @@ PROJ_EXT := $(MAIN_DIR)/proj.ext
 PKGCLEAN += $(PROJ_EXT)
 NAS := $(TOP_BLDDIR)/nas
 
-AMPHORA := $(TOP_BLDDIR)/../amphora-x64-haproxy_epoxy.qcow2
+AMPHORA := $(TOP_BLDDIR)/../amphora-x64-haproxy_gazpacho.qcow2
 MANILA  := $(TOP_BLDDIR)/../manila-service-image_epoxy.qcow2
 RANCHER_SRC := app-image/yoga/rancher-cluster-image-rke2-v1.32.4.raw
 # The "_<ver>" suffix is what os_extpack_image_import strips to name the glance image.
@@ -32,9 +32,10 @@ $(NAS):
 	$(Q)[ -d $@ ] || mkdir -p $@
 	$(Q)mount -o ro $(PROJ_NFS_SERVER):$(PROJ_NFS_OPENSTACK_PATH)/ $@
 
-# The amphora image follows the venv, so it moved to app-image/caracal/ with #640 and
-# moves to app-image/epoxy/ with #667, rebuilt on ubuntu noble, the base the 2025.1
-# diskimage-create.sh defaults to.
+# The amphora image follows the venv, so it moved to app-image/caracal/ with #640,
+# to app-image/epoxy/ with #667, rebuilt on ubuntu noble, the base the 2025.1
+# diskimage-create.sh defaults to, and moves to app-image/gazpacho/ with #2385, still
+# on noble, with the 18.0.1 agent.
 # Unlike the manila service image this really is an octavia rebuild -- the guest runs
 # the amphora agent, which speaks a versioned REST API to the controllers and so has
 # to be the same release they are (core/octavia/Makefile builds it from the
@@ -44,11 +45,11 @@ $(NAS):
 # byte, so a full-format `md5sum` line never matches and silently re-copies ~340 MB
 # over NFS on every build.
 $(AMPHORA): $(NAS)
-	$(Q)cp $</app-image/epoxy/amphora-x64-haproxy_epoxy.qcow2 $@
+	$(Q)cp $</app-image/gazpacho/amphora-x64-haproxy_gazpacho.qcow2 $@
 
 .PHONY: $(AMPHORA).md5
 $(AMPHORA).md5: $(AMPHORA)
-	$(Q)diff $@ $(NAS)/app-image/epoxy/amphora-x64-haproxy_epoxy.qcow2.md5 2>/dev/null || ( cp -f $(NAS)/app-image/epoxy/amphora-x64-haproxy_epoxy.qcow2 $< && md5sum $< | awk '{print $$1}' > $@ )
+	$(Q)diff $@ $(NAS)/app-image/gazpacho/amphora-x64-haproxy_gazpacho.qcow2.md5 2>/dev/null || ( cp -f $(NAS)/app-image/gazpacho/amphora-x64-haproxy_gazpacho.qcow2 $< && md5sum $< | awk '{print $$1}' > $@ )
 
 # The manila service image follows the venv, so it moved to app-image/caracal/ with
 # #638 and moves to app-image/epoxy/ with #664. The artifact is a base-OS refresh, not

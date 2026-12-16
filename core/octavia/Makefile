@@ -28,9 +28,10 @@ include ../../build.mk
 # `option http-use-htx` from the controllers' haproxy template, because newer haproxy
 # rejects it -- the controllers and the image come from one tag, so the two cannot
 # disagree. The same commit adds the amphora-apparmor element to ubuntu builds, which
-# lets rsyslog create the log socket the amphora writes to under noble's apparmor. What
-# changes inside the image besides the base is the amphora agent, from octavia 14.0.x
-# to 16.1.x.
+# lets rsyslog create the log socket the amphora writes to under noble's apparmor.
+# 2026.1 keeps noble as the default, so the gazpacho image stays on it and what changes
+# inside is the amphora agent, from octavia 16.1.0 to 18.0.1. Its diskimage-create
+# asks for diskimage-builder>=3.40.1.
 #
 # NOTE: bump OCTAVIA_VER in core/octavia/octavia.mk when octavia moves, then rebuild,
 # re-upload and re-md5 the image on the NAS in the same change -- the pin and the
@@ -38,11 +39,11 @@ include ../../build.mk
 OCTAVIA_VER := $(shell sed -n 's/^OCTAVIA_VER := //p' $(COREDIR)/octavia/octavia.mk)
 
 # The amphora also builds octavia-lib from source (see the note on the build rule), and
-# that one is not versioned with octavia -- 3.8.0 is epoxy's. Read from the same
+# that one is not versioned with octavia -- 3.11.0 is gazpacho's. Read from the same
 # constraint file the venv install resolves it under, so the guest and the controllers
 # agree on it for the same reason and without a second pin to remember. That is the
-# epoxy file since #667 moved octavia into the epoxy venv.
-OCTAVIA_LIB_VER := $(shell sed -n 's/^octavia-lib===//p' $(OPENSTACK_PIP_CONSTRAINT))
+# gazpacho file now that octavia runs from the gazpacho venv.
+OCTAVIA_LIB_VER := $(shell sed -n 's/^octavia-lib===//p' $(NEXT_OPENSTACK_PIP_CONSTRAINT))
 
 # Everything this Makefile reads or writes is anchored at $(TOP_BLDDIR), never at the
 # directory make happens to be standing in. Make's CURDIR and hex's own BLDDIR (which
@@ -57,14 +58,15 @@ OCTAVIA_BLDDIR := $(TOP_BLDDIR)/core/octavia
 # The artifact core/extpacks/Makefile copies off the NAS, named for the release it
 # ships with the way the manila service and rancher cluster images are. Written
 # here rather than renamed by hand after the fact, so the name is part of the build.
-# The release is the venv octavia runs from, the epoxy one since #667, so the image
-# is amphora-x64-haproxy_epoxy.qcow2.
+# The release is the venv octavia runs from, now the gazpacho one, so the image is
+# amphora-x64-haproxy_gazpacho.qcow2. sdk_os.sh's os_octavia_amp_image_release_check
+# compares that suffix with the venv /usr/bin/octavia-worker links into.
 #
 # The .md5 sidecar is the *bare hash*, i.e. `md5sum <file> | awk '{print $$1}'`:
 # core/extpacks/Makefile diffs its NAS copy byte for byte against a file it produces
 # the same way, so a full-format `md5sum` line never matches and silently re-copies
 # ~340 MB over NFS on every build.
-AMPHORA_IMAGE := $(OCTAVIA_BLDDIR)/amphora-x64-haproxy_$(OPENSTACK_RELEASE).qcow2
+AMPHORA_IMAGE := $(OCTAVIA_BLDDIR)/amphora-x64-haproxy_$(NEXT_OPENSTACK_RELEASE).qcow2
 
 # The checkout is keyed on the tag, not on the directory.
 #
@@ -115,7 +117,7 @@ $(OCTAVIA_SRC_STAMP):
 #                is a no-op either way.
 haproxy_amphora_image: $(OCTAVIA_SRC_STAMP)
 	$(Q)[ -n "$(OCTAVIA_LIB_VER)" ] || \
-		{ echo "haproxy_amphora_image: no octavia-lib=== pin in $(OPENSTACK_PIP_CONSTRAINT); without it DIB falls back to the element's moving stable/2025.1" >&2; exit 1; }
+		{ echo "haproxy_amphora_image: no octavia-lib=== pin in $(NEXT_OPENSTACK_PIP_CONSTRAINT); without it DIB falls back to the element's moving stable/2026.1" >&2; exit 1; }
 	$(Q)command -v debootstrap >/dev/null || \
 		{ echo "haproxy_amphora_image: debootstrap missing, and upstream no longer installs it on rhel/centos -- dnf install debootstrap" >&2; exit 1; }
 	$(Q)grep -qhE '^[[:space:]]*timeout[[:space:]]*=' /root/.wgetrc /etc/wgetrc 2>/dev/null || \
@@ -127,10 +129,11 @@ haproxy_amphora_image: $(OCTAVIA_SRC_STAMP)
 	$(Q)# named `stable/2024.1`, which opendev had deleted at EOM (only
 	$(Q)# unmaintained/2024.1 and the tags remain), so the build died mid-run with
 	$(Q)# "Failed to find reference to stable/2024.1" -- a stale string upstream never
-	$(Q)# refreshed, and one that does not point back here. At 16.1.0 it names
-	$(Q)# `stable/2025.1`, which still exists but is a moving branch: an unpinned
+	$(Q)# refreshed, and one that does not point back here. 16.1.0 named
+	$(Q)# `stable/2025.1`, which opendev has since deleted the same way. 18.0.1 names
+	$(Q)# `stable/2026.1`, which still exists but is a moving branch: an unpinned
 	$(Q)# build would take whatever agent commit it pointed at that day, and once
-	$(Q)# 2025.1 reaches EOM the branch goes and the build breaks the same way.
+	$(Q)# 2026.1 reaches EOM the branch goes and the build breaks the same way.
 	$(Q)#
 	$(Q)# DIB_REPOREF_<repo> overrides that ref, so the agent is built from the same
 	$(Q)# commit the controllers run rather than from a moving branch. Set in the
@@ -138,7 +141,7 @@ haproxy_amphora_image: $(OCTAVIA_SRC_STAMP)
 	$(Q)# rewrites DIB_REPOLOCATION_upper_constraints to
 	$(Q)# .../requirements/raw/branch/<arg>/upper-constraints.txt -- a branch path,
 	$(Q)# which neither a tag nor a SHA is. Left unset, the element's own default
-	$(Q)# (releases.openstack.org/constraints/upper/2025.1) is correct and stable.
+	$(Q)# (releases.openstack.org/constraints/upper/2026.1) is correct and stable.
 	$(Q)#
 	$(Q)# The *commit*, not the tag name: DIB's 98-source-repositories fetches with
 	$(Q)# `+$$REPOREF:$$REPOREF` and then `$$REPOREF:fetch_$$REPOREF`, i.e. it writes

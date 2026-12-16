@@ -1,6 +1,6 @@
 --- nova_driver.py
 +++ nova_driver.py
-@@ -145,7 +145,14 @@
+@@ -149,7 +149,14 @@
                  userdata=user_data,
                  config_drive=True,
                  scheduler_hints=server_group,
