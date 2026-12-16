@@ -35,17 +35,6 @@
 # Deprecated group/name - [DEFAULT]/logdir
 #log_dir = <None>
 
-# DEPRECATED: Uses logging handler designed to watch file system. When log file
-# is moved or removed this handler will open a new log file with specified path
-# instantaneously. It makes sense only if log_file option is specified and
-# Linux platform is used. This option is ignored if log_config_append is set.
-# (boolean value)
-# This option is deprecated for removal.
-# Its value may be silently ignored in the future.
-# Reason: This function is known to have bene broken for long time, and depends
-# on the unmaintained library
-#watch_log_file = false
-
 # Use syslog for logging. Existing syslog format is DEPRECATED and will be
 # changed later to honor RFC5424. This option is ignored if log_config_append
 # is set. (boolean value)
@@ -127,7 +116,7 @@
 
 # List of package logging levels in logger=LEVEL pairs. This option is ignored
 # if log_config_append is set. (list value)
-#default_log_levels = amqp=WARN,amqplib=WARN,boto=WARN,qpid=WARN,sqlalchemy=WARN,suds=INFO,oslo.messaging=INFO,oslo_messaging=INFO,iso8601=WARN,requests.packages.urllib3.connectionpool=WARN,urllib3.connectionpool=WARN,websocket=WARN,requests.packages.urllib3.util.retry=WARN,urllib3.util.retry=WARN,keystonemiddleware=WARN,routes.middleware=WARN,stevedore=WARN,taskflow=WARN,keystoneauth=WARN,oslo.cache=INFO,oslo_policy=INFO,dogpile.core.dogpile=INFO
+#default_log_levels = amqp=WARN,boto=WARN,sqlalchemy=WARN,suds=INFO,oslo.messaging=INFO,oslo_messaging=INFO,iso8601=WARN,requests.packages.urllib3.connectionpool=WARN,urllib3.connectionpool=WARN,websocket=WARN,requests.packages.urllib3.util.retry=WARN,urllib3.util.retry=WARN,keystonemiddleware=WARN,routes.middleware=WARN,stevedore=WARN,taskflow=WARN,keystoneauth=WARN,oslo.cache=INFO,oslo_policy=INFO,dogpile.core.dogpile=INFO
 
 # Enables or disables publication of error events. (boolean value)
 #publish_errors = false
@@ -324,7 +313,10 @@
 
 # Directory where the watcher python module is installed. (string value)
 
-# Directory where watcher binaries are installed. (string value)
+# DEPRECATED: Directory where watcher binaries are installed. (string value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: This option has no effect
 #bindir = $pybasedir/bin
 
 # Top-level directory for maintaining watcher's state. (string value)
@@ -341,6 +333,43 @@
 
 # Maximum time since last check-in for up service. (integer value)
 #service_down_time = 90
+
+# Enable logging of thread pool executor statistics when submitting tasks. Logs
+# current queue length, number of workers (total, idle or running) and executor
+# runtime statistics. Useful for diagnosing contention and performance issues.
+# (boolean value)
+#print_thread_pool_stats = false
+
+
+[aetos_client]
+# See https://docs.openstack.org/watcher/latest/datasources/aetos.html for
+# details on how these options are used.
+
+#
+# From watcher
+#
+
+# Type of endpoint to use in keystoneclient. (string value)
+# Possible values:
+# public - <No description provided>
+# internal - <No description provided>
+# admin - <No description provided>
+# publicURL - <No description provided>
+# internalURL - <No description provided>
+# adminURL - <No description provided>
+#interface = public
+
+# Region in Identity service catalog to use for communication with the
+# OpenStack service. (string value)
+#region_name = <None>
+
+# The label that Prometheus uses to store the fqdn of exporters. Defaults to
+# 'fqdn'. (string value)
+#fqdn_label = fqdn
+
+# The label that Prometheus uses to store the uuid of OpenStack instances.
+# Defaults to 'resource'. (string value)
+#instance_uuid_label = resource
 
 
 [api]
@@ -411,7 +440,6 @@
 # Possible values:
 # oslo_cache.memcache_pool - <No description provided>
 # oslo_cache.dict - <No description provided>
-# oslo_cache.mongo - <No description provided>
 # oslo_cache.etcd3gw - <No description provided>
 # dogpile.cache.pymemcache - <No description provided>
 # dogpile.cache.memcached - <No description provided>
@@ -448,7 +476,7 @@
 # dependent on Memcached.If ``dogpile.cache.memcached`` or
 # ``oslo_cache.memcache_pool`` is used and a given host refer to an IPv6 or a
 # given domain refer to IPv6 then you should prefix the given address with the
-# address family (``inet6``) (e.g ``inet6[::1]:11211``,
+# address family (``inet6``) (e.g ``inet6:[::1]:11211``,
 # ``inet6:[fd12:3456:789a:1::1]:11211``,
 # ``inet6:[controller-0.internalapi]:11211``). If the address family is not
 # given then these backends will use the default ``inet`` address family which
@@ -459,10 +487,6 @@
 # again. (dogpile.cache.memcache and oslo_cache.memcache_pool backends only).
 # (integer value)
 #memcache_dead_retry = 300
-
-# Timeout in seconds for every call to a server. (dogpile.cache.memcache and
-# oslo_cache.memcache_pool backends only). (floating point value)
-#memcache_socket_timeout = 1.0
 
 # Max total number of open connections to every memcached server.
 # (oslo_cache.memcache_pool backend only). (integer value)
@@ -484,12 +508,6 @@
 # is true, else disable. (boolean value)
 #memcache_sasl_enabled = false
 
-# the user name for the memcached which SASL enabled (string value)
-#memcache_username = <None>
-
-# the password for the memcached which SASL enabled (string value)
-#memcache_password = <None>
-
 # Redis server in the format of "host:port" (string value)
 #redis_server = localhost:6379
 
@@ -497,21 +515,21 @@
 # Minimum value: 0
 #redis_db = 0
 
-# the user name for redis (string value)
-#redis_username = <None>
-
-# the password for redis (string value)
-#redis_password = <None>
-
 # Redis sentinel servers in the format of "host:port" (list value)
 #redis_sentinels = localhost:26379
 
-# Timeout in seconds for every call to a server. (dogpile.cache.redis and
-# dogpile.cache.redis_sentinel backends only). (floating point value)
-#redis_socket_timeout = 1.0
-
 # Service name of the redis sentinel cluster. (string value)
 #redis_sentinel_service_name = mymaster
+
+# the user name for authentication to backend. (string value)
+# Deprecated group/name - [cache]/memcache_username
+# Deprecated group/name - [cache]/redis_username
+#username = <None>
+
+# the password for authentication to backend. (string value)
+# Deprecated group/name - [cache]/memcache_password
+# Deprecated group/name - [cache]/redis_password
+#password = <None>
 
 # Global toggle for TLS usage when communicating with the caching servers.
 # Currently supported by ``dogpile.cache.bmemcache``,
@@ -542,6 +560,14 @@
 # ``oslo_cache.memcache_pool``. (string value)
 #tls_allowed_ciphers = <None>
 
+# Timeout in seconds for every call to a server. Currently supported by
+# ``dogpile.cache.memcache``, ``oslo_cache.memcache_pool``,
+# ``dogpile.cache.redis`` and ``dogpile.cache.redis_sentinel``. (floating point
+# value)
+# Deprecated group/name - [cache]/memcache_socket_timeout
+# Deprecated group/name - [cache]/redis_socket_timeout
+#socket_timeout = 1.0
+
 # Global toggle for the socket keepalive of dogpile's pymemcache backend
 # (boolean value)
 #enable_socket_keepalive = false
@@ -564,7 +590,7 @@
 
 # Enable retry client mechanisms to handle failure. Those mechanisms can be
 # used to wrap all kind of pymemcache clients. The wrapper allows you to define
-# how many attempts to make and how long to wait between attemots. (boolean
+# how many attempts to make and how long to wait between attempts. (boolean
 # value)
 #enable_retry_client = false
 
@@ -582,19 +608,25 @@
 
 # Time in seconds that should pass between retry attempts in the HashClient's
 # internal mechanisms. (floating point value)
-#hashclient_retry_delay = 1
+# Deprecated group/name - [cache]/hashclient_retry_delay
+#hashclient_retry_timeout = 1
 
 # Time in seconds before attempting to add a node back in the pool in the
 # HashClient's internal mechanisms. (floating point value)
-#dead_timeout = 60
+# Deprecated group/name - [cache]/dead_timeout
+#hashclient_dead_timeout = 60
 
-# Global toggle for enforcing the OpenSSL FIPS mode. This feature requires
-# Python support. This is available in Python 3.9 in all environments and may
-# have been backported to older Python versions on select environments. If the
-# Python executable used does not support OpenSSL FIPS mode, an exception will
-# be raised. Currently supported by ``dogpile.cache.bmemcache``,
+# DEPRECATED: Global toggle for enforcing the OpenSSL FIPS mode. This feature
+# requires Python support. This is available in Python 3.9 in all environments
+# and may have been backported to older Python versions on select environments.
+# If the Python executable used does not support OpenSSL FIPS mode, an
+# exception will be raised. Currently supported by ``dogpile.cache.bmemcache``,
 # ``dogpile.cache.pymemcache`` and ``oslo_cache.memcache_pool``. (boolean
 # value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: FIPS_mode_set API was removed in OpenSSL 3.0.0. This option has no
+# effect now.
 #enforce_fips_mode = false
 
 
@@ -607,8 +639,14 @@
 # Version of Cinder API to use in cinderclient. (string value)
 #api_version = 3
 
-# Type of endpoint to use in cinderclient. Supported values: internalURL,
-# publicURL, adminURL. The default is publicURL. (string value)
+# Type of endpoint to use in cinderclient. (string value)
+# Possible values:
+# public - <No description provided>
+# internal - <No description provided>
+# admin - <No description provided>
+# publicURL - <No description provided>
+# internalURL - <No description provided>
+# adminURL - <No description provided>
 #endpoint_type = publicURL
 
 # Region in Identity service catalog to use for communication with the
@@ -634,13 +672,67 @@
 # Custom data model collector plugins can be defined with the
 # ``watcher_cluster_data_model_collectors`` extension point.
 #  (list value)
-#collector_plugins = compute
+#collector_plugins = compute,storage
 
-# Number of retries before giving up on external service calls. (integer value)
-#api_call_retries = 10
+# Number of retries before giving up on query to external service. (integer
+# value)
+# Minimum value: 1
+# Deprecated group/name - [collector]/api_call_retries
+#api_query_max_retries = 10
 
-# Time before retry after failed call to external service. (integer value)
-#api_query_timeout = 1
+# Time before retry after failed query to external service. (integer value)
+# Minimum value: 0
+# Deprecated group/name - [collector]/api_query_timeout
+#api_query_interval = 1
+
+# Timeout in seconds for collecting multiple compute resources from nova. Note
+# that this timeout does not represent the total time for collecting all
+# resources. Setting this value to 0 or small values will cause the collector
+# to abort and stop the collection process. (integer value)
+# Minimum value: 30
+#compute_resources_collector_timeout = 600
+
+
+[compute_model]
+# Additional configuration options for the compute model.
+
+#
+# From watcher
+#
+
+# Enable the collection of compute model extended attributes. Note that some
+# attributes require a more recent api microversion to be configured in
+# nova_client section. (boolean value)
+#enable_extended_attributes = false
+
+
+[cors]
+
+#
+# From oslo.middleware.cors
+#
+
+# Indicate whether this resource may be shared with the domain received in the
+# requests "origin" header. Format: "<protocol>://<host>[:<port>]", no trailing
+# slash. Example: https://horizon.example.com (list value)
+#allowed_origin = <None>
+
+# Indicate that the actual request can include user credentials (boolean value)
+#allow_credentials = true
+
+# Indicate which headers are safe to expose to the API. Defaults to HTTP Simple
+# Headers. (list value)
+#expose_headers = X-Auth-Token,X-Subject-Token,X-Service-Token,X-OpenStack-Request-ID
+
+# Maximum cache age of CORS preflight requests. (integer value)
+#max_age = 3600
+
+# Indicate which methods can be used during the actual request. (list value)
+#allow_methods = GET,PUT,POST,DELETE,PATCH
+
+# Indicate which header field names may be used during the actual request.
+# (list value)
+#allow_headers = X-Auth-Token,X-Identity-Status,X-Roles,X-Service-Catalog,X-User-Id,X-Tenant-Id,X-OpenStack-Request-ID
 
 
 [database]
@@ -670,6 +762,17 @@
 # The SQLAlchemy asyncio connection string to use to connect to the slave
 # database. (string value)
 #asyncio_slave_connection = <None>
+
+# Whether or not to assume a reader context needs to guarantee it can read data
+# committed by a writer assuming replication lag is present; defaults to True.
+# When False, a reader context works the same as async_reader and will select
+# the slave database if present. When using a galera cluster, this can be set
+# to False only if you set mysql_wsrep_sync_wait to 1 (this will guarantee that
+# the reader will wait until writesets are committed).Note that this may incur
+# a performance degradation within the galera cluster. Note also that this
+# parameter has no effect if you do not set any slave_connection. (boolean
+# value)
+#synchronous_reader = true
 
 # The SQL mode to be used for MySQL sessions. This option, including the
 # default, overrides any server-set SQL mode. To use whatever SQL mode is set
@@ -744,24 +847,6 @@
 #mysql_engine = InnoDB
 
 
-[glance_client]
-
-#
-# From watcher
-#
-
-# Version of Glance API to use in glanceclient. (string value)
-#api_version = 2
-
-# Type of endpoint to use in glanceclient. Supported values: internalURL,
-# publicURL, adminURL. The default is publicURL. (string value)
-#endpoint_type = publicURL
-
-# Region in Identity service catalog to use for communication with the
-# OpenStack service. (string value)
-#region_name = <None>
-
-
 [gnocchi_client]
 
 #
@@ -771,8 +856,14 @@
 # Version of Gnocchi API to use in gnocchiclient. (string value)
 #api_version = 1
 
-# Type of endpoint to use in gnocchi client. Supported values: internal,
-# public, admin. The default is public. (string value)
+# Type of endpoint to use in gnocchi client. (string value)
+# Possible values:
+# public - <No description provided>
+# internal - <No description provided>
+# admin - <No description provided>
+# publicURL - <No description provided>
+# internalURL - <No description provided>
+# adminURL - <No description provided>
 #endpoint_type = public
 
 # Region in Identity service catalog to use for communication with the
@@ -850,8 +941,14 @@
 # Version of Ironic API to use in ironicclient. (string value)
 #api_version = 1
 
-# Type of endpoint to use in ironicclient. Supported values: internalURL,
-# publicURL, adminURL. The default is publicURL. (string value)
+# Type of endpoint to use in ironicclient. (string value)
+# Possible values:
+# public - <No description provided>
+# internal - <No description provided>
+# admin - <No description provided>
+# publicURL - <No description provided>
+# internalURL - <No description provided>
+# adminURL - <No description provided>
 #endpoint_type = publicURL
 
 # Region in Identity service catalog to use for communication with the
@@ -957,6 +1054,32 @@
 # used for key derivation. (string value)
 #memcache_secret_key = <None>
 
+# (Optional) Global toggle for TLS usage when comunicating with the caching
+# servers. (boolean value)
+#memcache_tls_enabled = false
+
+# (Optional) Path to a file of concatenated CA certificates in PEM format
+# necessary to establish the caching server's authenticity. If tls_enabled is
+# False, this option is ignored. (string value)
+#memcache_tls_cafile = <None>
+
+# (Optional) Path to a single file in PEM format containing the client's
+# certificate as well as any number of CA certificates needed to establish the
+# certificate's authenticity. This file is only required when client side
+# authentication is necessary. If tls_enabled is False, this option is ignored.
+# (string value)
+#memcache_tls_certfile = <None>
+
+# (Optional) Path to a single file containing the client's private key in.
+# Otherwhise the private key will be taken from the file specified in
+# tls_certfile. If tls_enabled is False, this option is ignored. (string value)
+#memcache_tls_keyfile = <None>
+
+# (Optional) Set the available ciphers for sockets created with the TLS
+# context. It should be a string in the OpenSSL cipher list format. If not
+# specified, all OpenSSL enabled ciphers will be available. (string value)
+#memcache_tls_allowed_ciphers = <None>
+
 # (Optional) Number of seconds memcached server is considered dead before it is
 # tried again. (integer value)
 #memcache_pool_dead_retry = 300
@@ -1003,11 +1126,13 @@
 # allow_expired check. (list value)
 #service_token_roles = service
 
-# For backwards compatibility reasons we must let valid service tokens pass
-# that don't pass the service_token_roles check as valid. Setting this true
-# will become the default in a future release and should be enabled if
-# possible. (boolean value)
-#service_token_roles_required = false
+# When set to True, service tokens must contain a role from the
+# service_token_roles list to be considered valid. This prevents end-user
+# tokens from being used as service tokens and ensures proper service-to-
+# service authentication. Setting this to False is NOT RECOMMENDED as it allows
+# any valid token to be used as a service token, which can bypass access-rule
+# checks and weaken composite-auth protections. (boolean value)
+#service_token_roles_required = true
 
 # The name or type of the service as it appears in the service catalog. This is
 # used to validate tokens that have restricted access rules. (string value)
@@ -1042,7 +1167,7 @@
 # internal - <No description provided>
 # public - <No description provided>
 # admin - <No description provided>
-#interface = admin
+#interface = public
 
 # Region in Identity service catalog to use for communication with the
 # OpenStack service. (string value)
@@ -1065,47 +1190,36 @@
 #timeout = 60
 
 
-[monasca_client]
+[nova]
 
 #
 # From watcher
 #
 
-# Version of Monasca API to use in monascaclient. (string value)
-#api_version = 2_0
+# Maximum number of retries for Nova migrations before giving up and
+# considering the operation failed. Default value is 180, which for the default
+# migration_interval (5 seconds), makes a default migration timeout of 900
+# seconds (15 minutes).This is an upper bound on the maximum expected. This
+# should not be decreased or increased over 3600s (one hour). Shorter values
+# may cause the actions to fail and higher values may hide infrastructure
+# issues. (integer value)
+# Minimum value: 1
+#migration_max_retries = 180
 
-# Type of interface used for monasca endpoint. Supported values: internal,
-# public, admin. The default is internal. (string value)
-#interface = internal
+# Interval in seconds to check the status in Nova VM migrations (value is
+# float). Default value is 5.0 seconds. (floating point value)
+# Minimum value: 0.1
+#migration_interval = 5.0
 
-# Region in Identity service catalog to use for communication with the
-# OpenStack service. (string value)
-#region_name = <None>
+# Maximum number of retries for HTTP requests to the Nova service when
+# connection errors occur. Default is 3 (integer value)
+# Minimum value: 1
+#http_retries = 3
 
-
-[neutron_client]
-
-#
-# From watcher
-#
-
-# Version of Neutron API to use in neutronclient. (string value)
-#api_version = 2.0
-
-# Type of endpoint to use in neutronclient. Supported values: internalURL,
-# publicURL, adminURL. The default is publicURL. (string value)
-#endpoint_type = publicURL
-
-# Region in Identity service catalog to use for communication with the
-# OpenStack service. (string value)
-#region_name = <None>
-
-
-[nova_client]
-
-#
-# From watcher
-#
+# Interval in seconds to retry HTTP requests to the Nova service when
+# connection errors occur. Default is 2 seconds. (floating point value)
+# Minimum value: 0.1
+#http_retry_interval = 2.0
 
 #
 # Version of Nova API to use in novaclient.
@@ -1120,12 +1234,135 @@
 #  (string value)
 #api_version = 2.56
 
-# Type of endpoint to use in novaclient. Supported values: internalURL,
-# publicURL, adminURL. The default is publicURL. (string value)
+# The default service_type for endpoint URL discovery. (string value)
+#service_type = <None>
+
+# The default service_name for endpoint URL discovery. (string value)
+#service_name = <None>
+
+# List of interfaces, in order of preference, for endpoint URL. (list value)
+#valid_interfaces = <None>
+
+# The default region_name for endpoint URL discovery. (string value)
+# Deprecated group/name - [nova_client]/region_name
+#region_name = <None>
+
+# Always use this endpoint URL for requests for this client. NOTE: The
+# unversioned endpoint should be specified here; to request a particular API
+# version, use the `version`, `min-version`, and/or `max-version` options.
+# (string value)
+#endpoint_override = <None>
+
+# Minimum Major API version within a given Major API version for endpoint URL
+# discovery. Mutually exclusive with min_version and max_version (string value)
+#version = <None>
+
+# The minimum major version of a given API, intended to be used as the lower
+# bound of a range with max_version. Mutually exclusive with version. If
+# min_version is given with no max_version it is as if max version is "latest".
+# (string value)
+#min_version = <None>
+
+# The maximum major version of a given API, intended to be used as the upper
+# bound of a range with min_version. Mutually exclusive with version. (string
+# value)
+#max_version = <None>
+
+# The maximum number of retries that should be attempted for connection errors.
+# (integer value)
+#connect_retries = <None>
+
+# Delay (in seconds) between two retries for connection errors. If not set,
+# exponential retry starting with 0.5 seconds up to a maximum of 60 seconds is
+# used. (floating point value)
+#connect_retry_delay = <None>
+
+# The maximum number of retries that should be attempted for retriable HTTP
+# status codes. (integer value)
+#status_code_retries = <None>
+
+# Delay (in seconds) between two retries for retriable status codes. If not
+# set, exponential retry starting with 0.5 seconds up to a maximum of 60
+# seconds is used. (floating point value)
+#status_code_retry_delay = <None>
+
+# List of retriable HTTP status codes that should be retried. If not set
+# default to  [503] (list value)
+#retriable_status_codes = <None>
+
+# PEM encoded Certificate Authority to use when verifying HTTPs connections.
+# (string value)
+#cafile = <None>
+
+# PEM encoded client certificate cert file (string value)
+#certfile = <None>
+
+# PEM encoded client certificate key file (string value)
+#keyfile = <None>
+
+# Verify HTTPS connections. (boolean value)
+#insecure = false
+
+# Timeout value for http requests (integer value)
+#timeout = <None>
+
+# Collect per-API call timing information. (boolean value)
+#collect_timing = false
+
+# Log requests to multiple loggers. (boolean value)
+#split_loggers = false
+
+# Authentication type to load (string value)
+# Deprecated group/name - [nova]/auth_plugin
+#auth_type = <None>
+
+# Config Section from which to load plugin specific options (string value)
+#auth_section = <None>
+
+
+[nova_client]
+
+#
+# From watcher
+#
+
+# DEPRECATED:
+# Version of Nova API to use in novaclient.
+#
+# Minimum required version: 2.56
+#
+# Certain Watcher features depend on a minimum version of the compute
+# API being available which is enforced with this option. See
+# https://docs.openstack.org/nova/latest/reference/api-microversion-
+# history.html
+# for the compute API microversion history.
+#  (string value)
+# This option is deprecated for removal since 2026.1.
+# Its value may be silently ignored in the future.
+# Reason: To replace the frozen novaclient with the openstacksdk compute proxy,
+# the options need to be under the [nova] group.
+#api_version = 2.56
+
+# DEPRECATED: Type of endpoint to use in novaclient. (string value)
+# Possible values:
+# public - <No description provided>
+# internal - <No description provided>
+# admin - <No description provided>
+# publicURL - <No description provided>
+# internalURL - <No description provided>
+# adminURL - <No description provided>
+# This option is deprecated for removal since 2026.1.
+# Its value may be silently ignored in the future.
+# Reason: This option was replaced by the valid_interfaces option defined by
+# keystoneauth.
 #endpoint_type = publicURL
 
-# Region in Identity service catalog to use for communication with the
-# OpenStack service. (string value)
+# DEPRECATED: Region in Identity service catalog to use for communication with
+# the OpenStack service. (string value)
+# This option is deprecated for removal since 2026.1.
+# Its value may be silently ignored in the future.
+# Reason: This option was replaced by the region_name option defined by
+# keystoneauth.
 #region_name = <None>
 
 
@@ -1279,11 +1516,15 @@
 # verification. (boolean value)
 #ssl_enforce_hostname_verification = false
 
-# Global toggle for enforcing the OpenSSL FIPS mode. This feature requires
-# Python support. This is available in Python 3.9 in all environments and may
-# have been backported to older Python versions on select environments. If the
-# Python executable used does not support OpenSSL FIPS mode, an exception will
-# be raised. (boolean value)
+# DEPRECATED: Global toggle for enforcing the OpenSSL FIPS mode. This feature
+# requires Python support. This is available in Python 3.9 in all environments
+# and may have been backported to older Python versions on select environments.
+# If the Python executable used does not support OpenSSL FIPS mode, an
+# exception will be raised. (boolean value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: FIPS_mode_set API was removed in OpenSSL 3.0.0. This option has no
+# effect now.
 #ssl_enforce_fips_mode = false
 
 # DEPRECATED: (DEPRECATED) It is recommend not to use this option anymore. Run
@@ -1382,7 +1623,6 @@
 # length it can put memory pressure on a cluster. This option can limit the
 # number of messages in the quorum queue. Used only when rabbit_quorum_queue is
 # enabled, Default 0 which means dont set a limit. (integer value)
-# Deprecated group/name - [oslo_messaging_rabbit]/rabbit_quroum_max_memory_length
 #rabbit_quorum_max_memory_length = 0
 
 # By default all messages are maintained in memory if a quorum queue grows in
@@ -1390,7 +1630,6 @@
 # number of memory bytes used by the quorum queue. Used only when
 # rabbit_quorum_queue is enabled, Default 0 which means dont set a limit.
 # (integer value)
-# Deprecated group/name - [oslo_messaging_rabbit]/rabbit_quroum_max_memory_bytes
 #rabbit_quorum_max_memory_bytes = 0
 
 # Positive integer representing duration in seconds for queue TTL (x-expires).
@@ -1458,6 +1697,17 @@
 # available as of RabbitMQ 3.9.0. If set this option will replace all fanout
 # queues with only one stream queue. (boolean value)
 #rabbit_stream_fanout = false
+
+
+[oslo_middleware]
+
+#
+# From oslo.middleware.http_proxy_to_wsgi
+#
+
+# Whether the application is behind a proxy or not. This determines if the
+# middleware should parse the headers or not. (boolean value)
+#enable_proxy_headers_parsing = false
 
 
 [oslo_policy]
@@ -1572,45 +1822,81 @@
 
 
 [prometheus_client]
-# See https://docs.openstack.org/watcher/latest/datasources/prometheus.html for
-# details on how these options are used.
+# DEPRECATED: The Prometheus datasource is deprecated in favor of the Aetos
+# datasource. See
+# https://docs.openstack.org/watcher/latest/datasources/migrate-prometheus-to-
+# aetos.html for migration instructions.
 
 #
 # From watcher
 #
 
-# The hostname or IP address for the prometheus server. (string value)
+# DEPRECATED: The hostname or IP address for the prometheus server. DEPRECATED:
+# Use Aetos datasource instead. (host address value)
+# This option is deprecated for removal since 2026.1.
+# Its value may be silently ignored in the future.
+# Reason: Prometheus datasource is deprecated in favor of Aetos datasource
 #host = <None>
 
-# The port number used by the prometheus server. (string value)
-#port = <None>
+# DEPRECATED: The port number used by the prometheus server. DEPRECATED: Use
+# Aetos datasource instead. (port value)
+# Minimum value: 0
+# Maximum value: 65535
+# This option is deprecated for removal since 2026.1.
+# Its value may be silently ignored in the future.
+# Reason: Prometheus datasource is deprecated in favor of Aetos datasource
+#port = 9090
 
-# The label that Prometheus uses to store the fqdn of exporters. Defaults to
-# 'fqdn'. (string value)
+# DEPRECATED: The label that Prometheus uses to store the fqdn of exporters.
+# Defaults to 'fqdn'. DEPRECATED: Use Aetos datasource instead. (string value)
+# This option is deprecated for removal since 2026.1.
+# Its value may be silently ignored in the future.
+# Reason: Prometheus datasource is deprecated in favor of Aetos datasource
 #fqdn_label = fqdn
 
-# The label that Prometheus uses to store the uuid of OpenStack instances.
-# Defaults to 'resource'. (string value)
+# DEPRECATED: The label that Prometheus uses to store the uuid of OpenStack
+# instances. Defaults to 'resource'. DEPRECATED: Use Aetos datasource instead.
+# (string value)
+# This option is deprecated for removal since 2026.1.
+# Its value may be silently ignored in the future.
+# Reason: Prometheus datasource is deprecated in favor of Aetos datasource
 #instance_uuid_label = resource
 
-# The basic_auth username to use to authenticate with the Prometheus server.
-# (string value)
+# DEPRECATED: The basic_auth username to use to authenticate with the
+# Prometheus server. DEPRECATED: Use Aetos datasource instead. (string value)
+# This option is deprecated for removal since 2026.1.
+# Its value may be silently ignored in the future.
+# Reason: Prometheus datasource is deprecated in favor of Aetos datasource
 #username = <None>
 
-# The basic_auth password to use to authenticate with the Prometheus server.
-# (string value)
+# DEPRECATED: The basic_auth password to use to authenticate with the
+# Prometheus server. DEPRECATED: Use Aetos datasource instead. (string value)
+# This option is deprecated for removal since 2026.1.
+# Its value may be silently ignored in the future.
+# Reason: Prometheus datasource is deprecated in favor of Aetos datasource
 #password = <None>
 
-# Path to the CA certificate for establishing a TLS connection with the
-# Prometheus server. (string value)
+# DEPRECATED: Path to the CA certificate for establishing a TLS connection with
+# the Prometheus server. DEPRECATED: Use Aetos datasource instead. (string
+# value)
+# This option is deprecated for removal since 2026.1.
+# Its value may be silently ignored in the future.
+# Reason: Prometheus datasource is deprecated in favor of Aetos datasource
 #cafile = <None>
 
-# Path to the client certificate for establishing a TLS connection with the
-# Prometheus server. (string value)
+# DEPRECATED: Path to the client certificate for establishing a TLS connection
+# with the Prometheus server. DEPRECATED: Use Aetos datasource instead. (string
+# value)
+# This option is deprecated for removal since 2026.1.
+# Its value may be silently ignored in the future.
+# Reason: Prometheus datasource is deprecated in favor of Aetos datasource
 #certfile = <None>
 
-# Path to the client key for establishing a TLS connection with the Prometheus
-# server. (string value)
+# DEPRECATED: Path to the client key for establishing a TLS connection with the
+# Prometheus server. DEPRECATED: Use Aetos datasource instead. (string value)
+# This option is deprecated for removal since 2026.1.
+# Its value may be silently ignored in the future.
+# Reason: Prometheus datasource is deprecated in favor of Aetos datasource
 #keyfile = <None>
 
 
@@ -1634,8 +1920,12 @@
 # Select the engine to use to execute the workflow (string value)
 #workflow_engine = taskflow
 
-# If set True, the failed actionplan will rollback when executing. Default
-# value is False. (boolean value)
+# DEPRECATED: If set True, the failed actionplan will rollback when executing.
+# Default value is False. (boolean value)
+# This option is deprecated for removal since 2026.1.
+# Its value may be silently ignored in the future.
+# Reason: This feature does not work and is planned to be removed in future
+# releases.
 #rollback_when_actionplan_failed = false
 
 
@@ -1718,7 +2008,7 @@
 # metric is not available in the first datasource, the next datasource will be
 # chosen. This is the default for all strategies unless a strategy has a
 # specific override. (list value)
-#datasources = gnocchi,monasca,grafana,prometheus
+#datasources = gnocchi,grafana,aetos
 
 # How many times Watcher is trying to query again (integer value)
 # Minimum value: 1
@@ -1728,7 +2018,8 @@
 # How many seconds Watcher should wait to do query again (integer value)
 # Minimum value: 0
 # Note: This option can be changed without restarting.
-#query_timeout = 1
+# Deprecated group/name - [watcher_datasources]/query_timeout
+#query_interval = 1
 
 
 [watcher_decision_engine]
@@ -1744,7 +2035,7 @@
 # The exchange and topic names from which notification events will be listened
 # to. The exchange should be specified to get an ability to use pools. (list
 # value)
-#notification_topics = nova.versioned_notifications,watcher.watcher_notifications
+#notification_topics = nova.versioned_notifications,openstack.notifications
 
 # The identifier used by the Watcher module on the message broker (string
 # value)
@@ -1773,10 +2064,10 @@
 # datasource whose keys are the metric names as recognized by watcher and the
 # value is the real name of the metric in the datasource. For example::
 #
-#   monasca:
-#     instance_cpu_usage: VM_CPU
 #   gnocchi:
 #     instance_cpu_usage: cpu_vm_util
+#   aetos:
+#     instance_cpu_usage: ceilometer_cpu
 #
 # This file is optional. (string value)
 #metric_map_path = /etc/watcher/metric_map.yaml
@@ -1806,11 +2097,11 @@
 # These weights are used to schedule the actions. Action Plan will be build in
 # accordance with sets of actions ordered by descending weights.Two action
 # types cannot have the same weight.  (dict value)
-#weights = change_node_power_state:9,change_nova_service_state:50,migrate:30,nop:70,resize:20,sleep:40,turn_host_to_acpi_s3_state:10,volume_migrate:60
+#weights = change_node_power_state:9,change_nova_service_state:50,migrate:30,nop:70,resize:20,sleep:40,stop:35,turn_host_to_acpi_s3_state:10,volume_migrate:60
 
 # Number of actions to be run in parallel on a per action type basis. (dict
 # value)
-#parallelization = change_node_power_state:2,change_nova_service_state:1,migrate:2,nop:1,resize:2,sleep:1,turn_host_to_acpi_s3_state:2,volume_migrate:2
+#parallelization = change_node_power_state:2,change_nova_service_state:1,migrate:2,nop:1,resize:2,sleep:1,stop:2,turn_host_to_acpi_s3_state:2,volume_migrate:2
 
 
 [watcher_planners.workload_stabilization]
@@ -1830,8 +2121,8 @@
 #
 
 # Datasources to use in order to query the needed metrics. This option
-# overrides the global preference. options: ['gnocchi', 'monasca', 'grafana',
-# 'prometheus'] (list value)
+# overrides the global preference. options: ['gnocchi', 'grafana',
+# 'prometheus', 'aetos'] (list value)
 #datasources = <None>
 
 # Check optimize metadata field in instance before migration (boolean value)
@@ -1845,8 +2136,8 @@
 #
 
 # Datasources to use in order to query the needed metrics. This option
-# overrides the global preference. options: ['gnocchi', 'monasca', 'grafana',
-# 'prometheus'] (list value)
+# overrides the global preference. options: ['gnocchi', 'grafana',
+# 'prometheus', 'aetos'] (list value)
 #datasources = <None>
 
 
@@ -1857,8 +2148,8 @@
 #
 
 # Datasources to use in order to query the needed metrics. This option
-# overrides the global preference. options: ['gnocchi', 'monasca', 'grafana',
-# 'prometheus'] (list value)
+# overrides the global preference. options: ['gnocchi', 'grafana',
+# 'prometheus', 'aetos'] (list value)
 #datasources = <None>
 
 
@@ -1869,8 +2160,8 @@
 #
 
 # Datasources to use in order to query the needed metrics. This option
-# overrides the global preference. options: ['gnocchi', 'monasca', 'grafana',
-# 'prometheus'] (list value)
+# overrides the global preference. options: ['gnocchi', 'grafana',
+# 'prometheus', 'aetos'] (list value)
 #datasources = <None>
 
 
@@ -1881,8 +2172,8 @@
 #
 
 # Datasources to use in order to query the needed metrics. This option
-# overrides the global preference. options: ['gnocchi', 'monasca', 'grafana',
-# 'prometheus'] (list value)
+# overrides the global preference. options: ['gnocchi', 'grafana',
+# 'prometheus', 'aetos'] (list value)
 #datasources = <None>
 
 # exclude pools (list value)
@@ -1896,8 +2187,8 @@
 #
 
 # Datasources to use in order to query the needed metrics. This option
-# overrides the global preference. options: ['gnocchi', 'monasca', 'grafana',
-# 'prometheus'] (list value)
+# overrides the global preference. options: ['gnocchi', 'grafana',
+# 'prometheus', 'aetos'] (list value)
 #datasources = <None>
 
 
@@ -1908,8 +2199,8 @@
 #
 
 # Datasources to use in order to query the needed metrics. This option
-# overrides the global preference. options: ['gnocchi', 'monasca', 'grafana',
-# 'prometheus'] (list value)
+# overrides the global preference. options: ['gnocchi', 'grafana',
+# 'prometheus', 'aetos'] (list value)
 #datasources = <None>
 
 
@@ -1920,8 +2211,8 @@
 #
 
 # Datasources to use in order to query the needed metrics. This option
-# overrides the global preference. options: ['gnocchi', 'monasca', 'grafana',
-# 'prometheus'] (list value)
+# overrides the global preference. options: ['gnocchi', 'grafana',
+# 'prometheus', 'aetos'] (list value)
 #datasources = <None>
 
 
@@ -1932,8 +2223,8 @@
 #
 
 # Datasources to use in order to query the needed metrics. This option
-# overrides the global preference. options: ['gnocchi', 'monasca', 'grafana',
-# 'prometheus'] (list value)
+# overrides the global preference. options: ['gnocchi', 'grafana',
+# 'prometheus', 'aetos'] (list value)
 #datasources = <None>
 
 
