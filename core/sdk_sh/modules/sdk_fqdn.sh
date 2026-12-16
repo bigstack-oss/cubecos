@@ -14,7 +14,10 @@ fi
 # in the cluster rather than on a node. Resetting the FQDN runs the same path back to the VIP.
 #
 # The operator's certificate is kept apart from the appliance's own (/var/www/certs), which
-# RabbitMQ, the SAML signing keys and every other internal client keep using.
+# RabbitMQ, the SAML signing keys and every other internal client keep using. Rancher's
+# downstream clusters are such clients: their agents hold the control VIP and the appliance's
+# CA from when they registered, so a switch leaves Rancher's server-url, its CA and the
+# certificate the ingress serves on the VIP alone (#2568).
 
 FQDN_CERT_DIR=/etc/cube/certs
 FQDN_CERT_PREV=/etc/cube/certs.prev
@@ -23,6 +26,7 @@ FQDN_KEYCLOAK_METADATA=/etc/keycloak/saml-metadata.xml
 FQDN_NOVA_PEM=/var/lib/nova/certs/server.pem
 FQDN_K3S="/usr/local/bin/k3s kubectl"
 FQDN_INGRESS_PORT=10443
+FQDN_INGRESS_SECRET=fqdn-tls
 
 _fqdn_err()
 {
@@ -347,7 +351,9 @@ _fqdn_step()
 }
 
 # _fqdn_tf <module> <host> [keycloak]: apply one terraform module on <host>, failing loudly
-# (the sdk wrappers that normally apply these ignore terraform's exit status)
+# (the sdk wrappers that normally apply these ignore terraform's exit status). Rancher's own
+# module takes <host> for its sign-on only: its provider writes the address it is given into
+# server-url, which stays on the control VIP.
 _fqdn_tf()
 {
     local module=$1 host=$2
@@ -355,7 +361,8 @@ _fqdn_tf()
         Quiet $TERRAFORM_CUBE apply -auto-approve -target=module.$module -var "cube_controller=$host" \
             "-var-file=$TERRAFORM_VAR_FILE_KEYCLOAK_ADMIN_PASSWORD"
     else
-        Quiet $TERRAFORM_CUBE apply -auto-approve -target=module.$module -var "cube_controller=$host"
+        Quiet $TERRAFORM_CUBE apply -auto-approve -target=module.$module -var "cube_controller=$(shared_ip)" \
+            -var "public_host=$host"
     fi
 }
 
@@ -379,16 +386,58 @@ _fqdn_rancher_deployed()
     $FQDN_K3S -n cattle-system get deployment rancher >/dev/null 2>&1
 }
 
+# _fqdn_ingress_copy <namespace> <ingress> <fqdn> [tls secret]: the chart's host-less ingress
+# again as "fqdn", for <fqdn> alone, so its paths and timeouts stay the chart's
+_fqdn_ingress_copy()
+{
+    $FQDN_K3S -n "$1" get ingress "$2" -o json |
+        jq --arg host "$3" --arg secret "${4:-}" '{
+            apiVersion, kind,
+            metadata: {
+                name: "fqdn",
+                namespace: .metadata.namespace,
+                annotations: (.metadata.annotations // {}
+                              | with_entries(select(.key | startswith("nginx.ingress.kubernetes.io/"))))
+            },
+            spec: (.spec
+                   | .rules |= map(.host = $host)
+                   | if $secret == "" then del(.tls) else .tls = [{hosts: [$host], secretName: $secret}] end)
+        }' |
+        $FQDN_K3S apply -f - >/dev/null
+}
+
+# fqdn_ingress_apply
+#
+# Serve the operator's certificate on the k3s ingress, which Keycloak and Rancher are reached
+# on, for cubesys.fqdn alone; without one, remove that. ingress-nginx picks the certificate by
+# the name a client asks for, and a client on the control VIP asks for none: it keeps the
+# default one, the appliance's. A host that has rules of its own gets none of the host-less
+# ones, so both services are repeated for it. Keycloak's carries the certificate for the host,
+# since Rancher is not on every cluster.
+fqdn_ingress_apply()
+{
+    local fqdn=""
+    fqdn=$(fqdn_get)
+
+    if [ -z "$fqdn" ] ; then
+        $FQDN_K3S -n cattle-system delete ingress fqdn --ignore-not-found >/dev/null &&
+            $FQDN_K3S -n keycloak delete ingress/fqdn secret/$FQDN_INGRESS_SECRET --ignore-not-found >/dev/null
+        return
+    fi
+
+    _fqdn_k8s_secret_apply keycloak tls $FQDN_INGRESS_SECRET \
+        --cert=$FQDN_CERT_DIR/server.cert --key=$FQDN_CERT_DIR/server.key || return 1
+    _fqdn_ingress_copy keycloak keycloak-keycloakx "$fqdn" $FQDN_INGRESS_SECRET || return 1
+    ! _fqdn_rancher_deployed || _fqdn_ingress_copy cattle-system rancher "$fqdn"
+}
+
 # _fqdn_cluster_certs <cert dir>
 #
 # The browser-facing listeners that live in the cluster rather than on a node: the ceph
-# dashboard (a mgr module) and the k3s ingress Keycloak and Rancher are reached on, whose CA
-# Rancher hands to its agents.
+# dashboard (a mgr module) and the k3s ingress Keycloak and Rancher are reached on.
 _fqdn_cluster_certs()
 {
     local certs=$1
-    local ca=$certs/server.cert
-    [ "$certs" != "$FQDN_CERT_DIR" ] || ca=$certs/ca.cert
     local r=0
 
     if $CEPH -s >/dev/null 2>&1 ; then
@@ -405,20 +454,7 @@ _fqdn_cluster_certs()
     fi
 
     _fqdn_step "ingress certificate"
-    _fqdn_k8s_secret_apply ingress-nginx tls tls-private --cert=$certs/server.cert --key=$certs/server.key || r=1
-
-    local cur=""
-    _fqdn_rancher_deployed || return $r
-    cur=$($FQDN_K3S -n cattle-system get secret tls-ca -o jsonpath='{.data.cacerts\.pem}' 2>/dev/null | base64 -d 2>/dev/null)
-    if [ "$cur" != "$(cat $ca)" ] ; then
-        _fqdn_step "rancher CA"
-        if _fqdn_k8s_secret_apply cattle-system generic tls-ca --from-file=cacerts.pem=$ca ; then
-            # rancher reads its cacerts setting from the secret at start
-            $FQDN_K3S -n cattle-system rollout restart deployment/rancher >/dev/null || r=1
-        else
-            r=1
-        fi
-    fi
+    fqdn_ingress_apply || r=1
 
     return $r
 }
@@ -428,8 +464,8 @@ _fqdn_cluster_certs()
 # The part of an FQDN switch -- or of resetting it -- that lives in the cluster rather than on
 # a node, run once, on a control node, after every node has committed cubesys.fqdn: Keycloak's
 # hostname and the IdP metadata, keystone's trust in it, the SAML clients of keystone,
-# cube-cos-api, the ceph dashboard and Rancher, Rancher's server URL, and the certificates of
-# the ingress and the ceph dashboard. Rancher's steps run only where it is deployed. Each step
+# cube-cos-api, the ceph dashboard and Rancher, and the certificates of the ingress and the
+# ceph dashboard. Rancher's steps run only where it is deployed. Each step
 # is idempotent, so it is safe to re-run after a failure, and every step is tried: the output
 # names the ones to look at.
 #
@@ -513,18 +549,8 @@ fqdn_cluster_apply()
 
     if _fqdn_rancher_deployed ; then
         _fqdn_step "rancher"
-        local token=""
-        token=$($TERRAFORM_CUBE state pull 2>/dev/null |
-                jq -r '.resources[] | select(.type == "rancher2_bootstrap").instances[0].attributes.token // empty' 2>/dev/null)
-        if [ -n "$token" ] &&
-           $CURL -skf -X PUT -H "Authorization: Bearer $token" -H "Content-Type: application/json" \
-               -d "{\"value\": \"https://$host:$FQDN_INGRESS_PORT\"}" \
-               "https://$sid:$FQDN_INGRESS_PORT/v3/settings/server-url" >/dev/null ; then
-            _fqdn_tf rancher "$host" || failed+=("rancher auth config")
-            _fqdn_tf keycloak_rancher "$host" keycloak || failed+=("rancher SAML client")
-        else
-            failed+=("rancher server url")
-        fi
+        _fqdn_tf rancher "$host" || failed+=("rancher auth config")
+        _fqdn_tf keycloak_rancher "$host" keycloak || failed+=("rancher SAML client")
     fi
 
     if [ ${#failed[@]} -gt 0 ] ; then

@@ -10,6 +10,8 @@ terraform {
 provider "rancher2" {
   alias = "bootstrap"
 
+  # the bootstrap writes this address into Rancher's server-url, which downstream clusters
+  # register with, so it is always the control VIP and never cubesys.fqdn
   api_url   = "https://${var.cube_controller}:10443"
   bootstrap = true
   insecure  = true
@@ -37,7 +39,7 @@ resource "rancher2_auth_config_keycloak" "keycloak" {
   uid_field            = "uid"
   user_name_field      = "uid"
   groups_field         = "member"
-  rancher_api_host     = "https://${var.cube_controller}:10443"
+  rancher_api_host     = "https://${var.public_host != "" ? var.public_host : var.cube_controller}:10443"
   sp_cert              = file("/var/www/certs/server.cert")
   sp_key               = file("/var/www/certs/server.key")
   idp_metadata_content = file("/etc/keycloak/saml-metadata.xml")

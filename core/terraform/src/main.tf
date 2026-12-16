@@ -52,6 +52,7 @@ module "rancher" {
   source = "./rancher/"
 
   cube_controller = var.cube_controller
+  public_host     = var.public_host
 }
 
 output "rancher" {
