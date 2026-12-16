@@ -232,10 +232,10 @@
 #os_system_scope = <None>
 
 # Directory where the masakari python module is installed (string value)
-#pybasedir = /opt/openstack-epoxy/lib/python3.12/site-packages
+#pybasedir = /opt/openstack-gazpacho/lib/python3.13/site-packages
 
 # Directory where masakari binaries are installed (string value)
-#bindir = /opt/openstack-epoxy/local/bin
+#bindir = /opt/openstack-gazpacho/local/bin
 
 # Top-level directory for maintaining masakari's state (string value)
 #state_path = $pybasedir
@@ -318,17 +318,6 @@
 # Deprecated group/name - [DEFAULT]/logdir
 #log_dir = <None>
 
-# DEPRECATED: Uses logging handler designed to watch file system. When log file
-# is moved or removed this handler will open a new log file with specified path
-# instantaneously. It makes sense only if log_file option is specified and Linux
-# platform is used. This option is ignored if log_config_append is set. (boolean
-# value)
-# This option is deprecated for removal.
-# Its value may be silently ignored in the future.
-# Reason: This function is known to have bene broken for long time, and depends
-# on the unmaintained library
-#watch_log_file = false
-
 # Use syslog for logging. Existing syslog format is DEPRECATED and will be
 # changed later to honor RFC5424. This option is ignored if log_config_append is
 # set. (boolean value)
@@ -409,7 +398,7 @@
 
 # List of package logging levels in logger=LEVEL pairs. This option is ignored
 # if log_config_append is set. (list value)
-#default_log_levels = amqp=WARN,amqplib=WARN,boto=WARN,qpid=WARN,sqlalchemy=WARN,suds=INFO,oslo.messaging=INFO,oslo_messaging=INFO,iso8601=WARN,requests.packages.urllib3.connectionpool=WARN,urllib3.connectionpool=WARN,websocket=WARN,requests.packages.urllib3.util.retry=WARN,urllib3.util.retry=WARN,keystonemiddleware=WARN,routes.middleware=WARN,stevedore=WARN,taskflow=WARN,keystoneauth=WARN,oslo.cache=INFO,oslo_policy=INFO,dogpile.core.dogpile=INFO
+#default_log_levels = amqp=WARN,boto=WARN,sqlalchemy=WARN,suds=INFO,oslo.messaging=INFO,oslo_messaging=INFO,iso8601=WARN,requests.packages.urllib3.connectionpool=WARN,urllib3.connectionpool=WARN,websocket=WARN,requests.packages.urllib3.util.retry=WARN,urllib3.util.retry=WARN,keystonemiddleware=WARN,routes.middleware=WARN,stevedore=WARN,taskflow=WARN,keystoneauth=WARN,oslo.cache=INFO,oslo_policy=INFO,dogpile.core.dogpile=INFO
 
 # Enables or disables publication of error events. (boolean value)
 #publish_errors = false
@@ -655,6 +644,17 @@
 # database. (string value)
 #asyncio_slave_connection = <None>
 
+# Whether or not to assume a reader context needs to guarantee it can read data
+# committed by a writer assuming replication lag is present; defaults to True.
+# When False, a reader context works the same as async_reader and will select
+# the slave database if present. When using a galera cluster, this can be set to
+# False only if you set mysql_wsrep_sync_wait to 1 (this will guarantee that the
+# reader will wait until writesets are committed).Note that this may incur a
+# performance degradation within the galera cluster. Note also that this
+# parameter has no effect if you do not set any slave_connection. (boolean
+# value)
+#synchronous_reader = true
+
 # The SQL mode to be used for MySQL sessions. This option, including the
 # default, overrides any server-set SQL mode. To use whatever SQL mode is set by
 # the server configuration, set this to no value. Example: mysql_sql_mode=
@@ -726,11 +726,6 @@
 #
 # From oslo.middleware
 #
-
-# DEPRECATED: The path to respond to healtcheck requests on. (string value)
-# This option is deprecated for removal.
-# Its value may be silently ignored in the future.
-#path = /healthcheck
 
 # Show more detailed information as part of the response. Security note:
 # Enabling this option may expose sensitive details about the service being
@@ -937,6 +932,32 @@
 # used for key derivation. (string value)
 #memcache_secret_key = <None>
 
+# (Optional) Global toggle for TLS usage when comunicating with the caching
+# servers. (boolean value)
+#memcache_tls_enabled = false
+
+# (Optional) Path to a file of concatenated CA certificates in PEM format
+# necessary to establish the caching server's authenticity. If tls_enabled is
+# False, this option is ignored. (string value)
+#memcache_tls_cafile = <None>
+
+# (Optional) Path to a single file in PEM format containing the client's
+# certificate as well as any number of CA certificates needed to establish the
+# certificate's authenticity. This file is only required when client side
+# authentication is necessary. If tls_enabled is False, this option is ignored.
+# (string value)
+#memcache_tls_certfile = <None>
+
+# (Optional) Path to a single file containing the client's private key in.
+# Otherwhise the private key will be taken from the file specified in
+# tls_certfile. If tls_enabled is False, this option is ignored. (string value)
+#memcache_tls_keyfile = <None>
+
+# (Optional) Set the available ciphers for sockets created with the TLS context.
+# It should be a string in the OpenSSL cipher list format. If not specified, all
+# OpenSSL enabled ciphers will be available. (string value)
+#memcache_tls_allowed_ciphers = <None>
+
 # (Optional) Number of seconds memcached server is considered dead before it is
 # tried again. (integer value)
 #memcache_pool_dead_retry = 300
@@ -983,11 +1004,13 @@
 # check. (list value)
 #service_token_roles = service
 
-# For backwards compatibility reasons we must let valid service tokens pass that
-# don't pass the service_token_roles check as valid. Setting this true will
-# become the default in a future release and should be enabled if possible.
-# (boolean value)
-#service_token_roles_required = false
+# When set to True, service tokens must contain a role from the
+# service_token_roles list to be considered valid. This prevents end-user tokens
+# from being used as service tokens and ensures proper service-to-service
+# authentication. Setting this to False is NOT RECOMMENDED as it allows any
+# valid token to be used as a service token, which can bypass access-rule checks
+# and weaken composite-auth protections. (boolean value)
+#service_token_roles_required = true
 
 # The name or type of the service as it appears in the service catalog. This is
 # used to validate tokens that have restricted access rules. (string value)
@@ -1230,11 +1253,15 @@
 # verification. (boolean value)
 #ssl_enforce_hostname_verification = false
 
-# Global toggle for enforcing the OpenSSL FIPS mode. This feature requires
-# Python support. This is available in Python 3.9 in all environments and may
-# have been backported to older Python versions on select environments. If the
-# Python executable used does not support OpenSSL FIPS mode, an exception will
-# be raised. (boolean value)
+# DEPRECATED: Global toggle for enforcing the OpenSSL FIPS mode. This feature
+# requires Python support. This is available in Python 3.9 in all environments
+# and may have been backported to older Python versions on select environments.
+# If the Python executable used does not support OpenSSL FIPS mode, an exception
+# will be raised. (boolean value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: FIPS_mode_set API was removed in OpenSSL 3.0.0. This option has no
+# effect now.
 #ssl_enforce_fips_mode = false
 
 # DEPRECATED: (DEPRECATED) It is recommend not to use this option anymore. Run
@@ -1333,7 +1360,6 @@
 # length it can put memory pressure on a cluster. This option can limit the
 # number of messages in the quorum queue. Used only when rabbit_quorum_queue is
 # enabled, Default 0 which means dont set a limit. (integer value)
-# Deprecated group/name - [oslo_messaging_rabbit]/rabbit_quroum_max_memory_length
 #rabbit_quorum_max_memory_length = 0
 
 # By default all messages are maintained in memory if a quorum queue grows in
@@ -1341,7 +1367,6 @@
 # number of memory bytes used by the quorum queue. Used only when
 # rabbit_quorum_queue is enabled, Default 0 which means dont set a limit.
 # (integer value)
-# Deprecated group/name - [oslo_messaging_rabbit]/rabbit_quroum_max_memory_bytes
 #rabbit_quorum_max_memory_bytes = 0
 
 # Positive integer representing duration in seconds for queue TTL (x-expires).
@@ -1417,9 +1442,7 @@
 # From oslo.middleware
 #
 
-# The maximum body size for each  request, in bytes. (integer value)
-# Deprecated group/name - [DEFAULT]/osapi_max_request_body_size
-# Deprecated group/name - [DEFAULT]/max_request_body_size
+# The maximum body size for each request, in bytes. (integer value)
 #max_request_body_size = 114688
 
 # Whether the application is behind a proxy or not. This determines if the
@@ -1594,9 +1617,14 @@
 # status_code, body_length, wall_seconds. (string value)
 #wsgi_log_format = %(client_ip)s "%(request_line)s" status: %(status_code)s len: %(body_length)s time: %(wall_seconds).7f
 
-# The HTTP header used to determine the scheme for the original request, even if
-# it was removed by an SSL terminating proxy. Typical value is
+# DEPRECATED: The HTTP header used to determine the scheme for the original
+# request, even if it was removed by an SSL terminating proxy. Typical value is
 # "HTTP_X_FORWARDED_PROTO". (string value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: The functionality of this parameter is duplicate of the
+# http_proxy_to_wsgi middleware of oslo.middleware and will be completely
+# replaced.
 #secure_proxy_ssl_header = <None>
 
 # CA certificate file to use to verify connecting clients (string value)
@@ -1613,7 +1641,6 @@
 #tcp_keepidle = 600
 
 # Size of the pool of greenthreads used by wsgi (integer value)
-# Deprecated group/name - [DEFAULT]/wsgi_default_pool_size
 #default_pool_size = 1000
 
 # Maximum line size of message headers to be accepted. max_header_line may need
@@ -1622,7 +1649,6 @@
 #max_header_line = 16384
 
 # If False, closes the client socket connection explicitly. (boolean value)
-# Deprecated group/name - [DEFAULT]/wsgi_keep_alive
 #keep_alive = true
 
 # Timeout for client connections' socket operations. If an incoming connection

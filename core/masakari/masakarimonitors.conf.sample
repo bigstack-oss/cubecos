@@ -88,17 +88,6 @@
 # Deprecated group/name - [DEFAULT]/logdir
 #log_dir = <None>
 
-# DEPRECATED: Uses logging handler designed to watch file system. When log file
-# is moved or removed this handler will open a new log file with specified path
-# instantaneously. It makes sense only if log_file option is specified and Linux
-# platform is used. This option is ignored if log_config_append is set. (boolean
-# value)
-# This option is deprecated for removal.
-# Its value may be silently ignored in the future.
-# Reason: This function is known to have bene broken for long time, and depends
-# on the unmaintained library
-#watch_log_file = false
-
 # Use syslog for logging. Existing syslog format is DEPRECATED and will be
 # changed later to honor RFC5424. This option is ignored if log_config_append is
 # set. (boolean value)
@@ -179,7 +168,7 @@
 
 # List of package logging levels in logger=LEVEL pairs. This option is ignored
 # if log_config_append is set. (list value)
-#default_log_levels = amqp=WARN,amqplib=WARN,boto=WARN,qpid=WARN,sqlalchemy=WARN,suds=INFO,oslo.messaging=INFO,oslo_messaging=INFO,iso8601=WARN,requests.packages.urllib3.connectionpool=WARN,urllib3.connectionpool=WARN,websocket=WARN,requests.packages.urllib3.util.retry=WARN,urllib3.util.retry=WARN,keystonemiddleware=WARN,routes.middleware=WARN,stevedore=WARN,taskflow=WARN,keystoneauth=WARN,oslo.cache=INFO,oslo_policy=INFO,dogpile.core.dogpile=INFO
+#default_log_levels = amqp=WARN,boto=WARN,sqlalchemy=WARN,suds=INFO,oslo.messaging=INFO,oslo_messaging=INFO,iso8601=WARN,requests.packages.urllib3.connectionpool=WARN,urllib3.connectionpool=WARN,websocket=WARN,requests.packages.urllib3.util.retry=WARN,urllib3.util.retry=WARN,keystonemiddleware=WARN,routes.middleware=WARN,stevedore=WARN,taskflow=WARN,keystoneauth=WARN,oslo.cache=INFO,oslo_policy=INFO,dogpile.core.dogpile=INFO
 
 # Enables or disables publication of error events. (boolean value)
 #publish_errors = false
@@ -354,11 +343,6 @@
 # From oslo.middleware
 #
 
-# DEPRECATED: The path to respond to healtcheck requests on. (string value)
-# This option is deprecated for removal.
-# Its value may be silently ignored in the future.
-#path = /healthcheck
-
 # Show more detailed information as part of the response. Security note:
 # Enabling this option may expose sensitive details about the service being
 # monitored. Be sure to verify that it will not violate your security policies.
@@ -458,7 +442,7 @@
 # The number of interfaces you specify must be equal to the number of
 # corosync_multicast_ports values and must be in correct order with relevant
 # ports in corosync_multicast_ports.
-#  (string value)
+#  (list value)
 #corosync_multicast_interfaces = <None>
 
 #
@@ -469,7 +453,7 @@
 # The number of port numbers you specify must be equal to the number of
 # corosync_multicast_interfaces values and must be in correct order with
 # relevant interfaces in corosync_multicast_interfaces.
-#  (string value)
+#  (list value)
 #corosync_multicast_ports = <None>
 
 #
@@ -518,6 +502,23 @@
 #qemu_guest_agent_sock_path = /var/lib/libvirt/qemu/org\.qemu\.guest_agent\..*\.instance-.*\.sock
 
 
+[kubernetes]
+
+#
+# From masakarimonitors.conf
+#
+
+#
+# Options for identifying the nodes to monitor. Only nodes with node labels
+# defined in this option are included in the monitor.
+#
+# Example value:
+#
+# monitoring_node_labels = "monitoring=true,compute-node=enabled,..."
+#  (string value)
+#monitoring_node_labels =
+
+
 [libvirt]
 
 #
@@ -534,9 +535,7 @@
 # From oslo.middleware
 #
 
-# The maximum body size for each  request, in bytes. (integer value)
-# Deprecated group/name - [DEFAULT]/osapi_max_request_body_size
-# Deprecated group/name - [DEFAULT]/max_request_body_size
+# The maximum body size for each request, in bytes. (integer value)
 #max_request_body_size = 114688
 
 # Whether the application is behind a proxy or not. This determines if the
