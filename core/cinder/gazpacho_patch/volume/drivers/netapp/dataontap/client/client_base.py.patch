@@ -1,15 +1,14 @@
 --- volume/drivers/netapp/dataontap/client/client_base.py
 +++ volume/drivers/netapp/dataontap/client/client_base.py
-@@ -42,6 +42,8 @@
-         certificate_file = kwargs['certificate_file']
+@@ -43,6 +43,7 @@
          ca_certificate_file = kwargs['ca_certificate_file']
          certificate_host_validation = kwargs['certificate_host_validation']
-+        ssl_cert_path = kwargs.get('ssl_cert_path')
+         ssl_cert_path = kwargs.get('ssl_cert_path')
 +        ssl_cert_verify = kwargs.get('ssl_cert_verify', True)
          if private_key_file and certificate_file and ca_certificate_file:
              self.connection = netapp_api.NaServer(
                  host=host,
-@@ -51,7 +53,8 @@
+@@ -53,7 +54,8 @@
                  certificate_file=certificate_file,
                  ca_certificate_file=ca_certificate_file,
                  certificate_host_validation=certificate_host_validation,
@@ -19,7 +18,7 @@
          elif private_key_file and certificate_file:
              self.connection = netapp_api.NaServer(
                  host=host,
-@@ -60,7 +63,8 @@
+@@ -63,7 +65,8 @@
                  private_key_file=private_key_file,
                  certificate_file=certificate_file,
                  certificate_host_validation=certificate_host_validation,
@@ -29,13 +28,12 @@
          else:
              self.connection = netapp_api.NaServer(
                  host=host,
-@@ -68,7 +72,9 @@
-                 port=kwargs['port'],
+@@ -72,7 +75,8 @@
+                 ssl_cert_path=ssl_cert_path,
                  username=username,
                  password=password,
 -                api_trace_pattern=api_trace_pattern)
 +                api_trace_pattern=api_trace_pattern,
-+                ssl_cert_path=ssl_cert_path,
 +                ssl_cert_verify=ssl_cert_verify)
  
          self.ssh_client = self._init_ssh_client(host, username, password)

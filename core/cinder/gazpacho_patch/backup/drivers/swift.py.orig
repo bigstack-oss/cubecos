@@ -42,13 +42,12 @@
 :backup_swift_auth_insecure: If true, bypass verification of server's
                              certificate for SSL connections (default: False)
 """
-
+import hashlib
 import io
 import socket
 
 from oslo_config import cfg
 from oslo_log import log as logging
-from oslo_utils import secretutils
 from oslo_utils import timeutils
 from swiftclient import client as swift
 from swiftclient import exceptions as swift_exc
@@ -58,6 +57,7 @@ from cinder import exception
 from cinder.i18n import _
 from cinder import interface
 from cinder import service_auth
+from cinder import utils
 from cinder.utils import retry
 
 LOG = logging.getLogger(__name__)
@@ -148,6 +148,9 @@ swiftbackup_service_opts = [
                 help='Send a X-Service-Token header with service auth '
                      'credentials. If enabled you also must set the '
                      'service_user group and enable send_service_user_token.'),
+    cfg.StrOpt('backup_swift_region_name',
+               help='Name of swift region to use. Useful if keystone manages '
+                    'more than one region.'),
 ]
 
 CONF = cfg.CONF
@@ -223,8 +226,13 @@ class SwiftBackupDriver(chunkeddriver.ChunkedBackupDriver):
                         # It is assumed that service_types are unique within
                         # the service catalog, so once the correct one is found
                         # it is safe to break out of the loop
-                        self.auth_url = entry.get(
-                            'endpoints')[0].get(endpoint_type)
+                        region_name = CONF.backup_swift_region_name
+                        endpoints = entry.get('endpoints', [])
+
+                        endpoint = utils.get_region_filtered_endpoint(
+                            endpoints, endpoint_type, region_name)
+                        if endpoints:
+                            self.auth_url = endpoint
                         break
             else:
                 self.auth_url = CONF.backup_swift_auth_url
@@ -273,8 +281,13 @@ class SwiftBackupDriver(chunkeddriver.ChunkedBackupDriver):
                         # It is assumed that service_types are unique within
                         # the service catalog, so once the correct one is found
                         # it is safe to break out of the loop
-                        self.swift_url = entry.get(
-                            'endpoints')[0].get(endpoint_type)
+                        region_name = CONF.backup_swift_region_name
+                        endpoints = entry.get('endpoints', [])
+
+                        endpoint = utils.get_region_filtered_endpoint(
+                            endpoints, endpoint_type, region_name)
+                        if endpoints:
+                            self.swift_url = endpoint
                         break
             else:
                 self.swift_url = '%s%s' % (CONF.backup_swift_url,
@@ -323,7 +336,7 @@ class SwiftBackupDriver(chunkeddriver.ChunkedBackupDriver):
                                             headers=headers)
             except socket.error as err:
                 raise exception.SwiftConnectionFailed(reason=err)
-            md5 = secretutils.md5(self.data, usedforsecurity=False).hexdigest()
+            md5 = hashlib.md5(self.data, usedforsecurity=False).hexdigest()
             if etag != md5:
                 err = _('error writing object to swift, MD5 of object in '
                         'swift %(etag)s is not the same as MD5 of object sent '
@@ -366,7 +379,7 @@ class SwiftBackupDriver(chunkeddriver.ChunkedBackupDriver):
         try:
             self.conn.head_container(container, headers=self._headers())
         except swift_exc.ClientException as e:
-            if e.http_status == 404:
+            if e.http_status == 404 and self.backup_create_containers:
                 try:
                     storage_policy = CONF.backup_swift_create_storage_policy
                     headers = ({'X-Storage-Policy': storage_policy}
@@ -376,6 +389,11 @@ class SwiftBackupDriver(chunkeddriver.ChunkedBackupDriver):
                 except socket.error as err:
                     raise exception.SwiftConnectionFailed(reason=err)
                 return
+            if e.http_status == 404 and not self.backup_create_containers:
+                LOG.debug('Creation of new backup containers is disabled. '
+                          'Returning 404 as bucket %s does not exist',
+                          container)
+                raise exception.SwiftConnectionFailed(reason=e)
             LOG.warning("Failed to HEAD container to determine if it "
                         "exists and should be created.")
             raise exception.SwiftConnectionFailed(reason=e)

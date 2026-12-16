@@ -1,0 +1,69 @@
+--- volume/drivers/rbd.py
++++ volume/drivers/rbd.py
+@@ -1488,10 +1488,14 @@
+             return
+ 
+         LOG.debug("deleting RBD volume %s", volume.name)
++        deleted = False
+ 
+         try:
+             self.RBDProxy().remove(client.ioctx, volume.name)
+-            return  # the fast path was successful
++            deleted = True
++
++            if not parent:
++                return  # the fast path was successful
+         except (self.rbd.ImageHasSnapshots, self.rbd.ImageBusy):
+             self._flatten_children(client.ioctx, volume.name)
+         except self.rbd.ImageNotFound:
+@@ -1499,27 +1503,31 @@
+                      "operation to proceed.", volume.name)
+             return
+ 
+-        try:
+-            if self._try_remove_volume(client, volume.name):
+-                return
+-        except self.rbd.ImageHasSnapshots:
+-            # perform trash instead, which can succeed when snapshots exist
+-            pass
+-        except self.rbd.ImageBusy:
+-            msg = _('ImageBusy error raised while deleting RBD volume')
+-            raise exception.VolumeIsBusy(msg, volume_name=volume.name)
+-
+-        delay = 0
+-        if self.configuration.enable_deferred_deletion:
+-            delay = self.configuration.deferred_deletion_delay
++        if not deleted:
++            try:
++                if self._try_remove_volume(client, volume.name):
++                    deleted = True
++                    if not parent:
++                        return
++            except self.rbd.ImageHasSnapshots:
++                # perform trash instead, which can succeed when snapshots exist
++                pass
++            except self.rbd.ImageBusy:
++                msg = _('ImageBusy error raised while deleting RBD volume')
++                raise exception.VolumeIsBusy(msg, volume_name=volume.name)
+ 
+-        # Since it failed to remove above, trash the volume here instead.
+-        # This covers the scenario of an image unable to be deleted because
+-        # a child snapshot of it has been trashed but not yet removed.
+-        # That snapshot is not visible but is still in the dependency
+-        # chain of RBD images.
+-        self._move_volume_to_trash(client.ioctx, volume.name, delay)
++        if not deleted:
++            delay = 0
++            if self.configuration.enable_deferred_deletion:
++                delay = self.configuration.deferred_deletion_delay
+ 
++            # Since it failed to remove above, trash the volume here instead.
++            # This covers the scenario of an image unable to be deleted because
++            # a child snapshot of it has been trashed but not yet removed.
++            # That snapshot is not visible but is still in the dependency
++            # chain of RBD images.
++            self._move_volume_to_trash(client.ioctx, volume.name, delay)
++
+         # If it is a clone, walk back up the parent chain deleting
+         # references.
+         if parent:

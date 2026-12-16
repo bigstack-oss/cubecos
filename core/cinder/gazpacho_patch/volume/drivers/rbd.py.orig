@@ -1032,7 +1032,7 @@ class RBDDriver(driver.CloneableImageVD, driver.MigrateVD,
         if qos_specs_id is not None:
             ctxt = context.get_admin_context()
             vol_qos_specs = qos_specs.get_qos_specs(ctxt, qos_specs_id)
-            LOG.debug('qos_specs: %s', qos_specs)
+            LOG.debug('qos_specs: %s', vol_qos_specs)
             if vol_qos_specs['consumer'] in ('back-end', 'both'):
                 return vol_qos_specs['specs']
         return None
@@ -1901,20 +1901,7 @@ class RBDDriver(driver.CloneableImageVD, driver.MigrateVD,
 
     def _get_fsid(self) -> str:
         with RADOSClient(self) as client:
-            # Librados's get_fsid is represented as binary
-            # in py3 instead of str as it is in py2.
-            # This causes problems with cinder rbd
-            # driver as we rely on get_fsid return value
-            # which should be string, not bytes.
-            # Decode binary to str fixes these issues.
-            # Fix with encodeutils.safe_decode CAN BE REMOVED
-            # after librados's fix will be in stable for some time.
-            #
-            # More informations:
-            # https://bugs.launchpad.net/glance-store/+bug/1816721
-            # https://bugs.launchpad.net/cinder/+bug/1816468
-            # https://tracker.ceph.com/issues/38381
-            return encodeutils.safe_decode(client.cluster.get_fsid())
+            return client.cluster.get_fsid()
 
     def _is_cloneable(self, image_location: str, image_meta: dict) -> bool:
         try:
@@ -2601,7 +2588,7 @@ class RBDDriver(driver.CloneableImageVD, driver.MigrateVD,
                                   ' %(qos_value)s', {'qos_key': qos_key,
                                                      'qos_value': qos_val})
                     else:
-                        LOG.warning('qos_specs: the requested qos key'
+                        LOG.warning('qos_specs: the requested qos key '
                                     '%(qos_key)s does not exist',
                                     {'qos_key': qos_key,
                                      'qos_value': qos_val})

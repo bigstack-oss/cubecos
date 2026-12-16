@@ -75,10 +75,14 @@ class RestClient(object, metaclass=volume_utils.TraceWrapperMetaclass):
         certificate_file = kwargs['certificate_file']
         ca_certificate_file = kwargs['ca_certificate_file']
         certificate_host_validation = kwargs['certificate_host_validation']
+        is_disaggregated = kwargs.get('is_disaggregated', False)
+        ssl_cert_path = kwargs['ssl_cert_path']
+
         if private_key_file and certificate_file and ca_certificate_file:
             self.connection = netapp_api.RestNaServer(
                 host=host,
                 transport_type='https',
+                ssl_cert_path=ssl_cert_path,
                 port=kwargs['port'],
                 private_key_file=private_key_file,
                 certificate_file=certificate_file,
@@ -89,6 +93,7 @@ class RestClient(object, metaclass=volume_utils.TraceWrapperMetaclass):
             self.connection = netapp_api.RestNaServer(
                 host=host,
                 transport_type='https',
+                ssl_cert_path=ssl_cert_path,
                 port=kwargs['port'],
                 private_key_file=private_key_file,
                 certificate_file=certificate_file,
@@ -98,7 +103,7 @@ class RestClient(object, metaclass=volume_utils.TraceWrapperMetaclass):
             self.connection = netapp_api.RestNaServer(
                 host=host,
                 transport_type=kwargs['transport_type'],
-                ssl_cert_path=kwargs.pop('ssl_cert_path'),
+                ssl_cert_path=ssl_cert_path,
                 port=kwargs['port'],
                 username=username,
                 password=password,
@@ -119,7 +124,8 @@ class RestClient(object, metaclass=volume_utils.TraceWrapperMetaclass):
 
         # NOTE(nahimsouza): ZAPI Client is needed to implement the fallback
         # when a REST method is not supported.
-        self.zapi_client = client_cmode.Client(**kwargs)
+        if not is_disaggregated:
+            self.zapi_client = client_cmode.Client(**kwargs)
 
         self._init_features()
 
@@ -385,9 +391,19 @@ class RestClient(object, metaclass=volume_utils.TraceWrapperMetaclass):
                                        enable_tunneling=False)
 
             for record in result['records']:
+                node_model = record.get('model')
+                node_name = record.get('name')
+
+                if node_model is None:
+                    LOG.warning(
+                        'No model information available for node %s', node_name
+                    )
+                    # Default model to empty string
+                    node_model = ""
+
                 node = {
-                    'model': record['model'],
-                    'name': record['name'],
+                    'model': node_model,
+                    'name': node_name,
                     'is_all_flash':
                         record['is_all_flash_optimized'],
                     'is_all_flash_select':
@@ -1437,7 +1453,7 @@ class RestClient(object, metaclass=volume_utils.TraceWrapperMetaclass):
 
         query = {
             'svm.name': self.vserver,
-            'initiators.name': ' '.join(initiator_list),
+            'initiators.name': ','.join(initiator_list),
             'fields': 'name,protocol,os_type'
         }
 
@@ -1590,7 +1606,7 @@ class RestClient(object, metaclass=volume_utils.TraceWrapperMetaclass):
     def has_luns_mapped_to_initiators(self, initiator_list):
         """Checks whether any LUNs are mapped to the given initiator(s)."""
         query = {
-            'initiators.name': ' '.join(initiator_list),
+            'initiators.name': ','.join(initiator_list),
             'fields': 'lun_maps'
         }
 
@@ -2098,7 +2114,8 @@ class RestClient(object, metaclass=volume_utils.TraceWrapperMetaclass):
                     'path': destination_vserver + ':/cg/' + destination_cg,
                     'consistency_group_volumes':
                         [{'name': destination_volume}]
-                }
+                },
+                'state': 'in_sync'
             }
         else:
             body = {
@@ -2803,6 +2820,22 @@ class RestClient(object, metaclass=volume_utils.TraceWrapperMetaclass):
         return [{'name': subsystem['name'], 'os_type': subsystem['os_type']}
                 for subsystem in records]
 
+    def get_subsystem_by_path(self, path):
+        """Get subsystem by its namespace path."""
+        query = {
+            'svm.name': self.vserver,
+            'subsystem_maps.namespace.name': path,
+            'fields': 'name,os_type',
+            'name': f'{na_utils.OPENSTACK_PREFIX}*',
+        }
+        response = self.send_request('/protocols/nvme/subsystems', 'get',
+                                     query=query)
+
+        records = response.get('records', [])
+
+        return [{'name': subsystem['name'], 'os_type': subsystem['os_type']}
+                for subsystem in records]
+
     def create_subsystem(self, subsystem_name, os_type, host_nqn):
         """Creates subsystem with specified args."""
         body = {
@@ -2817,7 +2850,7 @@ class RestClient(object, metaclass=volume_utils.TraceWrapperMetaclass):
         """Gets the namespace map using its path."""
         query = {
             'namespace.name': path,
-            'fields': 'subsystem.name,namespace.uuid,svm.name',
+            'fields': 'subsystem.name,namespace.uuid,svm.name,subsystem.uuid',
         }
         response = self.send_request('/protocols/nvme/subsystem-maps',
                                      'get',
@@ -2828,6 +2861,7 @@ class RestClient(object, metaclass=volume_utils.TraceWrapperMetaclass):
         for map in records:
             map_subsystem = {}
             map_subsystem['subsystem'] = map['subsystem']['name']
+            map_subsystem['subsystem_uuid'] = map['subsystem']['uuid']
             map_subsystem['uuid'] = map['namespace']['uuid']
             map_subsystem['vserver'] = map['svm']['name']
 
@@ -2899,3 +2933,54 @@ class RestClient(object, metaclass=volume_utils.TraceWrapperMetaclass):
         }
         self.send_request('/protocols/nvme/subsystem-maps', 'delete',
                           query=query)
+
+    def unmap_host_with_subsystem(self, host_nqn, subsystem_uuid):
+        """Unmaps a host from given subsystem.
+
+        In multiattach and live migration scenarios,it is possible that the
+        host is attached to single namespace from different subsystems and
+        repeated unmapping to subsystem to host is possible. Errors are
+        logged but not propagated. Calling code will proceed even if
+        unmapping fails.
+        """
+        url = f'/protocols/nvme/subsystems/{subsystem_uuid}/hosts/{host_nqn}'
+        try:
+            self.send_request(url, 'delete')
+        except netapp_api.NaApiError as e:
+            LOG.warning(
+                "Failed to unmap host from subsystem. "
+                "Host NQN: %(host_nqn)s, Subsystem UUID: %(subsystem_uuid)s, "
+                "Error Code: %(code)s, Error Message: %(message)s",
+                {'host_nqn': host_nqn, 'subsystem_uuid': subsystem_uuid,
+                 'code': e.code, 'message': e.message}
+            )
+
+    def map_host_with_subsystem(self, host_nqn, subsystem_uuid):
+        """Add host nqn to the subsystem"""
+
+        body_post = {
+            'nqn': host_nqn,
+        }
+        try:
+            self.send_request(
+                f'/protocols/nvme/subsystems/{subsystem_uuid}/hosts',
+                'post',
+                body=body_post
+            )
+        except netapp_api.NaApiError as e:
+            code = e.code
+            message = e.message
+            if e.code == netapp_api.REST_HOST_ALREADY_MAPPED_TO_SUBSYSTEM:
+                LOG.info(
+                    'Host %(host_nqn)s is already mapped to subsystem '
+                    '%(subsystem_uuid)s ', {'host_nqn': host_nqn,
+                                            'subsystem_uuid': subsystem_uuid
+                                            }
+                )
+            else:
+                LOG.error(
+                    'Error mapping host to subsystem. Code :'
+                    '%(code)s, Message: %(message)s',
+                    {'code': code, 'message': message}
+                )
+                raise

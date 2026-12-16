@@ -1,0 +1,34 @@
+--- volume/drivers/remotefs.py
++++ volume/drivers/remotefs.py
+@@ -1112,8 +1112,14 @@
+                 # Convert due to snapshots
+                 # or volume data not being stored in raw format
+                 #  (upload_volume assumes raw format input)
++                # info has already been screened by _qemu_img_info, which
++                # allows the qcow2 backing chain a snapshot creates; without
++                # it convert_image inspects the active file again, refuses a
++                # qcow2 overlay with a backing file, and a volume that has
++                # snapshots cannot be uploaded at all.
+                 image_utils.convert_image(active_file_path, temp_path, 'raw',
+-                                          run_as_root=self._execute_as_root)
++                                          run_as_root=self._execute_as_root,
++                                          data=info)
+                 upload_path = temp_path
+             else:
+                 upload_path = active_file_path
+@@ -1932,6 +1938,15 @@
+                 time.sleep(increment)
+                 seconds_elapsed += increment
+             elif s['status'] == fields.SnapshotStatus.ERROR:
++                # Nova reports error only when libvirt's snapshot (its last
++                # step) failed, so the guest never switched to the overlay
++                # created above. Remove it: deleting the errored snapshot
++                # drops only the DB record, and the file would otherwise stay
++                # on the share for good.
++                LOG.warning('Removing unused snapshot file %(path)s after '
++                            'Nova failed to create snapshot %(id)s.',
++                            {'path': new_snap_path, 'id': snapshot.id})
++                self._delete(new_snap_path)
+ 
+                 msg = _('Nova returned "error" status '
+                         'while creating snapshot.')

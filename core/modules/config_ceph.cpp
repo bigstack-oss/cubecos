@@ -975,7 +975,7 @@ UpdateConfig(
         // false keeps swift and s3 for a project on one rgw user and one namespace. swift
         // splits them, so a project's existing swift data disappears from swift, and the
         // <pid>$<pid> users it creates outlive switching back. cinder backups get a
-        // per-project container instead (cinder epoxy_patch/backup/drivers/swift.py.patch).
+        // per-project container instead (cinder gazpacho_patch/backup/drivers/swift.py.patch).
         fprintf(fout, "rgw keystone implicit tenants = false\n");
         fprintf(fout, "rgw s3 auth use keystone = true\n");
         // check rgw-local users (e.g. thanos, sdk_thanos.sh) before keystone. the default

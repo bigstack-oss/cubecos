@@ -1,6 +1,6 @@
---- swift.py
-+++ swift.py
-@@ -435,7 +435,16 @@
+--- backup/drivers/swift.py
++++ backup/drivers/swift.py
+@@ -453,7 +453,16 @@
          return prefix
  
      def update_container_name(self, backup, container):

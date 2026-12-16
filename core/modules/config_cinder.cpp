@@ -79,17 +79,17 @@ static const char OPENRC[] = "/etc/admin-openrc.sh";
  * imports the cinder 22.3.0 still sitting there and answers a 24.5.0 parent.
  * Naming the caracal helper explicitly avoided both.
  *
- * The pin therefore has to follow cinder across every venv boundary, and it moved to
- * the epoxy venv with cinder (#655). The caracal helper has had no user since masakari
- * followed (#665), and leaving the pin behind would fail the same two
- * ways one release on: cinder.privsep.sys_admin_pctxt dies with
- * FailedToDropPrivileges on a fresh build, whose caracal venv holds no cinder, or
- * imports a stale 24.5.0 on a node upgraded in place, and os_brick.privileged.default
- * silently pairs a python 3.12 cinder on os-brick 6.11.1 with a python 3.11 helper on
- * 6.7.3. /etc/sudoers.d/cinder authorises exactly this path, so the two move
+ * The pin therefore has to follow cinder across every venv boundary: it moved to the
+ * epoxy venv with cinder (#655), and to the gazpacho venv with #2370. The epoxy helper
+ * stays installed for the services still on epoxy, so leaving the pin behind would
+ * not fail at build time: cinder.privsep.sys_admin_pctxt would die with
+ * FailedToDropPrivileges on a fresh build, whose epoxy venv holds no cinder, or import
+ * a stale 26.3.0 on a node upgraded in place, and os_brick.privileged.default would
+ * silently pair a python 3.13 cinder on os-brick 7.0.0 with a python 3.12 helper on
+ * 6.11.1. /etc/sudoers.d/cinder authorises exactly this path, so the two move
  * together.
  */
-static const char PRIVSEP_HELPER[] = "sudo /opt/openstack-epoxy/bin/privsep-helper";
+static const char PRIVSEP_HELPER[] = "sudo /opt/openstack-gazpacho/bin/privsep-helper";
 
 static const char USERPASS[] = "8YHpMKC1394HbTmL";
 static const char DBPASS[] = "hhyCDG3IdNmcQaJo";
@@ -137,6 +137,7 @@ CONFIG_TUNING_SPEC_BOOL(CUBESYS_SALTKEY);
 CONFIG_TUNING_SPEC_BOOL(CUBESYS_HA);
 CONFIG_TUNING_SPEC_STR(CUBESYS_CONTROL_ADDRS);
 CONFIG_TUNING_SPEC_STR(NOVA_USERPASS);
+CONFIG_TUNING_SPEC_STR(GLANCE_USERPASS);
 
 // parse tunings
 PARSE_TUNING_BOOL(s_enabled, CINDER_ENABLED);
@@ -168,12 +169,14 @@ PARSE_TUNING_X_BOOL(s_saltkey, CUBESYS_SALTKEY, 2);
 PARSE_TUNING_X_BOOL(s_ha, CUBESYS_HA, 2);
 PARSE_TUNING_X_STR(s_ctrlAddrs, CUBESYS_CONTROL_ADDRS, 2);
 PARSE_TUNING_X_STR(s_novaPass, NOVA_USERPASS, 3);
+PARSE_TUNING_X_STR(s_glancePass, GLANCE_USERPASS, 4);
 
 static bool s_bSetup = true;
 
 static bool s_bMqModified = false;
 static bool s_bCubeModified = false;
 static bool s_bNovaModified = false;
+static bool s_bGlanceModified = false;
 
 static bool s_bDbPassChanged = false;
 static bool s_bEndpointChanged = false;
@@ -221,6 +224,19 @@ static void
 NotifyNova(bool modified)
 {
     s_bNovaModified = s_novaPass.modified();
+}
+
+static bool
+ParseGlance(const char* name, const char* value, bool isNew)
+{
+    ParseTune(name, value, isNew, 4);
+    return true;
+}
+
+static void
+NotifyGlance(bool modified)
+{
+    s_bGlanceModified = s_glancePass.modified();
 }
 
 static bool
@@ -349,6 +365,7 @@ CommitCheck(bool modified, int dryLevel)
         || s_bMqModified
         || s_bCubeModified
         || s_bNovaModified
+        || s_bGlanceModified
         || s_bStorageBackendChanged
         || G_MOD(CTRL_IP)
         || G_MOD(SHARED_ID);
@@ -597,6 +614,27 @@ SetNovaInfo(
     config["nova"]["user_domain_name"] = domain;
     config["nova"]["username"] = "nova";
     config["nova"]["password"] = novaPass;
+}
+
+/**
+ * Set the glance service user for cinder 28's calls to glance's image location API,
+ * which glance's fetch_image_location policy limits to service users. Without it cinder
+ * sends the caller's token and falls back to reading the image record.
+ */
+static void
+SetGlanceInfo(
+    Configs& config,
+    const std::string sharedId,
+    const std::string domain,
+    const std::string glancePass)
+{
+    config["glance"]["auth_type"] = "password";
+    config["glance"]["auth_url"] = "http://" + sharedId + ":5000";
+    config["glance"]["project_domain_name"] = domain;
+    config["glance"]["project_name"] = "service";
+    config["glance"]["user_domain_name"] = domain;
+    config["glance"]["username"] = "glance";
+    config["glance"]["password"] = glancePass;
 }
 
 /**
@@ -1242,6 +1280,7 @@ Commit(bool modified, int dryLevel)
     std::string dbPass = GetSaltKey(s_saltkey, s_dbPass.newValue(), s_seed.newValue());
     std::string mqPass = GetSaltKey(s_saltkey, s_mqPass.newValue(), s_seed.newValue());
     std::string novaPass = GetSaltKey(s_saltkey, s_novaPass.newValue(), s_seed.newValue());
+    std::string glancePass = GetSaltKey(s_saltkey, s_glancePass.newValue(), s_seed.newValue());
     // Only the uuid: cinder puts it in cinder.conf as rbd_secret_uuid and ships it to nova
     // in the volume's connection_info. The libvirt secret it names is a hypervisor
     // credential, so config_nova defines that on every compute node -- this commit returns
@@ -1284,6 +1323,7 @@ Commit(bool modified, int dryLevel)
         SetNotificationQueue(mainConfig, sharedId);
         SetAuth(mainConfig, sharedId, domain, cinderPass);
         SetNovaInfo(mainConfig, sharedId, s_cubeRegion, domain, novaPass);
+        SetGlanceInfo(mainConfig, sharedId, domain, glancePass);
         SetCeph(mainConfig, virshSecret);
         if (s_volumeTypeDefault.newValue() != "") {
             SetStorageBackend(mainConfig, s_volumeTypeDefault, storageTiers, nodeGroupPools);
@@ -1488,6 +1528,7 @@ CONFIG_MIGRATE(cinder, MAKRER_POOL);
 CONFIG_OBSERVES(cinder, rabbitmq, ParseRabbitMQ, NotifyRabbitMQ);
 CONFIG_OBSERVES(cinder, cubesys, ParseCube, NotifyCube);
 CONFIG_OBSERVES(cinder, nova, ParseNova, NotifyNova);
+CONFIG_OBSERVES(cinder, glance, ParseGlance, NotifyGlance);
 
 CONFIG_TRIGGER_WITH_SETTINGS(cinder, "cluster_start", ClusterStartMain);
 

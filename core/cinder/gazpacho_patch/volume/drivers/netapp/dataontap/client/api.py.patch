@@ -9,25 +9,24 @@
  import ssl
  import urllib
 @@ -74,7 +75,8 @@
-                  username=None,
-                  password=None, port=None, api_trace_pattern=None,
+                  ssl_cert_path=None, username=None, password=None, port=None,
+                  api_trace_pattern=None,
                   private_key_file=None, certificate_file=None,
 -                 ca_certificate_file=None, certificate_host_validation=None):
 +                 ca_certificate_file=None, certificate_host_validation=None,
-+                 ssl_cert_path=None, ssl_cert_verify=True):
++                 ssl_cert_verify=True):
          self._host = host
          self.set_server_type(server_type)
          self.set_transport_type(transport_type)
-@@ -86,6 +88,8 @@
-         self._certificate_file = certificate_file
-         self._ca_certificate_file = ca_certificate_file
+@@ -88,6 +90,7 @@
          self._certificate_host_validation = certificate_host_validation
-+        self._ssl_cert_path = ssl_cert_path
-+        self._ssl_cert_verify = ssl_cert_verify
          self._refresh_conn = True
+         self._ssl_cert_path = ssl_cert_path
++        self._ssl_cert_verify = ssl_cert_verify
  
          if api_trace_pattern is not None:
-@@ -206,7 +210,17 @@
+             na_utils.setup_api_trace_pattern(api_trace_pattern)
+@@ -207,7 +210,17 @@
                  response = self._opener.open(request)
          except urllib.error.HTTPError as e:
              raise NaApiError(e.code, e.msg)
@@ -46,18 +45,26 @@
              LOG.exception("Error communicating with NetApp filer.")
              raise NaApiError('Unexpected error')
  
-@@ -303,12 +317,28 @@
+@@ -304,21 +317,28 @@
  
      def _build_opener(self):
          if self._private_key_file and self._certificate_file:
 -            auth_handler = self._create_certificate_auth_handler()
--        else:
--            auth_handler = self._create_basic_auth_handler()
--        opener = urllib.request.build_opener(auth_handler)
 +            # the certificate auth handler is itself the HTTPSHandler
 +            opener = urllib.request.build_opener(
 +                self._create_certificate_auth_handler())
-+        else:
+         else:
+-            auth_handler = self._create_basic_auth_handler()
+-
+-        # Create an SSL context based on _ssl_cert_path
+-        if isinstance(self._ssl_cert_path, str):  # with cert path
+-            ssl_context = (
+-                ssl.create_default_context(cafile=self._ssl_cert_path))
+-        else:  # Disable SSL verification
+-            ssl_context = ssl._create_unverified_context()
+-
+-        https_handler = urllib.request.HTTPSHandler(context=ssl_context)
+-        opener = urllib.request.build_opener(auth_handler, https_handler)
 +            https_handler = urllib.request.HTTPSHandler(
 +                context=self._create_ssl_context())
 +            opener = urllib.request.build_opener(
@@ -79,7 +86,7 @@
      def _create_basic_auth_handler(self):
          password_man = urllib.request.HTTPPasswordMgrWithDefaultRealm()
          password_man.add_password(None, self._get_url(), self._username,
-@@ -318,7 +348,7 @@
+@@ -328,7 +348,7 @@
  
      def _create_certificate_auth_handler(self):
          context = ssl.create_default_context(ssl.Purpose.SERVER_AUTH)
@@ -88,7 +95,7 @@
              context.check_hostname = False
              context.verify_mode = ssl.CERT_NONE
          if self._certificate_file and self._private_key_file:
-@@ -677,7 +707,8 @@
+@@ -688,7 +708,8 @@
                   ssl_cert_path=None, username=None, password=None, port=None,
                   api_trace_pattern=None,
                   private_key_file=None, certificate_file=None,
@@ -98,7 +105,7 @@
          self._host = host
          self.set_transport_type(transport_type)
          self.set_port(port=port)
-@@ -691,7 +722,9 @@
+@@ -702,7 +723,9 @@
          if api_trace_pattern is not None:
              na_utils.setup_api_trace_pattern(api_trace_pattern)
  
@@ -109,7 +116,7 @@
              self._ssl_verify = ssl_cert_path
          else:
              # Note(felipe_rodrigues): it will verify with the Mozila CA roots,
-@@ -841,6 +874,8 @@
+@@ -852,6 +875,8 @@
  
      def _create_certificate_auth_handler(self):
          """Creates and returns a certificate auth handler."""
@@ -118,7 +125,7 @@
          self._certificate_host_validation = self._session.verify
          if self._certificate_file and self._private_key_file \
                  and self._ca_certificate_file:
-@@ -874,6 +909,13 @@
+@@ -885,6 +910,13 @@
                  response = request_method(url, data=data)
          except requests.HTTPError as e:
              raise NaApiError(e.errno, e.strerror)
