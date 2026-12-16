@@ -483,6 +483,8 @@ CONFIG_MODULE(watcher, Init, Parse, 0, 0, Commit);
 // startup sequence
 CONFIG_REQUIRES(watcher, memcache);
 CONFIG_REQUIRES(watcher, rabbitmq);
+// the decision engine looks up the volumev3 service only at startup to load its storage collector
+CONFIG_REQUIRES(watcher, cinder);
 
 // extra tunings
 CONFIG_OBSERVES(watcher, rabbitmq, ParseRabbitMQ, NotifyMQ);
