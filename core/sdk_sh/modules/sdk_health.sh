@@ -4889,8 +4889,10 @@ health_mongodb_check()
     # check the mongodb quorum status which will impact the read/write operation
     local primary_count="$($MONGODB_LOCAL --quiet --eval 'rs.status().members.filter(member => member.stateStr === "PRIMARY").length' 2>/dev/null)"
     # check the overall node status between the registered nodes and the actual nodes
+    # a mongod removed from the replica set still runs and answers the ping, but its rs.status()
+    # fails with InvalidReplicaSetConfig, counted as 0 here
     local node_total=${#CUBE_NODE_CONTROL_HOSTNAMES[@]}
-    local registered_node_count="$($MONGODB_LOCAL --quiet --eval 'rs.status().members.length' 2>/dev/null)"
+    local registered_node_count="$($MONGODB_LOCAL --quiet --eval 'try { rs.status().members.length } catch (e) { if (e.codeName !== "InvalidReplicaSetConfig") throw e; 0 }' 2>/dev/null)"
     # check if any node is unavailable
     # the case here usually means the read/write is fine for whole cluster,
     # just some nodes are not reachable but which will not impact the cluster quorum
@@ -4903,6 +4905,9 @@ health_mongodb_check()
     elif [ ${is_connected:-0} -ne 1 ] ; then
         ERR_CODE=1
         ERR_MSG+="mongodb can be accessed, but basic functions are not working properly\n"
+    elif [ "$registered_node_count" == "0" ] ; then
+        ERR_CODE=6
+        ERR_MSG+="mongodb is running, but this node is not a member of the replica set\n"
     elif [ ${primary_count:-0} -eq 0 ] ; then
         ERR_CODE=2
         ERR_MSG+="mongodb quorum is lost, writes are blocked\n"
@@ -4937,12 +4942,14 @@ _health_mongodb_auto_repair()
     # code 2: mongodb quorum is lost, but the database can still be read
     # code 4: mongodb quorum is fine, but some nodes are not reachable
     # code 5: user admin needs role readWriteAnyDatabase
+    # code 6: this node's mongodb runs, but it is not a member of the replica set
     #
     # Only the members that are down get restarted: the other members run this check too and
     # look after themselves. Restarting a healthy member forces an election when it is the
     # primary, and holds up the one under way when there is none.
 
-    if [ "$ERR_CODE" == "1" ] ; then
+    if [ "$ERR_CODE" == "1" -o "$ERR_CODE" == "6" ] ; then
+        # restart_mongodb also adds this node back to the replica set when it is not a member
         $HEX_SDK mongodb_repair_keyfile_ownership
         $HEX_CFG restart_mongodb
     elif [ "$ERR_CODE" == "2" -o "$ERR_CODE" == "4" ] ; then

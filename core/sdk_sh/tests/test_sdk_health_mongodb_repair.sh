@@ -27,10 +27,18 @@ _health_fail_log(){ :; }
 Quiet(){ [ "$1" = -n ] && shift; "$@" >/dev/null 2>&1; }
 
 # each node's view of the replica set in $T/view/<host>, one "<member> <stateStr>" per line;
-# no file means that node's mongod is down
+# no file means that node's mongod is down, and REMOVED that the node was removed from the set
 mlocal(){ local js="${@: -1}" v=$T/view/$HOSTNAME
     echo "local $HOSTNAME" >> $T/calls
     [ -e $v ] || return 1
+    # a removed member still runs and answers, but rs.status() throws
+    if grep -q '^REMOVED$' $v ; then
+        case "$js" in
+            *'adminCommand("ping")'*) echo 1 ; return ;;
+            *'"InvalidReplicaSetConfig"'*) echo 0 ; return ;;
+            *) return 1 ;;
+        esac
+    fi
     case "$js" in
         *'adminCommand("ping")'*) echo 1 ;;
         *'"PRIMARY").length'*) grep -c ' PRIMARY$' $v ;;
@@ -101,6 +109,16 @@ chk "quorum lost, survivor: only the stopped members restart" "$(restarted)" "cc
 run cc3
 chk "quorum lost, stopped member: code" "$ERR_CODE" 1
 chk "quorum lost, stopped member: only itself restarts" "$(restarted)" "cc3"
+
+# cc3 removed from the replica set (rs.remove): its mongod still runs, the others list only two
+reset; for h in cc1 cc2 ; do view $h 'cc1:27017 SECONDARY' 'cc2:27017 PRIMARY' ; done; view cc3 REMOVED
+run cc3
+chk "removed member: code" "$ERR_CODE" 6
+chk "removed member: only it restarts (and joins again)" "$(restarted)" "cc3"
+chk "removed member: no peer touched" "$(calls '^rr ')" 0
+run cc2
+chk "removed member, its peer: code" "$ERR_CODE" 3
+chk "removed member, its peer: nothing restarted" "$(restarted)" ""
 
 # the replica set shell (needs a primary) is used by none of the above
 reset; view cc2 'cc1:27017 (not reachable/healthy)' 'cc2:27017 SECONDARY' 'cc3:27017 (not reachable/healthy)'
