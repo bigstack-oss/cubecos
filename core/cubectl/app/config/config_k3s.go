@@ -670,14 +670,14 @@ func k3sIngressDeploy() error {
 			return errors.WithStack(err)
 		}
 
-		// the default certificate of the ingress keycloak and rancher are reached on: the
-		// operator's while cubesys.fqdn is set
-		ingressCert, ingressKey := browserCert()
+		// the default certificate of the ingress keycloak and rancher are reached on, always
+		// the appliance's: rancher's downstream clusters reach it on the control VIP and
+		// verify it. hex_sdk fqdn_ingress_apply adds the operator's for cubesys.fqdn alone.
 		if _, outErr, err := util.ExecCmd("/usr/local/bin/k3s", "kubectl",
 			"create", "secret",
 			"-n", "ingress-nginx", "tls", "tls-private",
-			"--cert="+ingressCert,
-			"--key="+ingressKey,
+			"--cert="+certFile,
+			"--key="+keyFile,
 		); err != nil {
 			zap.S().Warn(errors.Wrap(err, outErr))
 		} else {

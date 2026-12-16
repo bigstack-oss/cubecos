@@ -31,7 +31,6 @@ const (
 	publicCertFile    = publicCertsDir + certBase
 	publicKeyFile     = publicCertsDir + keyBase
 	publicCertKeyFile = publicCertsDir + certKeyBase
-	publicCaFile      = publicCertsDir + "ca.cert"
 
 	terraformWorkDir = "/var/lib/terraform/"
 	// terraform-action.sh pulls it after every apply; not terraform.tfstate, which init would
@@ -63,16 +62,6 @@ func browserCert() (cert, key string) {
 	}
 
 	return certFile, keyFile
-}
-
-// browserCa is the CA that verifies browserCert(): the one the operator installed with
-// their certificate, or the appliance's own self-signed certificate.
-func browserCa() string {
-	if usePublicCert() {
-		return publicCaFile
-	}
-
-	return certFile
 }
 
 func getIfaceIP(name string) (string, error) {

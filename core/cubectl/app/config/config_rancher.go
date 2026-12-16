@@ -85,16 +85,10 @@ func rancherCliLogin() error {
 	}
 
 	// The CLI dropped --skip-verify at v2.11.10 (rancher/cli#527) and now only trusts a CA it
-	// is given. Rancher's ingress presents the browser certificate, the same one its tls-ca
-	// secret holds: the appliance's, which covers localhost, or once cubesys.fqdn is set the
-	// operator's, which covers only the FQDN. Every node resolves that to the VIP itself
-	// (/etc/hosts, config_cube_scan.cpp).
-	host := "localhost"
-	if usePublicCert() {
-		host = cubeSettings.GetFqdn()
-	}
-	if _, outErr, err := util.ExecShf("sudo %s login https://%s:%d --token=%s --cacert %s <<< 1",
-		rancherCliBin, host, k3sIngressHttpsPort, token, browserCa(),
+	// is given. Rancher's ingress presents the cluster certificate, the same one its tls-ca
+	// secret holds, and every node has it.
+	if _, outErr, err := util.ExecShf("sudo %s login https://localhost:%d --token=%s --cacert %s <<< 1",
+		rancherCliBin, k3sIngressHttpsPort, token, certFile,
 	); err != nil {
 		return errors.Wrap(err, outErr)
 	}
@@ -561,6 +555,15 @@ subjectAltName=DNS:localhost,IP:127.0.0.1` + ",IP:" + cubeSettings.GetController
 	return nil
 } */
 
+// rancherTerraformVars gives module.rancher the control VIP for its provider, which writes it
+// into rancher's server-url for downstream clusters, and the public host for the sign-on.
+func rancherTerraformVars() []string {
+	return []string{
+		"cube_controller=" + cubeSettings.GetControllerIp(),
+		"public_host=" + cubeSettings.GetPublicHost(),
+	}
+}
+
 func commitRancher() error {
 	if cubeSettings.GetRole() == "undef" || cubeSettings.GetRole() == "edge-core" || cubeSettings.GetRole() == "moderator" {
 		return nil
@@ -575,12 +578,12 @@ func commitRancher() error {
 			return errors.WithStack(err)
 		}
 
-		// privateCA: rancher hands this to its agents to verify the ingress certificate,
-		// the operator's CA once cubesys.fqdn is set
+		// privateCA: rancher hands this to its agents to verify the ingress certificate. They
+		// reach it on the control VIP, so it stays the appliance's whatever cubesys.fqdn is.
 		if _, outErr, err := util.ExecCmd(k3sBinPath, "kubectl",
 			"create", "secret", "generic", "tls-ca",
 			"-n", rancherNamespace,
-			"--from-file=cacerts.pem="+browserCa(),
+			"--from-file=cacerts.pem="+certFile,
 		); err != nil {
 			zap.S().Warn(errors.Wrap(err, outErr))
 		} else {
@@ -616,7 +619,7 @@ func commitRancher() error {
 
 		// Create token and eanble keycloak auth. Its SAML SP and its keycloak client are
 		// registered on the public host, which browsers reach rancher on.
-		if err := terraformExec("apply", "rancher", []string{"cube_controller=" + cubeSettings.GetPublicHost()}, []string{}); err != nil {
+		if err := terraformExec("apply", "rancher", rancherTerraformVars(), []string{}); err != nil {
 			zap.S().Warn(errors.WithStack(err))
 		}
 
@@ -631,6 +634,14 @@ func commitRancher() error {
 
 		if err := rancherConfigInit(); err != nil {
 			zap.S().Warn(errors.WithStack(err))
+		}
+
+		// keycloak and rancher on cubesys.fqdn: the charts only serve the control VIP, and
+		// k3s may have been rebuilt without it
+		if usePublicCert() {
+			if _, outErr, err := util.ExecCmd("hex_sdk", "fqdn_ingress_apply"); err != nil {
+				zap.S().Warn(errors.Wrap(err, outErr))
+			}
 		}
 	}
 
@@ -675,7 +686,7 @@ func resetRancher() error {
 		zap.S().Warn(errors.WithStack(err))
 	}
 
-	if err := terraformExec("destroy", "rancher", []string{"cube_controller=" + cubeSettings.GetPublicHost()}, []string{}); err != nil {
+	if err := terraformExec("destroy", "rancher", rancherTerraformVars(), []string{}); err != nil {
 		zap.S().Warn(errors.WithStack(err))
 	}
 

@@ -193,3 +193,30 @@ func TestConfigRancher(t *testing.T) {
 		}
 	})
 }
+
+// rancher's provider writes cube_controller into server-url, which downstream clusters
+// registered with, so it stays on the control VIP while an FQDN is set; only the sign-on
+// moves to the FQDN (#2568).
+func TestRancherTerraformVars(t *testing.T) {
+	prev := map[string]string{}
+	for _, k := range cubeSettings.V().AllKeys() {
+		prev[k] = cubeSettings.V().GetString(k)
+	}
+	t.Cleanup(func() { cubeSettings.LoadMap(prev) })
+
+	ha := map[string]string{
+		"cubesys.role":        "control-converged",
+		"cubesys.ha":          "true",
+		"cubesys.control.vip": "192.0.2.100",
+	}
+	if err := cubeSettings.LoadMap(ha); err != nil {
+		t.Fatal(err)
+	}
+	assert.Equal(t, []string{"cube_controller=192.0.2.100", "public_host=192.0.2.100"}, rancherTerraformVars())
+
+	ha["cubesys.fqdn"] = "cos.example.test"
+	if err := cubeSettings.LoadMap(ha); err != nil {
+		t.Fatal(err)
+	}
+	assert.Equal(t, []string{"cube_controller=192.0.2.100", "public_host=cos.example.test"}, rancherTerraformVars())
+}
