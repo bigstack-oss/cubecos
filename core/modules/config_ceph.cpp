@@ -1569,6 +1569,10 @@ InitCephClient(const std::string& master, const std::string& peer)
 
     HexSystemF(0, "ln -sf %s %s", ADMIN_KEYRING, KEYRING_FILE);
     HexSystemF(0, "timeout 10 ceph config set client rbd_skip_partial_discard false 2>/dev/null"); // VMs with high I/O shut off by themselves
+    // A new mon leader gives each OSD "mon osd report timeout" (20 s) to send its next beacon. At the
+    // default 300 s interval the OSDs missed it after every election and were marked down until they
+    // shut themselves down. In the config database so OSDs a roll has not reached yet take it too.
+    HexSystemF(0, "timeout 10 ceph config set osd osd_beacon_report_interval 5 2>/dev/null");
 
     return true;
 }
