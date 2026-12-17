@@ -669,6 +669,11 @@ Commit(bool modified, int dryLevel)
         HexSystemF(0, "chmod -R 755 %s", CERT_DIR);
     }
 
+    // A CA made before octavia-certs.cnf marked basicConstraints critical is refused by
+    // python 3.13's strict verification; re-sign it in place, on every node, since the
+    // worker and health manager on compute nodes read it too. A no-op once critical.
+    HexUtilSystemF(0, 0, HEX_SDK " migrate_octavia_ca_critical");
+
     // CronOctaviaSync(cidrIp, cidr);
 
     return true;

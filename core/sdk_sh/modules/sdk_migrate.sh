@@ -716,6 +716,50 @@ migrate_octavia_db()
     fi
 }
 
+# Octavia's CA, made once per cluster by /etc/octavia/create_certificates.sh, had a
+# non-critical basicConstraints until octavia-certs.cnf was fixed. Python 3.13's
+# default VERIFY_X509_STRICT rejects such a CA, so octavia in the gazpacho venv could
+# reach no amphora, old or new. Re-sign it in place with the same key, subject, serial
+# and subject key identifier: every amphora server cert and the controllers' client
+# cert chain to it unchanged (octavia's local generator puts the CA's SKI in their
+# authority key identifier). Runs on every node that has the certs, because
+# octavia-worker and octavia-health-manager run on compute nodes and read the CA
+# there. No marker: a critical CA is the done state.
+migrate_octavia_ca_critical()
+{
+    local dir=/etc/octavia/certs
+    local ca=$dir/ca_01.pem key=$dir/private/cakey.pem client=$dir/client.pem
+    [ -f $ca ] && [ -f $key ] || return 0
+    openssl x509 -in $ca -noout -text | grep -q 'Basic Constraints: critical' && return 0
+
+    local pass=$(awk -F' *= *' '/^\[/{s=$0} s=="[certificates]" && $1=="ca_private_key_passphrase"{print $2}' /etc/octavia/octavia.conf)
+    local tmp=$(mktemp -d)
+    printf '[v3]\nbasicConstraints = critical, CA:true\nkeyUsage = critical, digitalSignature, cRLSign, keyCertSign\nsubjectKeyIdentifier = hash\nauthorityKeyIdentifier = keyid:always\n' > $tmp/ext.cnf
+    local ok=1 f
+    openssl x509 -in $ca -signkey $key -passin pass:"$pass" -extfile $tmp/ext.cnf -extensions v3 \
+        -days 18250 -out $tmp/ca.pem >$tmp/err 2>&1 || ok=0
+    if [ $ok = 1 ] ; then
+        for f in -pubkey -subject -serial "-ext subjectKeyIdentifier" ; do
+            [ "$(openssl x509 -in $ca -noout $f)" = "$(openssl x509 -in $tmp/ca.pem -noout $f)" ] || \
+                { echo "re-signed CA differs in $f" >> $tmp/err ; ok=0 ; }
+        done
+    fi
+    if [ $ok = 1 ] && [ -f $client ] && ! openssl verify -x509_strict -CAfile $tmp/ca.pem $client >>$tmp/err 2>&1 ; then
+        echo "client cert does not verify against the re-signed CA" >> $tmp/err
+        ok=0
+    fi
+    if [ $ok = 0 ] ; then
+        log_warning "migrate_octavia_ca_critical: CA left as is: $(tr '\n' ' ' < $tmp/err)"
+        rm -rf $tmp
+        return 1
+    fi
+    cp -a $ca $ca.noncritical
+    install -m 755 $tmp/ca.pem $ca
+    rm -rf $tmp
+    log_info "migrate_octavia_ca_critical: re-signed $ca with a critical basicConstraints; old copy at $ca.noncritical"
+    systemctl try-restart octavia-api octavia-worker octavia-health-manager octavia-housekeeping
+}
+
 migrate_watcher_db()
 {
     if [ -f $STATE_DIR/watcher_db_migrated ] ; then
