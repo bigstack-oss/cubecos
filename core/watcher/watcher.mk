@@ -57,6 +57,11 @@ WATCHER_RUN_DIR := /var/run/watcher
 #   db/sqlalchemy/api.py
 #       a service looked up by name returns the latest-seen row instead of a 500 when
 #       an HA cluster has one row per host under that name.
+#   common/nova_helper.py
+#       live migrations are requested at [nova] api_version (2.56, what novaclient sent
+#       for epoxy's watcher) instead of openstacksdk's 2.30, so nova-api answers without
+#       waiting for the conductor's pre-checks. A request that waited could be cut off
+#       when haproxy marked the busy nova-api down, and the resent POST got 409.
 #   decision_engine/datasources/prometheus_base.py
 #       host_* hardware meters mapped to ipmi_exporter sensors and instance_l3_cache_usage
 #       to ceilometer_cpu_l3_cache; range durations in whole seconds.

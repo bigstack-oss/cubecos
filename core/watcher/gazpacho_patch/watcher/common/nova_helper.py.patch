@@ -1,0 +1,27 @@
+--- watcher/common/nova_helper.py
++++ watcher/common/nova_helper.py
+@@ -681,11 +681,19 @@
+         :param dest_hostname: the destination compute node hostname
+         """
+ 
+-        # From Nova API version 2.25 (Mitaka release), the default value of
+-        # block_migration is None which is mapped to 'auto'.
+-        return self.connection.compute.live_migrate_server(
+-            instance, host=dest_hostname, block_migration='auto'
+-        )
++        # Not compute.live_migrate_server: openstacksdk sends it at 2.30,
++        # where nova-api answers only after the conductor has run the
++        # pre-checks, and a POST cut off meanwhile is resent and gets 409
++        # (task_state migrating). From 2.34 nova answers once it has cast the
++        # request; a failed pre-check clears task_state, which
++        # live_migrate_instance treats as a failure. [nova] api_version is at
++        # least MIN_NOVA_API_VERSION, 2.56.
++        response = self.connection.compute.post(
++            f'/servers/{getattr(instance, "id", instance)}/action',
++            json={'os-migrateLive': {'host': dest_hostname,
++                                     'block_migration': 'auto'}},
++            microversion=CONF.nova.api_version)
++        sdk_exc.raise_from_response(response)
+ 
+     @nova_retries
+     @handle_nova_error("Instance")
