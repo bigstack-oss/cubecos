@@ -62,7 +62,7 @@
 # all - <No description provided>
 #metadata_proxy_socket_mode = deduce
 
-# Number of separate worker processes for metadata server (defaults to 0 when
+# Number of separate worker threads for metadata server (defaults to 0 when
 # used with ML2/OVN and half of the number of CPUs with other backend drivers)
 # (integer value)
 #
@@ -73,6 +73,7 @@
 
 # Number of backlog requests to configure the metadata server socket with
 # (integer value)
+# Minimum value: 1
 #metadata_backlog = 4096
 
 # Maximum seconds to wait for a response from an RPC call. (integer value)
@@ -112,17 +113,6 @@
 # is ignored if log_config_append is set. (string value)
 # Deprecated group/name - [DEFAULT]/logdir
 #log_dir = <None>
-
-# DEPRECATED: Uses logging handler designed to watch file system. When log file
-# is moved or removed this handler will open a new log file with specified path
-# instantaneously. It makes sense only if log_file option is specified and
-# Linux platform is used. This option is ignored if log_config_append is set.
-# (boolean value)
-# This option is deprecated for removal.
-# Its value may be silently ignored in the future.
-# Reason: This function is known to have bene broken for long time, and depends
-# on the unmaintained library
-#watch_log_file = false
 
 # Use syslog for logging. Existing syslog format is DEPRECATED and will be
 # changed later to honor RFC5424. This option is ignored if log_config_append
@@ -205,7 +195,7 @@
 
 # List of package logging levels in logger=LEVEL pairs. This option is ignored
 # if log_config_append is set. (list value)
-#default_log_levels = amqp=WARN,amqplib=WARN,boto=WARN,qpid=WARN,sqlalchemy=WARN,suds=INFO,oslo.messaging=INFO,oslo_messaging=INFO,iso8601=WARN,requests.packages.urllib3.connectionpool=WARN,urllib3.connectionpool=WARN,websocket=WARN,requests.packages.urllib3.util.retry=WARN,urllib3.util.retry=WARN,keystonemiddleware=WARN,routes.middleware=WARN,stevedore=WARN,taskflow=WARN,keystoneauth=WARN,oslo.cache=INFO,oslo_policy=INFO,dogpile.core.dogpile=INFO
+#default_log_levels = amqp=WARN,boto=WARN,sqlalchemy=WARN,suds=INFO,oslo.messaging=INFO,oslo_messaging=INFO,iso8601=WARN,requests.packages.urllib3.connectionpool=WARN,urllib3.connectionpool=WARN,websocket=WARN,requests.packages.urllib3.util.retry=WARN,urllib3.util.retry=WARN,keystonemiddleware=WARN,routes.middleware=WARN,stevedore=WARN,taskflow=WARN,keystoneauth=WARN,oslo.cache=INFO,oslo_policy=INFO,dogpile.core.dogpile=INFO
 
 # Enables or disables publication of error events. (boolean value)
 #publish_errors = false
@@ -287,7 +277,6 @@
 # Possible values:
 # oslo_cache.memcache_pool - <No description provided>
 # oslo_cache.dict - <No description provided>
-# oslo_cache.mongo - <No description provided>
 # oslo_cache.etcd3gw - <No description provided>
 # dogpile.cache.pymemcache - <No description provided>
 # dogpile.cache.memcached - <No description provided>
@@ -324,7 +313,7 @@
 # dependent on Memcached.If ``dogpile.cache.memcached`` or
 # ``oslo_cache.memcache_pool`` is used and a given host refer to an IPv6 or a
 # given domain refer to IPv6 then you should prefix the given address with the
-# address family (``inet6``) (e.g ``inet6[::1]:11211``,
+# address family (``inet6``) (e.g ``inet6:[::1]:11211``,
 # ``inet6:[fd12:3456:789a:1::1]:11211``,
 # ``inet6:[controller-0.internalapi]:11211``). If the address family is not
 # given then these backends will use the default ``inet`` address family which
@@ -335,10 +324,6 @@
 # again. (dogpile.cache.memcache and oslo_cache.memcache_pool backends only).
 # (integer value)
 #memcache_dead_retry = 300
-
-# Timeout in seconds for every call to a server. (dogpile.cache.memcache and
-# oslo_cache.memcache_pool backends only). (floating point value)
-#memcache_socket_timeout = 1.0
 
 # Max total number of open connections to every memcached server.
 # (oslo_cache.memcache_pool backend only). (integer value)
@@ -360,12 +345,6 @@
 # is true, else disable. (boolean value)
 #memcache_sasl_enabled = false
 
-# the user name for the memcached which SASL enabled (string value)
-#memcache_username = <None>
-
-# the password for the memcached which SASL enabled (string value)
-#memcache_password = <None>
-
 # Redis server in the format of "host:port" (string value)
 #redis_server = localhost:6379
 
@@ -373,21 +352,21 @@
 # Minimum value: 0
 #redis_db = 0
 
-# the user name for redis (string value)
-#redis_username = <None>
-
-# the password for redis (string value)
-#redis_password = <None>
-
 # Redis sentinel servers in the format of "host:port" (list value)
 #redis_sentinels = localhost:26379
 
-# Timeout in seconds for every call to a server. (dogpile.cache.redis and
-# dogpile.cache.redis_sentinel backends only). (floating point value)
-#redis_socket_timeout = 1.0
-
 # Service name of the redis sentinel cluster. (string value)
 #redis_sentinel_service_name = mymaster
+
+# the user name for authentication to backend. (string value)
+# Deprecated group/name - [cache]/memcache_username
+# Deprecated group/name - [cache]/redis_username
+#username = <None>
+
+# the password for authentication to backend. (string value)
+# Deprecated group/name - [cache]/memcache_password
+# Deprecated group/name - [cache]/redis_password
+#password = <None>
 
 # Global toggle for TLS usage when communicating with the caching servers.
 # Currently supported by ``dogpile.cache.bmemcache``,
@@ -418,6 +397,14 @@
 # ``oslo_cache.memcache_pool``. (string value)
 #tls_allowed_ciphers = <None>
 
+# Timeout in seconds for every call to a server. Currently supported by
+# ``dogpile.cache.memcache``, ``oslo_cache.memcache_pool``,
+# ``dogpile.cache.redis`` and ``dogpile.cache.redis_sentinel``. (floating point
+# value)
+# Deprecated group/name - [cache]/memcache_socket_timeout
+# Deprecated group/name - [cache]/redis_socket_timeout
+#socket_timeout = 1.0
+
 # Global toggle for the socket keepalive of dogpile's pymemcache backend
 # (boolean value)
 #enable_socket_keepalive = false
@@ -440,7 +427,7 @@
 
 # Enable retry client mechanisms to handle failure. Those mechanisms can be
 # used to wrap all kind of pymemcache clients. The wrapper allows you to define
-# how many attempts to make and how long to wait between attemots. (boolean
+# how many attempts to make and how long to wait between attempts. (boolean
 # value)
 #enable_retry_client = false
 
@@ -458,17 +445,23 @@
 
 # Time in seconds that should pass between retry attempts in the HashClient's
 # internal mechanisms. (floating point value)
-#hashclient_retry_delay = 1
+# Deprecated group/name - [cache]/hashclient_retry_delay
+#hashclient_retry_timeout = 1
 
 # Time in seconds before attempting to add a node back in the pool in the
 # HashClient's internal mechanisms. (floating point value)
-#dead_timeout = 60
+# Deprecated group/name - [cache]/dead_timeout
+#hashclient_dead_timeout = 60
 
-# Global toggle for enforcing the OpenSSL FIPS mode. This feature requires
-# Python support. This is available in Python 3.9 in all environments and may
-# have been backported to older Python versions on select environments. If the
-# Python executable used does not support OpenSSL FIPS mode, an exception will
-# be raised. Currently supported by ``dogpile.cache.bmemcache``,
+# DEPRECATED: Global toggle for enforcing the OpenSSL FIPS mode. This feature
+# requires Python support. This is available in Python 3.9 in all environments
+# and may have been backported to older Python versions on select environments.
+# If the Python executable used does not support OpenSSL FIPS mode, an
+# exception will be raised. Currently supported by ``dogpile.cache.bmemcache``,
 # ``dogpile.cache.pymemcache`` and ``oslo_cache.memcache_pool``. (boolean
 # value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: FIPS_mode_set API was removed in OpenSSL 3.0.0. This option has no
+# effect now.
 #enforce_fips_mode = false

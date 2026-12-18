@@ -119,13 +119,23 @@
 # implementation of the Neutron IPAM driver is used. (string value)
 #ipam_driver = internal
 
-# If True, then allow plugins that support it to create VLAN transparent
-# networks. (boolean value)
-#vlan_transparent = false
+# DEPRECATED: If True, then allow plugins that support it to create VLAN
+# transparent networks. (boolean value)
+# This option is deprecated for removal since 2025.2.
+# Its value may be silently ignored in the future.
+# Reason: This option is going to be removed as availability of the
+# `vlan_transparency` in the deployment is now calculated automatically based
+# on the loaded mechanism drivers.
+#vlan_transparent = <None>
 
-# If True, then allow plugins that support it to create VLAN transparent
-# networks using 0x8a88 ethertype. (boolean value)
-#vlan_qinq = false
+# DEPRECATED: If True, then allow plugins that support it to create VLAN
+# transparent networks using 0x8a88 ethertype. (boolean value)
+# This option is deprecated for removal since 2025.2.
+# Its value may be silently ignored in the future.
+# Reason: This option is going to be removed as availability of the `vlan_qinq`
+# in the deployment is now calculated automatically based on the loaded
+# mechanism drivers.
+#vlan_qinq = <None>
 
 # If True, then allow plugins to decide whether to perform validations on
 # filter parameters. Filter validation is enabled if this config is turned on
@@ -154,24 +164,29 @@
 
 # IPv4 address of this host. If no address is provided and one cannot be
 # determined, 127.0.0.1 will be used. (string value)
-#my_ip = 172.17.0.3
+#my_ip = 172.17.0.5
 
 # IPv6 address of this host. If no address is provided and one cannot be
 # determined, ::1 will be used. (string value)
 #my_ipv6 = ::1
 
-# If False, neutron-server will not listen for signals like SIGINT or SIGTERM.
-# This is useful when running behind a WSGI server like apache/mod_wsgi.
-# (boolean value)
-#enable_signals = true
-
-# Number of backlog requests to configure the socket with (integer value)
+# DEPRECATED: Number of backlog requests to configure the socket with (integer
+# value)
+# This option is deprecated for removal since 2026.1.
+# Its value may be silently ignored in the future.
+# Reason: This option has no effect.
 #backlog = 4096
 
-# Number of seconds to keep retrying to listen (integer value)
+# DEPRECATED: Number of seconds to keep retrying to listen (integer value)
+# This option is deprecated for removal since 2026.1.
+# Its value may be silently ignored in the future.
+# Reason: This option has no effect.
 #retry_until_window = 30
 
-# Enable SSL on the API server (boolean value)
+# DEPRECATED: Enable SSL on the API server (boolean value)
+# This option is deprecated for removal since 2026.1.
+# Its value may be silently ignored in the future.
+# Reason: This option has no effect.
 #use_ssl = false
 
 # Seconds between running periodic tasks. (integer value)
@@ -272,9 +287,9 @@
 # Automatically remove networks from offline DHCP agents. (boolean value)
 #allow_automatic_dhcp_failover = true
 
-# Number of DHCP agents scheduled to host a tenant network. If this number is
+# Number of DHCP agents scheduled to host a project network. If this number is
 # greater than 1, the scheduler automatically assigns multiple DHCP agents for
-# a given tenant network, providing high availability for the DHCP service.
+# a given project network, providing high availability for the DHCP service.
 # However this does not provide high availability for the IPv6 metadata service
 # in isolated networks. (integer value)
 # Minimum value: 1
@@ -291,11 +306,11 @@
 # octets will remain unchanged. If the 4th octet is not 00, it will also be
 # used. The others will be randomly generated. The 'dvr_base_mac' *must* be
 # different from 'base_mac' to avoid mixing it up with MAC's allocated for
-# tenant ports. A 4-octet example would be dvr_base_mac = fa:16:3f:4f:00:00.
+# project ports. A 4-octet example would be dvr_base_mac = fa:16:3f:4f:00:00.
 # The default is 3 octets (string value)
 #dvr_base_mac = fa:16:3f:00:00:00
 
-# System-wide flag to determine the type of router that tenants can create.
+# System-wide flag to determine the type of router that projects can create.
 # Only admin can override. (boolean value)
 #router_distributed = false
 
@@ -329,9 +344,9 @@
 #l3_ha_net_cidr = 169.254.192.0/18
 
 # The network type to use when creating the L3 HA network for an HA router. By
-# default, or if empty, the first 'tenant_network_types' value is used. This is
-# helpful when the VRRP traffic should use a specific network which is not the
-# default one. (string value)
+# default, or if empty, the first 'project_network_types' value is used. This
+# is helpful when the VRRP traffic should use a specific network which is not
+# the default one. (string value)
 #l3_ha_network_type =
 
 # The physical network name with which the L3 HA network should be created.
@@ -395,17 +410,6 @@
 # is ignored if log_config_append is set. (string value)
 # Deprecated group/name - [DEFAULT]/logdir
 #log_dir = <None>
-
-# DEPRECATED: Uses logging handler designed to watch file system. When log file
-# is moved or removed this handler will open a new log file with specified path
-# instantaneously. It makes sense only if log_file option is specified and
-# Linux platform is used. This option is ignored if log_config_append is set.
-# (boolean value)
-# This option is deprecated for removal.
-# Its value may be silently ignored in the future.
-# Reason: This function is known to have bene broken for long time, and depends
-# on the unmaintained library
-#watch_log_file = false
 
 # Use syslog for logging. Existing syslog format is DEPRECATED and will be
 # changed later to honor RFC5424. This option is ignored if log_config_append
@@ -488,7 +492,7 @@
 
 # List of package logging levels in logger=LEVEL pairs. This option is ignored
 # if log_config_append is set. (list value)
-#default_log_levels = amqp=WARN,amqplib=WARN,boto=WARN,qpid=WARN,sqlalchemy=WARN,suds=INFO,oslo.messaging=INFO,oslo_messaging=INFO,iso8601=WARN,requests.packages.urllib3.connectionpool=WARN,urllib3.connectionpool=WARN,websocket=WARN,requests.packages.urllib3.util.retry=WARN,urllib3.util.retry=WARN,keystonemiddleware=WARN,routes.middleware=WARN,stevedore=WARN,taskflow=WARN,keystoneauth=WARN,oslo.cache=INFO,oslo_policy=INFO,dogpile.core.dogpile=INFO
+#default_log_levels = amqp=WARN,boto=WARN,sqlalchemy=WARN,suds=INFO,oslo.messaging=INFO,oslo_messaging=INFO,iso8601=WARN,requests.packages.urllib3.connectionpool=WARN,urllib3.connectionpool=WARN,websocket=WARN,requests.packages.urllib3.util.retry=WARN,urllib3.util.retry=WARN,keystonemiddleware=WARN,routes.middleware=WARN,stevedore=WARN,taskflow=WARN,keystoneauth=WARN,oslo.cache=INFO,oslo_policy=INFO,dogpile.core.dogpile=INFO
 
 # Enables or disables publication of error events. (boolean value)
 #publish_errors = false
@@ -778,7 +782,6 @@
 # Possible values:
 # oslo_cache.memcache_pool - <No description provided>
 # oslo_cache.dict - <No description provided>
-# oslo_cache.mongo - <No description provided>
 # oslo_cache.etcd3gw - <No description provided>
 # dogpile.cache.pymemcache - <No description provided>
 # dogpile.cache.memcached - <No description provided>
@@ -815,7 +818,7 @@
 # dependent on Memcached.If ``dogpile.cache.memcached`` or
 # ``oslo_cache.memcache_pool`` is used and a given host refer to an IPv6 or a
 # given domain refer to IPv6 then you should prefix the given address with the
-# address family (``inet6``) (e.g ``inet6[::1]:11211``,
+# address family (``inet6``) (e.g ``inet6:[::1]:11211``,
 # ``inet6:[fd12:3456:789a:1::1]:11211``,
 # ``inet6:[controller-0.internalapi]:11211``). If the address family is not
 # given then these backends will use the default ``inet`` address family which
@@ -826,10 +829,6 @@
 # again. (dogpile.cache.memcache and oslo_cache.memcache_pool backends only).
 # (integer value)
 #memcache_dead_retry = 300
-
-# Timeout in seconds for every call to a server. (dogpile.cache.memcache and
-# oslo_cache.memcache_pool backends only). (floating point value)
-#memcache_socket_timeout = 1.0
 
 # Max total number of open connections to every memcached server.
 # (oslo_cache.memcache_pool backend only). (integer value)
@@ -851,12 +850,6 @@
 # is true, else disable. (boolean value)
 #memcache_sasl_enabled = false
 
-# the user name for the memcached which SASL enabled (string value)
-#memcache_username = <None>
-
-# the password for the memcached which SASL enabled (string value)
-#memcache_password = <None>
-
 # Redis server in the format of "host:port" (string value)
 #redis_server = localhost:6379
 
@@ -864,21 +857,21 @@
 # Minimum value: 0
 #redis_db = 0
 
-# the user name for redis (string value)
-#redis_username = <None>
-
-# the password for redis (string value)
-#redis_password = <None>
-
 # Redis sentinel servers in the format of "host:port" (list value)
 #redis_sentinels = localhost:26379
 
-# Timeout in seconds for every call to a server. (dogpile.cache.redis and
-# dogpile.cache.redis_sentinel backends only). (floating point value)
-#redis_socket_timeout = 1.0
-
 # Service name of the redis sentinel cluster. (string value)
 #redis_sentinel_service_name = mymaster
+
+# the user name for authentication to backend. (string value)
+# Deprecated group/name - [cache]/memcache_username
+# Deprecated group/name - [cache]/redis_username
+#username = <None>
+
+# the password for authentication to backend. (string value)
+# Deprecated group/name - [cache]/memcache_password
+# Deprecated group/name - [cache]/redis_password
+#password = <None>
 
 # Global toggle for TLS usage when communicating with the caching servers.
 # Currently supported by ``dogpile.cache.bmemcache``,
@@ -909,6 +902,14 @@
 # ``oslo_cache.memcache_pool``. (string value)
 #tls_allowed_ciphers = <None>
 
+# Timeout in seconds for every call to a server. Currently supported by
+# ``dogpile.cache.memcache``, ``oslo_cache.memcache_pool``,
+# ``dogpile.cache.redis`` and ``dogpile.cache.redis_sentinel``. (floating point
+# value)
+# Deprecated group/name - [cache]/memcache_socket_timeout
+# Deprecated group/name - [cache]/redis_socket_timeout
+#socket_timeout = 1.0
+
 # Global toggle for the socket keepalive of dogpile's pymemcache backend
 # (boolean value)
 #enable_socket_keepalive = false
@@ -931,7 +932,7 @@
 
 # Enable retry client mechanisms to handle failure. Those mechanisms can be
 # used to wrap all kind of pymemcache clients. The wrapper allows you to define
-# how many attempts to make and how long to wait between attemots. (boolean
+# how many attempts to make and how long to wait between attempts. (boolean
 # value)
 #enable_retry_client = false
 
@@ -949,19 +950,25 @@
 
 # Time in seconds that should pass between retry attempts in the HashClient's
 # internal mechanisms. (floating point value)
-#hashclient_retry_delay = 1
+# Deprecated group/name - [cache]/hashclient_retry_delay
+#hashclient_retry_timeout = 1
 
 # Time in seconds before attempting to add a node back in the pool in the
 # HashClient's internal mechanisms. (floating point value)
-#dead_timeout = 60
+# Deprecated group/name - [cache]/dead_timeout
+#hashclient_dead_timeout = 60
 
-# Global toggle for enforcing the OpenSSL FIPS mode. This feature requires
-# Python support. This is available in Python 3.9 in all environments and may
-# have been backported to older Python versions on select environments. If the
-# Python executable used does not support OpenSSL FIPS mode, an exception will
-# be raised. Currently supported by ``dogpile.cache.bmemcache``,
+# DEPRECATED: Global toggle for enforcing the OpenSSL FIPS mode. This feature
+# requires Python support. This is available in Python 3.9 in all environments
+# and may have been backported to older Python versions on select environments.
+# If the Python executable used does not support OpenSSL FIPS mode, an
+# exception will be raised. Currently supported by ``dogpile.cache.bmemcache``,
 # ``dogpile.cache.pymemcache`` and ``oslo_cache.memcache_pool``. (boolean
 # value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: FIPS_mode_set API was removed in OpenSSL 3.0.0. This option has no
+# effect now.
 #enforce_fips_mode = false
 
 
@@ -1029,6 +1036,17 @@
 # The SQLAlchemy asyncio connection string to use to connect to the slave
 # database. (string value)
 #asyncio_slave_connection = <None>
+
+# Whether or not to assume a reader context needs to guarantee it can read data
+# committed by a writer assuming replication lag is present; defaults to True.
+# When False, a reader context works the same as async_reader and will select
+# the slave database if present. When using a galera cluster, this can be set
+# to False only if you set mysql_wsrep_sync_wait to 1 (this will guarantee that
+# the reader will wait until writesets are committed).Note that this may incur
+# a performance degradation within the galera cluster. Note also that this
+# parameter has no effect if you do not set any slave_connection. (boolean
+# value)
+#synchronous_reader = true
 
 # The SQL mode to be used for MySQL sessions. This option, including the
 # default, overrides any server-set SQL mode. To use whatever SQL mode is set
@@ -1234,11 +1252,6 @@
 #
 # From oslo.middleware.healthcheck
 #
-
-# DEPRECATED: The path to respond to healtcheck requests on. (string value)
-# This option is deprecated for removal.
-# Its value may be silently ignored in the future.
-#path = /healthcheck
 
 # Show more detailed information as part of the response. Security note:
 # Enabling this option may expose sensitive details about the service being
@@ -1472,6 +1485,32 @@
 # used for key derivation. (string value)
 #memcache_secret_key = <None>
 
+# (Optional) Global toggle for TLS usage when comunicating with the caching
+# servers. (boolean value)
+#memcache_tls_enabled = false
+
+# (Optional) Path to a file of concatenated CA certificates in PEM format
+# necessary to establish the caching server's authenticity. If tls_enabled is
+# False, this option is ignored. (string value)
+#memcache_tls_cafile = <None>
+
+# (Optional) Path to a single file in PEM format containing the client's
+# certificate as well as any number of CA certificates needed to establish the
+# certificate's authenticity. This file is only required when client side
+# authentication is necessary. If tls_enabled is False, this option is ignored.
+# (string value)
+#memcache_tls_certfile = <None>
+
+# (Optional) Path to a single file containing the client's private key in.
+# Otherwhise the private key will be taken from the file specified in
+# tls_certfile. If tls_enabled is False, this option is ignored. (string value)
+#memcache_tls_keyfile = <None>
+
+# (Optional) Set the available ciphers for sockets created with the TLS
+# context. It should be a string in the OpenSSL cipher list format. If not
+# specified, all OpenSSL enabled ciphers will be available. (string value)
+#memcache_tls_allowed_ciphers = <None>
+
 # (Optional) Number of seconds memcached server is considered dead before it is
 # tried again. (integer value)
 #memcache_pool_dead_retry = 300
@@ -1518,11 +1557,13 @@
 # allow_expired check. (list value)
 #service_token_roles = service
 
-# For backwards compatibility reasons we must let valid service tokens pass
-# that don't pass the service_token_roles check as valid. Setting this true
-# will become the default in a future release and should be enabled if
-# possible. (boolean value)
-#service_token_roles_required = false
+# When set to True, service tokens must contain a role from the
+# service_token_roles list to be considered valid. This prevents end-user
+# tokens from being used as service tokens and ensures proper service-to-
+# service authentication. Setting this to False is NOT RECOMMENDED as it allows
+# any valid token to be used as a service token, which can bypass access-rule
+# checks and weaken composite-auth protections. (boolean value)
+#service_token_roles_required = true
 
 # The name or type of the service as it appears in the service catalog. This is
 # used to validate tokens that have restricted access rules. (string value)
@@ -1807,11 +1848,15 @@
 # verification. (boolean value)
 #ssl_enforce_hostname_verification = false
 
-# Global toggle for enforcing the OpenSSL FIPS mode. This feature requires
-# Python support. This is available in Python 3.9 in all environments and may
-# have been backported to older Python versions on select environments. If the
-# Python executable used does not support OpenSSL FIPS mode, an exception will
-# be raised. (boolean value)
+# DEPRECATED: Global toggle for enforcing the OpenSSL FIPS mode. This feature
+# requires Python support. This is available in Python 3.9 in all environments
+# and may have been backported to older Python versions on select environments.
+# If the Python executable used does not support OpenSSL FIPS mode, an
+# exception will be raised. (boolean value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: FIPS_mode_set API was removed in OpenSSL 3.0.0. This option has no
+# effect now.
 #ssl_enforce_fips_mode = false
 
 # DEPRECATED: (DEPRECATED) It is recommend not to use this option anymore. Run
@@ -1910,7 +1955,6 @@
 # length it can put memory pressure on a cluster. This option can limit the
 # number of messages in the quorum queue. Used only when rabbit_quorum_queue is
 # enabled, Default 0 which means dont set a limit. (integer value)
-# Deprecated group/name - [oslo_messaging_rabbit]/rabbit_quroum_max_memory_length
 #rabbit_quorum_max_memory_length = 0
 
 # By default all messages are maintained in memory if a quorum queue grows in
@@ -1918,7 +1962,6 @@
 # number of memory bytes used by the quorum queue. Used only when
 # rabbit_quorum_queue is enabled, Default 0 which means dont set a limit.
 # (integer value)
-# Deprecated group/name - [oslo_messaging_rabbit]/rabbit_quroum_max_memory_bytes
 #rabbit_quorum_max_memory_bytes = 0
 
 # Positive integer representing duration in seconds for queue TTL (x-expires).
@@ -2237,6 +2280,10 @@
 # with oslo_privsep.daemon. (string value)
 #logger_name = oslo_privsep.daemon
 
+# Print the exception traceback happened in the daemon in the client logger
+# (boolean value)
+#log_daemon_traceback = false
+
 
 [profiler]
 
@@ -2403,19 +2450,19 @@
 # From neutron
 #
 
-# Default number of resources allowed per tenant. A negative value means
+# Default number of resources allowed per project. A negative value means
 # unlimited. (integer value)
 #default_quota = -1
 
-# Number of networks allowed per tenant. A negative value means unlimited.
+# Number of networks allowed per project. A negative value means unlimited.
 # (integer value)
 #quota_network = 100
 
-# Number of subnets allowed per tenant, A negative value means unlimited.
+# Number of subnets allowed per project, A negative value means unlimited.
 # (integer value)
 #quota_subnet = 100
 
-# Number of ports allowed per tenant. A negative value means unlimited.
+# Number of ports allowed per project. A negative value means unlimited.
 # (integer value)
 #quota_port = 500
 
@@ -2433,21 +2480,32 @@
 # From neutron.extensions
 #
 
-# Number of routers allowed per tenant. A negative value means unlimited.
+# Number of routers allowed per project. A negative value means unlimited.
 # (integer value)
 #quota_router = 10
 
-# Number of floating IPs allowed per tenant. A negative value means unlimited.
+# Number of floating IPs allowed per project. A negative value means unlimited.
 # (integer value)
 #quota_floatingip = 50
 
-# Number of security groups allowed per tenant. A negative value means
+# Number of security groups allowed per project. A negative value means
 # unlimited. (integer value)
 #quota_security_group = 10
 
-# Number of security group rules allowed per tenant. A negative value means
+# Number of security group rules allowed per project. A negative value means
 # unlimited. (integer value)
 #quota_security_group_rule = 100
+
+
+[service_providers]
+
+#
+# From neutron
+#
+
+# Defines providers for advanced services using the format:
+# <service_type>:<name>:<driver>[:default] (multi valued)
+#service_provider =
 
 
 [ssl]
