@@ -10,8 +10,8 @@ WorkingDirectory=/var/lib/cyborg
 PermissionsStartOnly=true
 # cyborg 16.0.2's console script starts oslo.service's wsgi.Server, which its threading
 # backend refuses. /etc/cyborg/cyborg-api-uwsgi.ini is rendered by config_cyborg.cpp from
-# cyborg-api-uwsgi.ini.in. The gazpacho venv's own uWSGI, not /usr/bin/uwsgi: uWSGI embeds
-# its interpreter, and /usr/bin/uwsgi is the epoxy build (core/nova/nova.mk)
+# cyborg-api-uwsgi.ini.in. The gazpacho venv's own uWSGI, by full path: uWSGI embeds its
+# interpreter, so only the gazpacho build can load this venv
 ExecStart=/opt/openstack-gazpacho/bin/uwsgi --ini /etc/cyborg/cyborg-api-uwsgi.ini
 # need-app in cyborg-api-uwsgi.ini ends the instance while the database is not up yet
 Restart=on-failure

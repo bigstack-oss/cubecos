@@ -1,9 +1,9 @@
 # Unit tests for the cube CD-ROM attach patch (cubecos#2294):
-# api/openstack/compute/volumes.py, schemas/volumes.py and the CD-ROM image
-# check in compute/api.py in epoxy_patch.
+# api/openstack/compute/volume_attachments.py, its schema and the CD-ROM image
+# check in compute/api.py in gazpacho_patch.
 #
-# Run against a node's epoxy venv (nova already importable):
-#   /opt/openstack-epoxy/bin/python -m unittest test_cube_cdrom_attach -v
+# Run against a node's gazpacho venv (nova already importable):
+#   /opt/openstack-gazpacho/bin/python -m unittest test_cube_cdrom_attach -v
 
 import unittest
 from unittest import mock
@@ -11,7 +11,7 @@ from unittest import mock
 import webob.exc
 
 from nova.api.openstack import api_version_request
-from nova.api.openstack.compute import volumes
+from nova.api.openstack.compute import volume_attachments
 from nova.api.openstack import wsgi
 from nova.compute import api as compute_api
 from nova.compute import vm_states
@@ -40,17 +40,18 @@ def _instance(vm_state):
 class TestAttachCdrom(unittest.TestCase):
 
     def setUp(self):
-        get = mock.patch.object(volumes.common, 'get_instance')
+        get = mock.patch.object(volume_attachments.common, 'get_instance')
         self.get_instance = get.start()
         self.addCleanup(get.stop)
-        multi = mock.patch.object(volumes.common,
+        multi = mock.patch.object(volume_attachments.common,
                                   'supports_multiattach_volume',
                                   return_value=True)
         multi.start()
         self.addCleanup(multi.stop)
-        with mock.patch.object(volumes.compute, 'API'), \
-                mock.patch.object(volumes.cinder, 'API'):
-            self.controller = volumes.VolumeAttachmentController()
+        with mock.patch.object(volume_attachments.compute, 'API'), \
+                mock.patch.object(volume_attachments.cinder, 'API'):
+            self.controller = (
+                volume_attachments.VolumeAttachmentController())
         self.controller.compute_api.attach_volume.return_value = '/dev/sda'
         self.controller.volume_api.get.return_value = {}
 
@@ -67,6 +68,15 @@ class TestAttachCdrom(unittest.TestCase):
         self.assertEqual('sata', kwargs['disk_bus'])
         self.assertTrue(kwargs['delete_on_termination'])
         self.assertEqual('/dev/sda', result['volumeAttachment']['device'])
+
+    def test_cdrom_attaches_async_from_2_101(self):
+        result = self._create(vm_states.STOPPED, version='2.101',
+                              device_type='cdrom')
+        args, kwargs = self.controller.compute_api.attach_volume.call_args
+        self.assertEqual('cdrom', kwargs['device_type'])
+        self.assertEqual('sata', kwargs['disk_bus'])
+        self.assertFalse(kwargs['needs_device_returned'])
+        self.assertEqual(202, result.status_int)
 
     def test_cdrom_refused_while_the_instance_runs(self):
         self.assertRaises(webob.exc.HTTPConflict, self._create,
@@ -159,7 +169,11 @@ class TestCreateWithCdromImage(unittest.TestCase):
                           volume_id=VOLUME)
             volumes[VOLUME] = {'id': VOLUME, 'volume_image_metadata': {
                 'image_id': IMAGE}}
-            self.api._check_attach_and_reserve_volume = mock.Mock()
+            # nova 33 reserves through compute.utils, not a method of the API
+            reserve = mock.patch.object(compute_api.compute_utils,
+                                        'check_attach_and_reserve_volume')
+            self.reserve = reserve.start()
+            self.addCleanup(reserve.stop)
         else:
             second.update(source_type='snapshot', image_id=None,
                           volume_id=None, snapshot_id='snap')
@@ -198,10 +212,11 @@ class TestCreateWithCdromImage(unittest.TestCase):
     def test_volume_from_a_shared_iso_is_refused_before_it_is_reserved(self):
         self.assertRaises(exception.ImageUnacceptable, self._validate,
                           'p2', False, source='volume')
-        self.api._check_attach_and_reserve_volume.assert_not_called()
+        self.reserve.assert_not_called()
 
     def test_volume_from_a_public_iso(self):
         self._validate('p2', True, source='volume')
+        self.reserve.assert_called_once()
 
     def test_snapshot_from_a_shared_iso_is_refused(self):
         self.assertRaises(exception.ImageUnacceptable, self._validate,
@@ -229,8 +244,11 @@ class TestBootFromIsoImage(unittest.TestCase):
     def _check(self, disk_format, owner, is_public):
         image = {'id': IMAGE, 'disk_format': disk_format, 'owner': owner,
                  'is_public': is_public, 'properties': {}}
+        # nova 33 ends the checks with the flavor's hw:sound_model
+        flavor = mock.Mock()
+        flavor.get.side_effect = lambda k, d=None: {} if k == 'extra_specs' else d
         self.api._checks_for_create_and_rebuild(
-            self.context, IMAGE, image, mock.Mock(), {}, [], None, 0)
+            self.context, IMAGE, image, flavor, {}, [], None, 0)
 
     def test_shared_iso_is_refused(self):
         self.assertRaises(exception.ImageUnacceptable, self._check,

@@ -12,8 +12,8 @@ ExecStartPre=/bin/mkdir -p /var/lock/designate /var/log/designate /var/lib/desig
 ExecStartPre=/bin/chown designate:designate /var/lock/designate /var/lib/designate
 ExecStartPre=/bin/chown designate:adm /var/log/designate
 # /etc/designate/designate-api-uwsgi.ini is rendered by config_designate.cpp from
-# designate-api-uwsgi.ini.in. The gazpacho venv's uwsgi, by full path: /usr/bin/uwsgi is
-# the epoxy venv's and cannot load a python 3.13 application
+# designate-api-uwsgi.ini.in. The gazpacho venv's uwsgi, by full path: uWSGI embeds its
+# interpreter, so only the gazpacho build can load a python 3.13 application
 ExecStart=/opt/openstack-gazpacho/bin/uwsgi --ini /etc/designate/designate-api-uwsgi.ini
 Restart=on-failure
 # need-app in designate-api-uwsgi.ini ends the instance while the application cannot

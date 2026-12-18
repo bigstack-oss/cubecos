@@ -10,7 +10,7 @@ Restart=always
 RestartSec=5s
 User=nova
 # /etc/nova/nova-metadata-uwsgi.ini is rendered by config_nova.cpp from nova-metadata-uwsgi.ini.in
-ExecStart=/usr/bin/uwsgi --ini /etc/nova/nova-metadata-uwsgi.ini
+ExecStart=/opt/openstack-gazpacho/bin/uwsgi --ini /etc/nova/nova-metadata-uwsgi.ini
 # as openstack-nova-api.service
 KillMode=mixed
 

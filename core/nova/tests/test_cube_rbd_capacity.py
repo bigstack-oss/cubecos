@@ -1,8 +1,8 @@
 # Unit tests for the cube RBD capacity helper.
 #
-# Kept outside epoxy_patch/: nova.mk installs that directory onto every node.
-# Run against a node's epoxy venv (nova already importable):
-#   /opt/openstack-epoxy/bin/python -m unittest discover -s . -p 'test_*.py' -v
+# Kept outside gazpacho_patch/: nova.mk installs that directory onto every node.
+# Run against a node's gazpacho venv (nova already importable):
+#   /opt/openstack-gazpacho/bin/python -m unittest discover -s . -p 'test_*.py' -v
 
 import unittest
 from unittest import mock

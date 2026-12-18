@@ -3,10 +3,12 @@
 [uwsgi]
 http-socket = @BIND_ADDR@:8775
 module = nova.wsgi.metadata:application
-home = /opt/openstack-epoxy
+home = /opt/openstack-gazpacho
 
 # nova-api.log, where metadata requests were logged while nova-api served both APIs
 pyargv = --config-file /etc/nova/nova.conf --config-dir /etc/nova/nova.d --log-file nova-api.log
+
+enable-threads = true
 
 master = true
 processes = @WORKERS@

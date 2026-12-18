@@ -29,6 +29,11 @@ ExecStart=/usr/bin/nova-conductor --config-file /etc/nova/nova.conf --config-dir
 # owner=None and an empty pipe, and a GPU type switch, whose restart_nova stops nova-api,
 # crossed the 60s proxy timeout into a 504 on the Web UI (#1754).
 KillMode=mixed
+# nova 33 raises oslo.service's graceful_shutdown_timeout from 60s to 180s for every
+# nova service (nova/conf/base.py), and gives the manager 160s of it to finish what it is
+# doing. systemd's default 90s would SIGKILL the service halfway through, so the stop
+# timeout sits just above nova's own.
+TimeoutStopSec=190
 
 [Install]
 WantedBy=multi-user.target

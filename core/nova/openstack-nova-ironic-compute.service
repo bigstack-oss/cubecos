@@ -9,6 +9,8 @@ NotifyAccess=all
 Restart=always
 User=nova
 ExecStart=/usr/bin/nova-compute --config-file /etc/nova/nova.conf --config-file /etc/nova/nova-ironic.conf
+# graceful_shutdown_timeout, as openstack-nova-conductor.service
+TimeoutStopSec=190
 
 [Install]
 WantedBy=multi-user.target
