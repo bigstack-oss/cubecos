@@ -1,8 +1,8 @@
 # Unit tests for the cube _update_vif_xml queue fix (#2357): a live-migrated
 # interface keeps the source's vhost queue count, not the current flavor's.
 #
-# Run against a node's epoxy venv (nova already importable):
-#   /opt/openstack-epoxy/bin/python -m unittest discover -s . -p 'test_*.py' -v
+# Run against a node's gazpacho venv (nova already importable):
+#   /opt/openstack-gazpacho/bin/python -m unittest discover -s . -p 'test_*.py' -v
 
 import unittest
 

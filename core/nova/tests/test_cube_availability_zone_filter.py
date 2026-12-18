@@ -1,12 +1,12 @@
 # Unit tests for the Cube availability-zone host filter.
 #
-# Deliberately outside core/nova/epoxy_patch/: nova.mk installs everything in
+# Deliberately outside core/nova/gazpacho_patch/: nova.mk installs everything in
 # the patch dir verbatim onto the rootfs, so tests placed there would ship to
 # every node.
 #
-# Run from core/nova/tests against a node's epoxy venv (nova importable and the
+# Run from core/nova/tests against a node's gazpacho venv (nova importable and the
 # downstream filter installed):
-#   /opt/openstack-epoxy/bin/python -m unittest discover -s . -p 'test_cube_availability_zone_filter.py' -v
+#   /opt/openstack-gazpacho/bin/python -m unittest discover -s . -p 'test_cube_availability_zone_filter.py' -v
 
 import unittest
 

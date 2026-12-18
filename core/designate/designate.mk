@@ -109,12 +109,10 @@ DESIGNAT_LOG_DIR := /var/log/designate
 # python-memcached: config_designate.cpp writes [keystone_authtoken]
 #   memcached_servers, which makes keystonemiddleware import memcache on its first
 #   token validation
-# uwsgi serves designate-api (designate-api.service). /usr/bin/uwsgi cannot: it is the
-# epoxy venv's (core/nova/nova.mk), and uWSGI embeds the interpreter it was built
-# against, so only a build in this venv can load a python 3.13 application through
-# `home`. Neither constraints file pins uwsgi; nova.mk and cinder.mk name it unpinned
-# too. The unit runs $(NEXT_OPENSTACK_HOME_DIR)/bin/uwsgi by its full path, and
-# /usr/bin/uwsgi stays where it is.
+# uwsgi serves designate-api (designate-api.service). uWSGI embeds the interpreter it
+# was built against, so only a build in this venv can load a python 3.13 application
+# through `home`. Neither constraints file pins uwsgi; nova.mk names it unpinned too.
+# The unit runs $(NEXT_OPENSTACK_HOME_DIR)/bin/uwsgi by its full path.
 #
 # The /usr/bin/designate-* links follow the service: the five units,
 # config_designate.cpp, hex_sdk's migrate_designate_db and the sudoers rule all

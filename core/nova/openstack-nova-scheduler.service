@@ -19,6 +19,8 @@ ExecStart=/usr/bin/nova-scheduler --config-file /etc/nova/nova.conf --config-dir
 # openstack-nova-conductor.service), though no stop hung here. Under mixed all 90 "exited with
 # status 0", each stop taking 0.4-4.3s.
 KillMode=mixed
+# graceful_shutdown_timeout, as openstack-nova-conductor.service
+TimeoutStopSec=190
 
 [Install]
 WantedBy=multi-user.target

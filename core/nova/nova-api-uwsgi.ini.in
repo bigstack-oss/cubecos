@@ -3,20 +3,25 @@
 [uwsgi]
 http-socket = @BIND_ADDR@:8774
 module = nova.wsgi.osapi_compute:application
-home = /opt/openstack-epoxy
+home = /opt/openstack-gazpacho
 
 # sys.argv for nova's oslo.config: the files the eventlet unit passed, and the log file
 # it wrote. With only log_dir set, oslo.log names the file after the outermost stack
 # frame, which under uWSGI is not nova-api
 pyargv = --config-file /etc/nova/nova.conf --config-dir /etc/nova/nova.d --log-file nova-api.log
 
+# nova.wsgi.osapi_compute picks oslo.service's threading backend and no longer
+# monkey-patches eventlet (nova/monkey_patch.py), so RPC replies and nova's background
+# work run on threads of their own, and uWSGI does not start Python's threading support
+# without this
+enable-threads = true
+
 master = true
-# One thread per process: nova still monkey-patches eventlet when it is loaded as a
-# WSGI application in this release
+# One thread per process, as under eventlet
 processes = @WORKERS@
 
-# Loading the application sets up nova's database engine, RPC transport and eventlet
-# hub. Do that in each worker instead of forking them out of the master
+# Loading the application sets up nova's database engine and RPC transport. Do that in
+# each worker instead of forking them out of the master
 lazy-apps = true
 # Without it a worker whose application failed to load (the database not up yet) keeps
 # running and answers every request with an error. With lazy-apps the instance exits

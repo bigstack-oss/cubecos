@@ -1,0 +1,14 @@
+--- exception.py
++++ exception.py
+@@ -2681,3 +2681,11 @@
+ class VTPMSecretNotFound(NovaException):
+     msg_fmt = _('TPM encryption secret for instance %(instance_uuid)s was not '
+                 'found.')
++
++
++class LiveResizeError(Invalid):
++    msg_fmt = _("Live resize not possible: %(reason)s")
++
++
++class LiveResizePartial(NovaException):
++    msg_fmt = _("Live resize partially applied: %(reason)s")
