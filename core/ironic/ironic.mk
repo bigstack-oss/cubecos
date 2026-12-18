@@ -138,11 +138,10 @@ rootfs_install::
 	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/ironic-inspector-rootwrap /usr/bin/ironic-inspector-rootwrap
 	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/ironic-inspector-status /usr/bin/ironic-inspector-status
 	$(Q)# provided by networking-baremetal, installed with neutron -- so it follows
-	$(Q)# neutron's venv, not ironic's. neutron moved to the epoxy one first (#654)
-	$(Q)# and reopened the split #1194 had to reason about; with ironic in the epoxy
-	$(Q)# venv too, the agent and the service it reports for share an interpreter
-	$(Q)# again, as they did after #637.
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/ironic-neutron-agent /usr/bin/ironic-neutron-agent
+	$(Q)# neutron's venv, not ironic's. neutron has moved to the gazpacho one while
+	$(Q)# ironic stays in epoxy, the split #1194 reasoned about: the agent reaches
+	$(Q)# ironic over its API through openstacksdk and imports nothing from it.
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/ironic-neutron-agent /usr/bin/ironic-neutron-agent
 
 # install the osc plugin and the ironic web ui plugin
 #

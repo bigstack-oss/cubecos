@@ -1,15 +1,22 @@
 [Unit]
 Description=OpenStack Neutron (RPC only) Server
 After=syslog.target network.target
+# neutron 28 runs this beside the uWSGI API rather than inside neutron-server. Stopping
+# or restarting neutron-server does the same here, and starting it starts this too (its
+# Wants=), so hex_config and hex_sdk keep handling neutron as the one service
+PartOf=neutron-server.service
 
 [Service]
 Type=notify
+NotifyAccess=all
 User=neutron
 ExecStart=/usr/bin/neutron-rpc-server --config-file /usr/share/neutron/neutron-dist.conf --config-dir /usr/share/neutron/server --config-file /etc/neutron/neutron.conf --config-file /etc/neutron/plugin.ini --config-dir /etc/neutron/conf.d/common --config-dir /etc/neutron/conf.d/neutron-rpc-server --log-file /var/log/neutron/rpc-server.log
 PrivateTmp=true
-NotifyAccess=all
-KillMode=process
 Restart=on-failure
+# Signal only the oslo.service master on stop; it stops its workers itself. See
+# core/nova/openstack-nova-conductor.service for what the default control-group mode does
+# to them.
+KillMode=mixed
 
 [Install]
 WantedBy=multi-user.target

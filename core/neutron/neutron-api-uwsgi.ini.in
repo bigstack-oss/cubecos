@@ -1,0 +1,48 @@
+# Rendered by config_neutron.cpp into /etc/neutron/neutron-api-uwsgi.ini, with the address
+# neutron-server used to bind and the api_workers it ran. neutron 28 removed the eventlet
+# API server; the RPC, periodic and OVN maintenance workers it used to start run as
+# neutron-rpc-server, neutron-periodic-workers and neutron-ovn-maintenance-worker.
+[uwsgi]
+http-socket = @BIND_ADDR@:9696
+module = neutron.wsgi.api:application
+home = /opt/openstack-gazpacho
+
+# sys.argv for neutron's oslo.config: the files and directories the eventlet unit passed,
+# and its log file
+pyargv = --config-file /usr/share/neutron/neutron-dist.conf --config-dir /usr/share/neutron/server --config-file /etc/neutron/neutron.conf --config-file /etc/neutron/plugin.ini --config-dir /etc/neutron/conf.d/common --config-dir /etc/neutron/conf.d/neutron-server --log-file /var/log/neutron/server.log
+
+# The OVN driver registers each API worker in the ovn_hash_ring table with this start
+# time and, at startup, deletes this host's rows registered with any other. Without it
+# every worker takes its own load time, and with lazy-apps each one deletes the rows of
+# the workers loaded before it (mech_driver.py start_time, ovn_hash_ring_db.py)
+start-time = %t
+# The OVN driver probes the hash ring and oslo.messaging waits for replies on threads of
+# their own, and uWSGI does not start Python's threading support without this
+enable-threads = true
+
+master = true
+# One thread per process, as under eventlet's api_workers
+processes = @WORKERS@
+
+# Loading the application sets up neutron's database engine, RPC transport and OVN
+# connections. Do that in each worker instead of forking them out of the master
+lazy-apps = true
+# Without it a worker whose application failed to load (the database not up yet) keeps
+# running and answers every request with an error. With lazy-apps the instance exits
+# instead and systemd starts it again
+need-app = true
+# SIGTERM means reload to uWSGI otherwise
+die-on-term = true
+
+# uWSGI's default request block is 4096 bytes (see core/nova/placement-uwsgi.ini)
+buffer-size = 65535
+# http-socket closes the connection after each response without saying so, as in
+# core/nova/nova-api-uwsgi.ini.in
+add-header = Connection: close
+# eventlet's server wrote one line per request to server.log, and neutron's paste
+# pipeline has no request log of its own. Have uWSGI write that line, with the
+# oslo-style timestamp logstash's grok for /var/log/neutron requires (as in
+# core/nova/nova-metadata-uwsgi.ini.in)
+req-logger = file:/var/log/neutron/server.log
+log-req-encoder = format ${strftime:%%Y-%%m-%%d %%H:%%M:%%S} ${msgnl}
+log-format = %(pid) INFO neutron.wsgi [-] %(addr) "%(method) %(uri) %(proto)" status: %(status) len: %(size) time: %(secs)

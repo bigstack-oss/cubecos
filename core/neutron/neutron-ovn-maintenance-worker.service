@@ -1,0 +1,18 @@
+[Unit]
+Description=OpenStack Neutron OVN Maintenance Worker
+After=syslog.target network.target
+# Stopped, restarted and started with neutron-server, as neutron-rpc-server.service
+PartOf=neutron-server.service
+
+[Service]
+Type=notify
+NotifyAccess=all
+User=neutron
+ExecStart=/usr/bin/neutron-ovn-maintenance-worker --config-file /usr/share/neutron/neutron-dist.conf --config-dir /usr/share/neutron/server --config-file /etc/neutron/neutron.conf --config-file /etc/neutron/plugin.ini --config-dir /etc/neutron/conf.d/common --config-dir /etc/neutron/conf.d/neutron-ovn-maintenance-worker --log-file /var/log/neutron/ovn-maintenance-worker.log
+PrivateTmp=true
+Restart=on-failure
+# as neutron-rpc-server.service
+KillMode=mixed
+
+[Install]
+WantedBy=multi-user.target

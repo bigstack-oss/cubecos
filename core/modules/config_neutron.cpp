@@ -38,6 +38,8 @@ static const char OVN_RUNDIR[] = "/var/run/ovn";
 #define MD_CONF     "/etc/neutron/plugins/networking-ovn/networking-ovn-metadata-agent.ini"
 #define VPNAAS_CONF     "/etc/neutron/neutron_vpnaas.conf"
 #define VPN_AGT_CONF    "/etc/neutron/vpn_agent.ini"
+#define API_UWSGI_IN    "/etc/neutron/neutron-api-uwsgi.ini.in"
+#define API_UWSGI       "/etc/neutron/neutron-api-uwsgi.ini"
 
 #define OVN_NORTHD_CONF     "/etc/sysconfig/ovn-northd"
 
@@ -77,19 +79,15 @@ static const char DBPASS[] = "KNaHKGg62djyeJ6M";
  * rootwrap.conf, and /usr/bin comes first -- so it would land on
  * /usr/bin/privsep-helper, the symlink core/nova/nova.mk kept pointed at the
  * *antelope* venv for masakari until #639 removed it. neutron has moved on to the
- * epoxy venv (#654), and the caracal helper it pinned until then has had no user
- * since masakari followed (#665) -- it cannot serve neutron either, and the failure
- * has two shapes, only one of them loud: on a freshly built rootfs the caracal venv
- * holds no neutron at all and the agent dies with FailedToDropPrivileges, while on a
- * node upgraded in place the neutron 24.2.2 still sitting there imports fine and
- * answers a 26.0.6 parent with no error anywhere.
+ * gazpacho venv, and the epoxy helper it pinned until then cannot serve it: the epoxy
+ * venv holds no neutron any more, so the agent would die with FailedToDropPrivileges.
  *
  * helper_command wins over the root_helper prefix (oslo.privsep documents
  * root_helper as "ignored if context's helper_command config option is set"), so
  * naming it here takes rootwrap out of the path entirely and
  * /etc/sudoers.d/neutron authorises exactly this path.
  */
-static const char PRIVSEP_HELPER[] = "sudo /opt/openstack-epoxy/bin/privsep-helper";
+static const char PRIVSEP_HELPER[] = "sudo /opt/openstack-gazpacho/bin/privsep-helper";
 
 static Configs cfg;
 static Configs ml2Cfg;
@@ -532,7 +530,7 @@ UpdateCfg(std::string domain, std::string region, std::string password,
         cfg["oslo_messaging_notifications"]["driver"] = "messagingv2";
 
         ml2Cfg["ml2"]["type_drivers"] = "local,flat,vlan,geneve";
-        ml2Cfg["ml2"]["tenant_network_types"] = "geneve";
+        ml2Cfg["ml2"]["project_network_types"] = "geneve";
         ml2Cfg["ml2"]["mechanism_drivers"] = "ovn,baremetal";
         // dns_domain_ports is deliberately absent: the three dns extension drivers
         // are a progression, not a set to combine.
@@ -664,10 +662,30 @@ OvnService(bool enabled, bool isMaster, bool forceRun, bool ha)
     return true;
 }
 
+// uWSGI binds the API port itself, on the bind_host neutron-server's eventlet server
+// listened on (UpdateMyIp), with the api_workers it ran (UpdateCfg), so clients and the
+// haproxy backends still reach the same address and port. The address is per node, so
+// the ini is rendered at commit, as config_nova.cpp does for nova's two APIs.
+static bool
+WriteUwsgiConf(const std::string& bindIp, const std::string& workers)
+{
+    if (HexUtilSystemF(0, 0, "sed -e \"s/@BIND_ADDR@/%s/\" -e \"s/@WORKERS@/%s/\" %s > %s",
+                       bindIp.c_str(), workers.c_str(), API_UWSGI_IN, API_UWSGI) != 0) {
+        HexLogError("failed to update %s", API_UWSGI);
+        return false;
+    }
+    HexSetFileMode(API_UWSGI, "root", GROUP, 0640);
+
+    return true;
+}
+
 static bool
 NeutronService(bool enabled)
 {
     if (IsControl(s_eCubeRole)) {
+        // also neutron-rpc-server, neutron-periodic-workers and
+        // neutron-ovn-maintenance-worker, through neutron-server.service's Wants= and
+        // their PartOf=
         SystemdCommitService(enabled , SRV_NAME, true);     // neutron-server
     }
 
@@ -919,6 +937,8 @@ Commit(bool modified, int dryLevel)
         WriteConfig(MD_CONF, SB_SEC_WFMT, '=', mdCfg);
         WriteConfig(VPNAAS_CONF, SB_SEC_WFMT, '=', vpnaasCfg);
         WriteConfig(VPN_AGT_CONF, SB_SEC_WFMT, '=', vpnAgtCfg);
+        if (IsControl(s_eCubeRole))
+            WriteUwsgiConf(myIp, std::to_string(GetControlWorkers(IsConverged(s_eCubeRole), IsEdge(s_eCubeRole))));
 
         // update ovn-northd config
         UpdateOvnConfig(sharedId);

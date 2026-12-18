@@ -1,0 +1,11 @@
+--- services/vpn/device_drivers/libreswan_ipsec.py
++++ services/vpn/device_drivers/libreswan_ipsec.py
+@@ -142,7 +142,7 @@
+                '--uniqueids']
+ 
+         if self.conf.ipsec.enable_detailed_logging:
+-            cmd += ['--perpeerlog', '--perpeerlogbase', self.log_dir]
++            cmd += ['--logfile', self.log_dir + '/pluto.log']
+         self._ipsec_execute(cmd)
+ 
+     def add_ipsec_connection(self, nexthop, conn_id):
