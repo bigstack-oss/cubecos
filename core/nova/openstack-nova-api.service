@@ -10,8 +10,9 @@ Restart=always
 # the default 100ms would run into systemd's start limit before it is
 RestartSec=5s
 User=nova
-# /etc/nova/nova-api-uwsgi.ini is rendered by config_nova.cpp from nova-api-uwsgi.ini.in
-ExecStart=/usr/bin/uwsgi --ini /etc/nova/nova-api-uwsgi.ini
+# /etc/nova/nova-api-uwsgi.ini is rendered by config_nova.cpp from nova-api-uwsgi.ini.in.
+# The gazpacho venv's uwsgi, by full path, as in openstack-placement-api.service
+ExecStart=/opt/openstack-gazpacho/bin/uwsgi --ini /etc/nova/nova-api-uwsgi.ini
 # Signal only the uWSGI master on stop; it shuts its workers down itself. See
 # openstack-placement-api.service for the worker deadlock the default control-group
 # mode causes under uWSGI.

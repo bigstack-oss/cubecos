@@ -8,8 +8,8 @@ User=heat
 # config_heat.cpp renders /etc/heat/heat-api-uwsgi.ini from heat-api-uwsgi.ini.in.
 # The application it loads reads only /etc/heat/heat.conf -- hex_config generates it in
 # full from heat.conf.def, so there is no distribution-level heat-dist.conf in this
-# layout. The gazpacho venv's uwsgi, by full path: /usr/bin/uwsgi is the epoxy venv's
-# and cannot load a python 3.13 application
+# layout. The gazpacho venv's uwsgi, by full path: uWSGI embeds its interpreter, so only
+# the gazpacho build can load a python 3.13 application
 ExecStart=/opt/openstack-gazpacho/bin/uwsgi --ini /etc/heat/heat-api-uwsgi.ini
 Restart=on-failure
 # need-app in heat-api-uwsgi.ini ends the instance while the application cannot

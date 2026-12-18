@@ -73,15 +73,12 @@ static const char OPENRC[] = "/etc/admin-openrc.sh";
  * /usr/bin/privsep-helper -- a symlink core/nova/nova.mk used to keep pointed at the
  * *antelope* venv, for the services that were still living there. #639 took the last of
  * them (masakari) to caracal, so nova.mk no longer creates it and the bare name resolves
- * to nothing at all. nova has moved on to the epoxy venv (#653), and the caracal helper
- * it pinned until then has had no user since masakari followed (#665) -- and it
- * cannot serve nova either: on a freshly built rootfs the caracal venv holds no nova at
- * all and the context dies with FailedToDropPrivileges, and on a node upgraded in place
- * it is worse -- the helper imports the nova 29.4.0 still sitting there and answers a
- * 31.3.1 parent with no error at all. Naming the epoxy helper explicitly avoids both;
- * /etc/sudoers.d/nova authorises exactly this path.
+ * to nothing at all. nova has moved on to the gazpacho venv, and the epoxy helper it
+ * pinned until then cannot serve it: the epoxy venv holds no nova any more, so the
+ * context would die with FailedToDropPrivileges. Naming the gazpacho helper explicitly
+ * avoids that; /etc/sudoers.d/nova authorises exactly this path.
  */
-static const char PRIVSEP_HELPER[] = "sudo /opt/openstack-epoxy/bin/privsep-helper";
+static const char PRIVSEP_HELPER[] = "sudo /opt/openstack-gazpacho/bin/privsep-helper";
 
 static const char USERPASS[] = "8YdO3T0l3qaEgdjT";
 static const char PLACEPASS[] = "TXh08jAWj1gDdd82";
@@ -424,8 +421,6 @@ static bool
 UpdateControllerIp(std::string ctrlIp)
 {
     if (IsControl(s_eCubeRole)) {
-        cfg["DEFAULT"]["metadata_listen"] = ctrlIp;
-        cfg["DEFAULT"]["osapi_compute_listen"] = ctrlIp;
         cfg["vnc"]["novncproxy_host"] = ctrlIp;
         // cfg["spice"]["html5proxy_host"] = ctrlIp;
     }
@@ -511,7 +506,6 @@ UpdateCfg(std::string domain, std::string region, std::string mcacheconn, std::s
           std::string external, std::string myIp, const std::string& ironicPass, const std::string& hostname)
 {
     if (IsControl(s_eCubeRole)) {
-        cfg["DEFAULT"]["enabled_apis"] = "osapi_compute,metadata";
         cfg["DEFAULT"]["ssl_only"] = "false";
         cfg["DEFAULT"]["cert"] = SSL_KEYFILE;
         cfg["cache"]["enabled"] = "true";
@@ -692,7 +686,6 @@ UpdateCfg(std::string domain, std::string region, std::string mcacheconn, std::s
 
         cfg["oslo_concurrency"]["lock_path"] = "/var/lib/nova/tmp";
 
-        cfg["api"]["auth_strategy"] = "keystone";
         cfg["api"]["list_records_by_skipping_down_cells"] = "false";
 
         cfg["keystone_authtoken"]["auth_type"] = "password";
@@ -771,8 +764,6 @@ UpdateCfg(std::string domain, std::string region, std::string mcacheconn, std::s
 
     if (IsControl(s_eCubeRole)) {
         std::string workers = std::to_string(GetControlWorkers(IsConverged(s_eCubeRole), IsEdge(s_eCubeRole)));
-        cfg["DEFAULT"]["osapi_compute_workers"] = workers;
-        cfg["DEFAULT"]["metadata_workers"] = workers;
         cfg["conductor"]["workers"] = workers;
         cfg["scheduler"]["workers"] = workers;
     }
@@ -810,10 +801,12 @@ WriteInstanceMetricsCronJob(bool enabled)
     return true;
 }
 
-// uWSGI binds the compute and metadata API ports itself, on the address nova's eventlet
-// servers listened on (osapi_compute_listen / metadata_listen above), so clients and the
-// haproxy backends still reach the same address and port. The ini files are static
-// otherwise; the address is per node, so they are rendered at commit.
+// uWSGI binds the compute and metadata API ports itself, on the controller address nova's
+// eventlet servers listened on, so clients and the haproxy backends still reach the same
+// address and port. nova 33 no longer has the osapi_compute_listen, metadata_listen and
+// *_workers options those servers read; the address and worker count live here only.
+// The ini files are static otherwise; the address is per node, so they are rendered at
+// commit.
 static bool
 WriteUwsgiConf(const std::string& ctrlIp, const std::string& workers)
 {

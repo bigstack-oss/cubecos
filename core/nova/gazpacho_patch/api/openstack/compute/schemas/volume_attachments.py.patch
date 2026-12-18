@@ -1,0 +1,14 @@
+--- api/openstack/compute/schemas/volume_attachments.py
++++ api/openstack/compute/schemas/volume_attachments.py
+@@ -69,6 +69,11 @@
+ create_v279 = copy.deepcopy(create_v249)
+ create_v279['properties']['volumeAttachment'][
+     'properties']['delete_on_termination'] = parameter_types.boolean
++# cube: device_type attaches a volume made from an ISO image as a CD-ROM
++# (cubecos#2294). nova's compute API already takes it; the REST API did not.
++create_v279['properties']['volumeAttachment'][
++    'properties']['device_type'] = {
++        'type': 'string', 'enum': ['disk', 'cdrom']}
+ 
+ update = copy.deepcopy(create)
+ del update['properties']['volumeAttachment']['properties']['device']

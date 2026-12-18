@@ -104,34 +104,30 @@ rootfs_install::
 	$(Q)[ -z "$$(find $(ROOTDIR)/usr/share/virtio-win -iname '*smbus*' -o -iname '*.iso')" ] || \
 		{ echo "virtio-win: smbus or an ISO left in $(ROOTDIR)/usr/share/virtio-win" ; exit 1 ; }
 
-NOVA_SRCDIR := $(ROOTDIR)$(OPENSTACK_HOME_DIR)/lib/python$(PYTHON_VER)/site-packages/nova
-NOVA_PATCHDIR := $(COREDIR)/nova/$(OPENSTACK_RELEASE)_patch
+NOVA_SRCDIR := $(ROOTDIR)$(NEXT_OPENSTACK_HOME_DIR)/lib/python$(NEXT_PYTHON_VER)/site-packages/nova
+NOVA_PATCHDIR := $(COREDIR)/nova/$(NEXT_OPENSTACK_RELEASE)_patch
 
-# nova and placement run out of the epoxy venv, not the caracal one they shared with
-# every other 2024.1 service. nova 31.3.1 is the newest 2025.1 release and
-# openstack-placement 13.0.0 the only one. Neither can be installed beside
-# manila: nova 31.3.1 requires oslo.utils 8.0, oslo.policy 4.5,
-# os-brick 6.10, os-traits 3.3 and openstacksdk 4.4, where the caracal venv held 7.1.0,
-# 4.3.0, 6.7.3, 3.0.0 and 3.0.0, and placement 13.0.0 needs the same oslo.policy and
-# os-traits. So both move into /opt/openstack-epoxy -- the same shape as their caracal
-# hop (#627), one release on, with keystone (#657), glance (#656) and cinder (#655) as
-# the venv's other occupants. Resolved against os-epoxy-pip-upper-constraints.txt they
-# add 16 packages there and change no version those three already hold.
+# nova and placement run out of the gazpacho venv, not the epoxy one they shared with
+# the 2025.1 services still there -- the same shape as their caracal (#627) and epoxy
+# (#653) hops, one release on. nova 33.1.0 is the newest 2026.1 release and
+# openstack-placement 15.0.0 the only one. Resolved against
+# os-gazpacho-pip-upper-constraints.txt they change no version the venv already holds.
+# nova 33.1.0 adds no alembic revision to nova, nova_api or
+# nova_cell0, and placement 15.0.0 none to placement.
 #
-# The /usr/bin/nova-*, /usr/bin/placement-* and /usr/bin/uwsgi symlinks are the only
-# thing outside this venv that has to follow: the ten service units, config_nova.cpp,
-# placement-uwsgi.ini and hex_sdk reach nova and placement through them. /usr/bin/uwsgi
-# serves placement and nova's compute and metadata APIs -- barbican runs gunicorn -- and
-# it has to move, because uWSGI embeds its own interpreter and only the epoxy build can
-# load a python 3.12 venv through `home`. /usr/bin/nova is python-novaclient's console
-# script, which hex_sdk drives for live migration, evacuation and reset-state.
+# The /usr/bin/nova-* and /usr/bin/placement-* symlinks are the only thing outside this
+# venv that has to follow: the service units, config_nova.cpp and hex_sdk reach nova
+# and placement through them. 15.0.0 no longer declares placement-api, so that link
+# goes and placement-uwsgi.ini loads placement.wsgi.api as a module. The uWSGI units
+# (nova-api, nova-metadata-api, placement-api) name this venv's uwsgi by full path, and
+# the /usr/bin/uwsgi link they used goes with them: uWSGI embeds its own interpreter,
+# and only the gazpacho build can load a python 3.13 venv through `home`. Nothing else
+# ran /usr/bin/uwsgi.
 #
 # libvirt-python is the one C extension here and it compiles against whatever
-# libvirt-devel headers are present, so os-epoxy-pip-upper-constraints.txt carries the
-# same deliberate 11.10.0 bump the antelope and caracal files got, matching the
-# libvirt-11.10.0-14.el9 held above. Left at epoxy's own 11.0.0 the build dies deep in
-# generator.py on missing type converters (virDomainGetAutostartOnce,
-# virDomainSetThrottleGroup), which reads like a code bug.
+# libvirt-devel headers are present. The gazpacho constraints pin 12.0.0, which builds
+# against the libvirt-devel 11.10.0 held above and runs against libvirt 11.10, so
+# unlike the antelope, caracal and epoxy files the gazpacho one needs no local bump.
 #
 # Three packages have to be named because nova's requirements ask for none of them and
 # pip will not pull them in transitively:
@@ -140,20 +136,15 @@ NOVA_PATCHDIR := $(COREDIR)/nova/$(OPENSTACK_RELEASE)_patch
 # oslo.messaging[kafka]: config_nova.cpp points the notification transport at kafka://
 # python-memcached: config_nova.cpp writes [keystone_authtoken] memcached_servers and
 #   [cache] backend = dogpile.cache.memcached, both of which import memcache
-# keystone.mk, glance.mk and cinder.mk install all three into this venv too, but a
-# dependency nothing asks for is one that disappears silently -- in the caracal venv
+# A dependency nothing asks for is one that disappears silently -- in the caracal venv
 # nova only ever had them because other components named them.
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)chroot $(ROOTDIR) bash -c "source $(OPENSTACK_HOME_DIR)/bin/activate && \
-		$(OPENSTACK_PIP_INSTALL) -c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
-			nova==31.3.1 \
-			openstack-placement==13.0.0 \
-			python-novaclient \
-			python-cinderclient \
-			python-glanceclient \
-			python-neutronclient \
+	$(Q)chroot $(ROOTDIR) bash -c "source $(NEXT_OPENSTACK_HOME_DIR)/bin/activate && \
+		$(NEXT_OPENSTACK_PIP_INSTALL) -c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+			nova==33.1.0 \
+			openstack-placement==15.0.0 \
 			osprofiler \
 			uwsgi \
 			libvirt-python \
@@ -164,29 +155,45 @@ rootfs_install::
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
 	$(Q)# Link Nova binaries
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/nova-compute /usr/bin/nova-compute
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/nova-conductor /usr/bin/nova-conductor
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/nova-manage /usr/bin/nova-manage
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/nova-novncproxy /usr/bin/nova-novncproxy
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/nova-policy /usr/bin/nova-policy
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/nova-rootwrap /usr/bin/nova-rootwrap
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/nova-rootwrap-daemon /usr/bin/nova-rootwrap-daemon
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/nova-scheduler /usr/bin/nova-scheduler
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/nova-serialproxy /usr/bin/nova-serialproxy
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/nova-spicehtml5proxy /usr/bin/nova-spicehtml5proxy
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/nova-status /usr/bin/nova-status
+	$(Q)# Link Placement binaries (since they were removed from RPMs)
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/placement-manage /usr/bin/placement-manage
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/placement-status /usr/bin/placement-status
+
+# The clients, next to the openstack cli
+#
+# /usr/bin/nova is python-novaclient's console script, which hex_sdk drives for live
+# migration, evacuation and reset-state, and it stays on the epoxy venv with
+# /usr/bin/openstack until the clients move together (#2390). The other three stay
+# with it: this list is where the epoxy venv has always got them, and /usr/bin/cinder
+# (core/cinder/cinder.mk) links the python-cinderclient it installs.
+rootfs_install::
+	$(Q)# enable dns in the rootfs for downloading packages
+	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
+	$(Q)chroot $(ROOTDIR) bash -c "source $(OPENSTACK_HOME_DIR)/bin/activate && \
+		$(OPENSTACK_PIP_INSTALL) -c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+			python-novaclient \
+			python-cinderclient \
+			python-glanceclient \
+			python-neutronclient"
+	$(Q)# clean up dns configurations after downloading packages
+	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
 	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/nova /usr/bin/nova
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/nova-compute /usr/bin/nova-compute
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/nova-conductor /usr/bin/nova-conductor
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/nova-manage /usr/bin/nova-manage
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/nova-novncproxy /usr/bin/nova-novncproxy
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/nova-policy /usr/bin/nova-policy
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/nova-rootwrap /usr/bin/nova-rootwrap
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/nova-rootwrap-daemon /usr/bin/nova-rootwrap-daemon
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/nova-scheduler /usr/bin/nova-scheduler
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/nova-serialproxy /usr/bin/nova-serialproxy
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/nova-spicehtml5proxy /usr/bin/nova-spicehtml5proxy
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/nova-status /usr/bin/nova-status
 	$(Q)# Tab completion for the nova cli. The python3-novaclient rpm installed
 	$(Q)# tools/nova.bash_completion, which the wheel does not carry (#1611). This is
 	$(Q)# 18.9.0's copy with one change, the 2>/dev/null cinder's copy already has, so
 	$(Q)# the first TAB does not print the client's deprecation warning into the line.
 	$(Q)cp -f $(COREDIR)/nova/nova.bash_completion $(ROOTDIR)/usr/share/bash-completion/completions/nova
-	$(Q)# Link Placement binaries (since they were removed from RPMs)
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/placement-api /usr/bin/placement-api
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/placement-manage /usr/bin/placement-manage
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/placement-status /usr/bin/placement-status
-	$(Q)# Link the uWSGI binary for Placement WSGI
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/uwsgi /usr/bin/uwsgi
 
 # osc-placement, next to the openstack cli
 #
@@ -197,7 +204,8 @@ rootfs_install::
 # providers, and gpu instance migration (sdk_os.sh) walks allocation candidates and
 # moves PGPU allocations. Nothing requires it, so it has always needed a line of its
 # own: #653 kept it in the caracal venv when nova left for epoxy, because the cli was
-# still there, and #662 moved it to epoxy with the cli. Without it all three would be
+# still there, and #662 moved it to epoxy with the cli, where it stays now that nova
+# has left for gazpacho. Without it all three would be
 # "unknown command". The same rule has held osc plugins next to the cli since #609; see
 # core/masakari/masakari.mk for another.
 rootfs_install::
@@ -228,10 +236,10 @@ rootfs_install::
 # an antelope helper that nothing runs is one more thing to reason about the next time
 # a service hops.
 #
-# nova names oslo.privsep in the epoxy pip install above, and that one is its own:
+# nova names oslo.privsep in the gazpacho pip install above, and that one is its own:
 # config_nova.cpp pins four helper_command values at
-# $(OPENSTACK_HOME_DIR)/bin/privsep-helper, since the caracal helper -- which has
-# had no user since masakari followed (#665) -- cannot serve an epoxy nova.
+# $(NEXT_OPENSTACK_HOME_DIR)/bin/privsep-helper, since the epoxy venv holds no nova any
+# more.
 # Naming it rather than leaving it transitive is the same reasoning that names
 # python-designateclient in core/designate/designate.mk: a dependency nothing asks for
 # is one that disappears silently.
@@ -291,8 +299,8 @@ rootfs_install::
 	$(Q)# carries a second copy that only moves when someone remembers to re-copy it.
 	$(Q)# Unlike glance's, nova's rootwrap.conf never narrowed exec_dirs -- it was the
 	$(Q)# upstream default verbatim.
-	$(Q)chroot $(ROOTDIR) install -p -D -m 640 $(OPENSTACK_HOME_DIR)/etc/nova/api-paste.ini /etc/nova/api-paste.ini
-	$(Q)chroot $(ROOTDIR) install -p -D -m 640 $(OPENSTACK_HOME_DIR)/etc/nova/rootwrap.conf /etc/nova/rootwrap.conf
+	$(Q)chroot $(ROOTDIR) install -p -D -m 640 $(NEXT_OPENSTACK_HOME_DIR)/etc/nova/api-paste.ini /etc/nova/api-paste.ini
+	$(Q)chroot $(ROOTDIR) install -p -D -m 640 $(NEXT_OPENSTACK_HOME_DIR)/etc/nova/rootwrap.conf /etc/nova/rootwrap.conf
 	$(Q)chroot $(ROOTDIR) install -p -D -m 640 /tmp/nova/policy.json /etc/nova/policy.json
 	$(Q)chroot $(ROOTDIR) install -p -D -m 640 /tmp/nova/nova-api-uwsgi.ini.in /etc/nova/nova-api-uwsgi.ini.in
 	$(Q)chroot $(ROOTDIR) install -p -D -m 640 /tmp/nova/nova-metadata-uwsgi.ini.in /etc/nova/nova-metadata-uwsgi.ini.in
@@ -320,7 +328,7 @@ rootfs_install::
 	$(Q)# install rootwrap filters
 	$(Q)chroot $(ROOTDIR) install -d -m 755 /usr/share/nova/rootwrap
 	$(Q)# also the wheel's, through the etc/nova/rootwrap.d/* glob in data_files
-	$(Q)chroot $(ROOTDIR) install -p -D -m 644 $(OPENSTACK_HOME_DIR)/etc/nova/rootwrap.d/compute.filters /usr/share/nova/rootwrap/compute.filters
+	$(Q)chroot $(ROOTDIR) install -p -D -m 644 $(NEXT_OPENSTACK_HOME_DIR)/etc/nova/rootwrap.d/compute.filters /usr/share/nova/rootwrap/compute.filters
 
 # adjust file ownerships and permissions
 rootfs_install::
@@ -375,7 +383,8 @@ rootfs_install::
 	$(Q)chmod 0755 $(ROOTDIR)/usr/share/polkit-1/rules.d $(ROOTDIR)/etc/polkit-1/rules.d
 
 rootfs_install::
-	$(Q)for ns in $$(find $(ROOTDIR)/usr/lib/systemd/system/*nova*.service) ; do sed -i /^Timeout*/d $$ns ; done
+	$(Q)# Every Timeout line but TimeoutStopSec, which the nova units set on purpose
+	$(Q)for ns in $$(find $(ROOTDIR)/usr/lib/systemd/system/*nova*.service) ; do sed -i '/^TimeoutStopSec=/!{/^Timeout/d}' $$ns ; done
 
 rootfs_install::
 	$(Q)chroot $(ROOTDIR) rm -rf /var/lib/nova/instances

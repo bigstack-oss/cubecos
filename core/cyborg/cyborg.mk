@@ -37,12 +37,10 @@ CYBORG_PATCHDIR := $(COREDIR)/cyborg/$(NEXT_OPENSTACK_RELEASE)_patch
 #
 # uwsgi serves cyborg-api (cyborg-api.service, cyborg-api-uwsgi.ini.in): 16.0.2's
 # cyborg-api console script starts oslo.service's wsgi.Server, which the threading
-# backend refuses. It goes into this venv rather than reusing /usr/bin/uwsgi, which is
-# the epoxy venv's (core/nova/nova.mk) -- uWSGI embeds its own interpreter, so only a
-# build against python 3.13 can load this venv through `home`. The unit names
-# $(NEXT_OPENSTACK_HOME_DIR)/bin/uwsgi directly and /usr/bin/uwsgi stays with placement
-# and nova. No version is named, the same as nova.mk: no upper-constraints file pins
-# uwsgi.
+# backend refuses. It goes into this venv because uWSGI embeds its own interpreter, so
+# only a build against python 3.13 can load this venv through `home`. The unit names
+# $(NEXT_OPENSTACK_HOME_DIR)/bin/uwsgi directly. No version is named, the same as
+# nova.mk: no upper-constraints file pins uwsgi.
 #
 # The /usr/bin/cyborg-* links follow the service: the agent and conductor units,
 # config_cyborg.cpp and hex_sdk's migrate_cyborg_db all reach cyborg through them.

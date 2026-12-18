@@ -74,10 +74,9 @@ HEAT_DASHBOARD_VER := 13.0.0
 # oslo.messaging[kafka]: config_heat.cpp points the notification transport at kafka://
 # python-memcached: config_heat.cpp writes [keystone_authtoken] memcached_servers,
 #   which makes keystonemiddleware import memcache on its first token validation
-# uwsgi: openstack-heat-api and openstack-heat-api-cfn run under it (see below).
-#   /usr/bin/uwsgi cannot serve them: it is the epoxy venv's (core/nova/nova.mk), and
-#   uWSGI embeds the interpreter it was built against. Unpinned, as everywhere else:
-#   neither constraints file pins it
+# uwsgi: openstack-heat-api and openstack-heat-api-cfn run under it (see below). It
+#   has to be this venv's: uWSGI embeds the interpreter it was built against.
+#   Unpinned, as everywhere else: neither constraints file pins it
 # A dependency nothing asks for is one that disappears silently, so each is named even
 # where another component already put it in this venv.
 #
