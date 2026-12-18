@@ -44,12 +44,57 @@
 # Explicitly specify the temporary working directory (string value)
 #tempdir = <None>
 
-#
+# DEPRECATED:
 # The total number of coroutines that can be run via nova's default
-# greenthread pool concurrently, defaults to 1000, min value is 100.
+# greenthread pool concurrently, defaults to 1000, min value is 100. It is only
+# used if the service is running in Eventlet mode.
 #  (integer value)
 # Minimum value: 100
+# This option is deprecated for removal since 32.0.0.
+# Its value may be silently ignored in the future.
+# Reason:
+# This option is only used if the service is running in Eventlet mode. When
+# that mode is removed this config option will be removed too.
 #default_green_pool_size = 1000
+
+#
+# The total number of threads that can be run via nova's default
+# thread pool concurrently. It is only used if the service is running in
+# native threading mode.
+#  (integer value)
+# Minimum value: 1
+#default_thread_pool_size = 10
+
+#
+# The number of tasks that can run concurrently, one for each cell, for
+# operations requires cross cell data gathering a.k.a scatter-gather, like
+# listing instances across multiple cells. This is only used if the service is
+# running in native thread mode.
+#  (integer value)
+# Minimum value: 1
+#cell_worker_thread_pool_size = 5
+
+#
+# When new work is submitted to any of the thread pools nova logs the
+# statistics of the pool (work executed, threads available, work queued, etc).
+# This parameter defines how frequently such logging happens from a specific
+# pool in seconds. A value of 60 means that statistic will be logged
+# from a pool maximum once every 60 seconds. The value 0 means that logging
+# happens every time work is submitted to the pool. The value -1 means the
+# logging is disabled.
+#  (integer value)
+# Minimum value: -1
+#thread_pool_statistic_period = -1
+
+#
+# Specifies the total time in seconds for the manager to complete the
+# in-progress tasks. During a graceful shutdown, the manager will
+# attempt to finish the in-progress tasks within this period. If tasks
+# take a longer time, then we need to timeout that and let the service
+# complete the remaining graceful shutdown steps. For more information, refer to
+# the documentation. (integer value)
+# Minimum value: 0
+#manager_shutdown_timeout = 160
 
 #
 # Defines which driver to use for controlling virtualization. For more
@@ -322,9 +367,9 @@
 #block_device_allocate_retries = 60
 
 #
-# Number of greenthreads available for use to sync power states. For more
+# Number of threads available for use to sync instance power states. For more
 # information, refer to the documentation. (integer value)
-#sync_power_state_pool_size = 1000
+#sync_power_state_pool_size = 5
 
 #
 # Interval to sync power states between the database and the hypervisor. For
@@ -612,52 +657,6 @@
 # Minimum value: 0
 #periodic_fuzzy_delay = 60
 
-# List of APIs to be enabled by default (list value)
-#enabled_apis = osapi_compute,metadata
-
-#
-# List of APIs with enabled SSL. For more information, refer to the
-# documentation. (list value)
-#enabled_ssl_apis =
-
-#
-# IP address on which the OpenStack API will listen. For more information, refer
-# to the documentation. (string value)
-#osapi_compute_listen = 0.0.0.0
-
-#
-# Port on which the OpenStack API will listen. For more information, refer to
-# the documentation. (port value)
-# Minimum value: 0
-# Maximum value: 65535
-#osapi_compute_listen_port = 8774
-
-#
-# Number of workers for OpenStack API service. The default will be the number
-# of CPUs available. For more information, refer to the documentation. (integer
-# value)
-# Minimum value: 1
-#osapi_compute_workers = <None>
-
-#
-# IP address on which the metadata API will listen. For more information, refer
-# to the documentation. (string value)
-#metadata_listen = 0.0.0.0
-
-#
-# Port on which the metadata API will listen. For more information, refer to the
-# documentation. (port value)
-# Minimum value: 0
-# Maximum value: 65535
-#metadata_listen_port = 8775
-
-#
-# Number of workers for metadata service. If not specified the number of
-# available CPUs will be used. For more information, refer to the documentation.
-# (integer value)
-# Minimum value: 1
-#metadata_workers = <None>
-
 #
 # This option specifies the driver to be used for the servicegroup service. For
 # more information, refer to the documentation. (string value)
@@ -711,17 +710,6 @@
 # is ignored if log_config_append is set (string value)
 # Deprecated group/name - [DEFAULT]/logdir
 #log_dir = <None>
-
-# DEPRECATED: Uses logging handler designed to watch file system. When log file
-# is moved or removed this handler will open a new log file with specified path
-# instantaneously. It makes sense only if log_file option is specified and Linux
-# platform is used. This option is ignored if log_config_append is set (boolean
-# value)
-# This option is deprecated for removal.
-# Its value may be silently ignored in the future.
-# Reason: This function is known to have bene broken for long time, and depends
-# on the unmaintained library
-#watch_log_file = false
 
 # Use syslog for logging. Existing syslog format is DEPRECATED and will be
 # changed later to honor RFC5424. This option is ignored if log_config_append is
@@ -803,7 +791,7 @@
 
 # List of package logging levels in logger=LEVEL pairs. This option is ignored
 # if log_config_append is set (list value)
-#default_log_levels = amqp=WARN,amqplib=WARN,boto=WARN,qpid=WARN,sqlalchemy=WARN,suds=INFO,oslo.messaging=INFO,oslo_messaging=INFO,iso8601=WARN,requests.packages.urllib3.connectionpool=WARN,urllib3.connectionpool=WARN,websocket=WARN,requests.packages.urllib3.util.retry=WARN,urllib3.util.retry=WARN,keystonemiddleware=WARN,routes.middleware=WARN,stevedore=WARN,taskflow=WARN,keystoneauth=WARN,oslo.cache=INFO,oslo_policy=INFO,dogpile.core.dogpile=INFO,glanceclient=WARN,oslo.privsep.daemon=INFO
+#default_log_levels = amqp=WARN,boto=WARN,sqlalchemy=WARN,suds=INFO,oslo.messaging=INFO,oslo_messaging=INFO,iso8601=WARN,requests.packages.urllib3.connectionpool=WARN,urllib3.connectionpool=WARN,websocket=WARN,requests.packages.urllib3.util.retry=WARN,urllib3.util.retry=WARN,keystonemiddleware=WARN,routes.middleware=WARN,stevedore=WARN,taskflow=WARN,keystoneauth=WARN,oslo.cache=INFO,oslo_policy=INFO,dogpile.core.dogpile=INFO,glanceclient=WARN,oslo.privsep.daemon=INFO
 
 # Enables or disables publication of error events (boolean value)
 #publish_errors = false
@@ -902,7 +890,7 @@
 
 # Specify a timeout after which a gracefully shutdown server will exit. Zero
 # value means endless wait (integer value)
-#graceful_shutdown_timeout = 60
+#graceful_shutdown_timeout = 180
 
 
 [api]
@@ -912,22 +900,6 @@
 #
 # From nova.conf
 #
-
-# DEPRECATED:
-# Determine the strategy to use for authentication.
-#  (string value)
-# Possible values:
-# keystone - Use keystone for authentication.
-# noauth2 - Designed for testing only, as it does no actual credential checking.
-# 'noauth2' provides administrative credentials only if 'admin' is specified as
-# the username.
-# This option is deprecated for removal since 21.0.0.
-# Its value may be silently ignored in the future.
-# Reason:
-# The only non-default choice, ``noauth2``, is for internal development and
-# testing purposes only and should not be used in deployments. This option and
-# its middleware, NoAuthMiddleware[V2_18], will be removed in a future release.
-#auth_strategy = keystone
 
 #
 # When gathering the existing metadata for a config drive, the EC2-style
@@ -1012,21 +984,18 @@
 # maximum number of items in a single response by setting this option.
 #  (integer value)
 # Minimum value: 0
-# Deprecated group/name - [DEFAULT]/osapi_max_limit
 #max_limit = 1000
 
 #
 # This string is prepended to the normal URL that is returned in links to the
 # OpenStack Compute API. If it is empty (the default), the URLs are returned
 # unchanged. For more information, refer to the documentation. (string value)
-# Deprecated group/name - [DEFAULT]/osapi_compute_link_prefix
 #compute_link_prefix = <None>
 
 #
 # This string is prepended to the normal URL that is returned in links to
 # Glance resources. If it is empty (the default), the URLs are returned
 # unchanged. For more information, refer to the documentation. (string value)
-# Deprecated group/name - [DEFAULT]/osapi_glance_link_prefix
 #glance_link_prefix = <None>
 
 #
@@ -1095,7 +1064,8 @@
 # Tenant ID for getting the default network from Neutron API (also referred in
 # some places as the 'project ID') to use. For more information, refer to the
 # documentation. (string value)
-#neutron_default_tenant_id = default
+# Deprecated group/name - [api]/neutron_default_tenant_id
+#neutron_default_project_id = default
 
 #
 # Enables returning of the instance password by the relevant server API calls
@@ -1148,6 +1118,16 @@
 # The SQLAlchemy asyncio connection string to use to connect to the slave
 # database (string value)
 #asyncio_slave_connection = <None>
+
+# Whether or not to assume a reader context needs to guarantee it can read data
+# committed by a writer assuming replication lag is present; defaults to True.
+# When False, a reader context works the same as async_reader and will select
+# the slave database if present. When using a galera cluster, this can be set to
+# False only if you set mysql_wsrep_sync_wait to 1 (this will guarantee that the
+# reader will wait until writesets are committed).Note that this may incur a
+# performance degradation within the galera cluster. Note also that this
+# parameter has no effect if you do not set any slave_connection (boolean value)
+#synchronous_reader = true
 
 # The SQL mode to be used for MySQL sessions. This option, including the
 # default, overrides any server-set SQL mode. To use whatever SQL mode is set by
@@ -1217,13 +1197,13 @@
 #
 
 # Use this endpoint to connect to Barbican, for example:
-# "http://localhost:9311/" (string value)
+# "http://localhost:9311/" (uri value)
 #barbican_endpoint = <None>
 
 # Version of the Barbican API, for example: "v1" (string value)
 #barbican_api_version = <None>
 
-# Use this endpoint to connect to Keystone (string value)
+# Use this endpoint to connect to Keystone (uri value)
 # Deprecated group/name - [key_manager]/auth_url
 #auth_endpoint = http://localhost/identity/v3
 
@@ -1258,6 +1238,28 @@
 # When True, if sending a user token to a REST API, also send a service token.
 # For more information, refer to the documentation. (boolean value)
 #send_service_user_token = false
+
+# PEM encoded Certificate Authority to use when verifying HTTPs connections
+# (string value)
+#cafile = <None>
+
+# PEM encoded client certificate cert file (string value)
+#certfile = <None>
+
+# PEM encoded client certificate key file (string value)
+#keyfile = <None>
+
+# Verify HTTPS connections (boolean value)
+#insecure = false
+
+# Timeout value for http requests (integer value)
+#timeout = <None>
+
+# Collect per-API call timing information (boolean value)
+#collect_timing = false
+
+# Log requests to multiple loggers (boolean value)
+#split_loggers = false
 
 
 [barbican_service_user]
@@ -1328,7 +1330,6 @@
 # Possible values:
 # oslo_cache.memcache_pool - <No description provided>
 # oslo_cache.dict - <No description provided>
-# oslo_cache.mongo - <No description provided>
 # oslo_cache.etcd3gw - <No description provided>
 # dogpile.cache.pymemcache - <No description provided>
 # dogpile.cache.memcached - <No description provided>
@@ -1365,7 +1366,7 @@
 # dependent on Memcached.If ``dogpile.cache.memcached`` or
 # ``oslo_cache.memcache_pool`` is used and a given host refer to an IPv6 or a
 # given domain refer to IPv6 then you should prefix the given address with the
-# address family (``inet6``) (e.g ``inet6[::1]:11211``,
+# address family (``inet6``) (e.g ``inet6:[::1]:11211``,
 # ``inet6:[fd12:3456:789a:1::1]:11211``,
 # ``inet6:[controller-0.internalapi]:11211``). If the address family is not
 # given then these backends will use the default ``inet`` address family which
@@ -1376,10 +1377,6 @@
 # again. (dogpile.cache.memcache and oslo_cache.memcache_pool backends only)
 # (integer value)
 #memcache_dead_retry = 300
-
-# Timeout in seconds for every call to a server. (dogpile.cache.memcache and
-# oslo_cache.memcache_pool backends only) (floating point value)
-#memcache_socket_timeout = 1.0
 
 # Max total number of open connections to every memcached server.
 # (oslo_cache.memcache_pool backend only) (integer value)
@@ -1401,12 +1398,6 @@
 # true, else disable (boolean value)
 #memcache_sasl_enabled = false
 
-# the user name for the memcached which SASL enabled (string value)
-#memcache_username = <None>
-
-# the password for the memcached which SASL enabled (string value)
-#memcache_password = <None>
-
 # Redis server in the format of "host:port" (string value)
 #redis_server = localhost:6379
 
@@ -1414,21 +1405,21 @@
 # Minimum value: 0
 #redis_db = 0
 
-# the user name for redis (string value)
-#redis_username = <None>
-
-# the password for redis (string value)
-#redis_password = <None>
-
 # Redis sentinel servers in the format of "host:port" (list value)
 #redis_sentinels = localhost:26379
 
-# Timeout in seconds for every call to a server. (dogpile.cache.redis and
-# dogpile.cache.redis_sentinel backends only) (floating point value)
-#redis_socket_timeout = 1.0
-
 # Service name of the redis sentinel cluster (string value)
 #redis_sentinel_service_name = mymaster
+
+# the user name for authentication to backend (string value)
+# Deprecated group/name - [cache]/memcache_username
+# Deprecated group/name - [cache]/redis_username
+#username = <None>
+
+# the password for authentication to backend (string value)
+# Deprecated group/name - [cache]/memcache_password
+# Deprecated group/name - [cache]/redis_password
+#password = <None>
 
 # Global toggle for TLS usage when communicating with the caching servers.
 # Currently supported by ``dogpile.cache.bmemcache``,
@@ -1459,6 +1450,14 @@
 # ``oslo_cache.memcache_pool`` (string value)
 #tls_allowed_ciphers = <None>
 
+# Timeout in seconds for every call to a server. Currently supported by
+# ``dogpile.cache.memcache``, ``oslo_cache.memcache_pool``,
+# ``dogpile.cache.redis`` and ``dogpile.cache.redis_sentinel`` (floating point
+# value)
+# Deprecated group/name - [cache]/memcache_socket_timeout
+# Deprecated group/name - [cache]/redis_socket_timeout
+#socket_timeout = 1.0
+
 # Global toggle for the socket keepalive of dogpile's pymemcache backend
 # (boolean value)
 #enable_socket_keepalive = false
@@ -1481,7 +1480,7 @@
 
 # Enable retry client mechanisms to handle failure. Those mechanisms can be used
 # to wrap all kind of pymemcache clients. The wrapper allows you to define how
-# many attempts to make and how long to wait between attemots (boolean value)
+# many attempts to make and how long to wait between attempts (boolean value)
 #enable_retry_client = false
 
 # Number of times to attempt an action before failing (integer value)
@@ -1498,18 +1497,24 @@
 
 # Time in seconds that should pass between retry attempts in the HashClient's
 # internal mechanisms (floating point value)
-#hashclient_retry_delay = 1
+# Deprecated group/name - [cache]/hashclient_retry_delay
+#hashclient_retry_timeout = 1
 
 # Time in seconds before attempting to add a node back in the pool in the
 # HashClient's internal mechanisms (floating point value)
-#dead_timeout = 60
+# Deprecated group/name - [cache]/dead_timeout
+#hashclient_dead_timeout = 60
 
-# Global toggle for enforcing the OpenSSL FIPS mode. This feature requires
-# Python support. This is available in Python 3.9 in all environments and may
-# have been backported to older Python versions on select environments. If the
-# Python executable used does not support OpenSSL FIPS mode, an exception will
-# be raised. Currently supported by ``dogpile.cache.bmemcache``,
+# DEPRECATED: Global toggle for enforcing the OpenSSL FIPS mode. This feature
+# requires Python support. This is available in Python 3.9 in all environments
+# and may have been backported to older Python versions on select environments.
+# If the Python executable used does not support OpenSSL FIPS mode, an exception
+# will be raised. Currently supported by ``dogpile.cache.bmemcache``,
 # ``dogpile.cache.pymemcache`` and ``oslo_cache.memcache_pool`` (boolean value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: FIPS_mode_set API was removed in OpenSSL 3.0.0. This option has no
+# effect now.
 #enforce_fips_mode = false
 
 
@@ -1742,6 +1747,14 @@
 # until it will be completely exhausted, before a new free host's cell will be
 # used. For more information, refer to the documentation. (boolean value)
 #packing_host_numa_cells_allocation_strategy = false
+
+#
+# Maximum number of worker threads used to run per-node
+# update_available_resource() calls in parallel during the
+# update_available_resource periodic task. For more information, refer to the
+# documentation. (integer value)
+# Minimum value: 1
+#update_resources_max_workers = 1
 
 
 [conductor]
@@ -1982,6 +1995,16 @@
 # The SQLAlchemy asyncio connection string to use to connect to the slave
 # database (string value)
 #asyncio_slave_connection = <None>
+
+# Whether or not to assume a reader context needs to guarantee it can read data
+# committed by a writer assuming replication lag is present; defaults to True.
+# When False, a reader context works the same as async_reader and will select
+# the slave database if present. When using a galera cluster, this can be set to
+# False only if you set mysql_wsrep_sync_wait to 1 (this will guarantee that the
+# reader will wait until writesets are committed).Note that this may incur a
+# performance degradation within the galera cluster. Note also that this
+# parameter has no effect if you do not set any slave_connection (boolean value)
+#synchronous_reader = true
 
 # The SQL mode to be used for MySQL sessions. This option, including the
 # default, overrides any server-set SQL mode. To use whatever SQL mode is set by
@@ -2259,14 +2282,30 @@
 # information, refer to the documentation. (boolean value)
 #restrict_isolated_hosts_to_isolated_images = true
 
-#
+# DEPRECATED:
 # Image property namespace for use in the host aggregate. For more information,
 # refer to the documentation. (string value)
+# This option is deprecated for removal since 33.0.0.
+# Its value may be silently ignored in the future.
+# Reason:
+# It no longer possible to filter on arbitrary image metadata properties.
+# Support
+# for this was removed in 12.0.0 (Liberty). As a result, this option is no
+# longer
+# useful.
 #aggregate_image_properties_isolation_namespace = <None>
 
-#
+# DEPRECATED:
 # Separator character(s) for image property namespace and name. For more
 # information, refer to the documentation. (string value)
+# This option is deprecated for removal since 33.0.0.
+# Its value may be silently ignored in the future.
+# Reason:
+# It no longer possible to filter on arbitrary image metadata properties.
+# Support
+# for this was removed in 12.0.0 (Liberty). As a result, this option is no
+# longer
+# useful.
 #aggregate_image_properties_isolation_separator = .
 
 #
@@ -2436,11 +2475,6 @@
 # From oslo.middleware
 #
 
-# DEPRECATED: The path to respond to healtcheck requests on (string value)
-# This option is deprecated for removal.
-# Its value may be silently ignored in the future.
-#path = /healthcheck
-
 # Show more detailed information as part of the response. Security note:
 # Enabling this option may expose sensitive details about the service being
 # monitored. Be sure to verify that it will not violate your security policies
@@ -2550,6 +2584,11 @@
 # disable timeout (integer value)
 # Minimum value: 0
 #serial_console_state_timeout = 10
+
+# Timeout (seconds) to wait for node VNC console state changed. Set to 0 to
+# disable timeout (not recommended in production environments) (integer value)
+# Minimum value: 0
+#vnc_console_state_timeout = 60
 
 # Case-insensitive key to limit the set of nodes that may be managed by this
 # service to the set of nodes in Ironic which have a matching conductor_group
@@ -2708,9 +2747,13 @@
 # Deprecated group/name - [key_manager]/api_class
 #backend = barbican
 
-# The type of authentication credential to create. Possible values are 'token',
-# 'password', 'keystone_token', and 'keystone_password'. Required if no context
-# is passed to the credential factory (string value)
+# The type of authentication credential to create. Required if no context is
+# passed to the credential factory (string value)
+# Possible values:
+# token - <No description provided>
+# password - <No description provided>
+# keystone_token - <No description provided>
+# keystone_password - <No description provided>
 #auth_type = <None>
 
 # Token for authentication. Required for 'token' and 'keystone_token' auth_type
@@ -2725,7 +2768,7 @@
 # auth_type (string value)
 #password = <None>
 
-# Use this endpoint to connect to Keystone (string value)
+# Use this endpoint to connect to Keystone (uri value)
 #auth_url = <None>
 
 # User ID for authentication. Optional for 'keystone_token' and
@@ -3006,6 +3049,32 @@
 # used for key derivation (string value)
 #memcache_secret_key = <None>
 
+# (Optional) Global toggle for TLS usage when comunicating with the caching
+# servers (boolean value)
+#memcache_tls_enabled = false
+
+# (Optional) Path to a file of concatenated CA certificates in PEM format
+# necessary to establish the caching server's authenticity. If tls_enabled is
+# False, this option is ignored (string value)
+#memcache_tls_cafile = <None>
+
+# (Optional) Path to a single file in PEM format containing the client's
+# certificate as well as any number of CA certificates needed to establish the
+# certificate's authenticity. This file is only required when client side
+# authentication is necessary. If tls_enabled is False, this option is ignored
+# (string value)
+#memcache_tls_certfile = <None>
+
+# (Optional) Path to a single file containing the client's private key in.
+# Otherwhise the private key will be taken from the file specified in
+# tls_certfile. If tls_enabled is False, this option is ignored (string value)
+#memcache_tls_keyfile = <None>
+
+# (Optional) Set the available ciphers for sockets created with the TLS context.
+# It should be a string in the OpenSSL cipher list format. If not specified, all
+# OpenSSL enabled ciphers will be available (string value)
+#memcache_tls_allowed_ciphers = <None>
+
 # (Optional) Number of seconds memcached server is considered dead before it is
 # tried again (integer value)
 #memcache_pool_dead_retry = 300
@@ -3052,11 +3121,13 @@
 # check (list value)
 #service_token_roles = service
 
-# For backwards compatibility reasons we must let valid service tokens pass that
-# don't pass the service_token_roles check as valid. Setting this true will
-# become the default in a future release and should be enabled if possible
-# (boolean value)
-#service_token_roles_required = false
+# When set to True, service tokens must contain a role from the
+# service_token_roles list to be considered valid. This prevents end-user tokens
+# from being used as service tokens and ensures proper service-to-service
+# authentication. Setting this to False is NOT RECOMMENDED as it allows any
+# valid token to be used as a service token, which can bypass access-rule checks
+# and weaken composite-auth protections (boolean value)
+#service_token_roles_required = true
 
 # The name or type of the service as it appears in the service catalog. This is
 # used to validate tokens that have restricted access rules (string value)
@@ -3208,6 +3279,11 @@
 # Minimum value: 0
 # Note: This option can be changed without restarting.
 #live_migration_completion_timeout = 800
+
+#
+# Number of parallel connections to QEMU during live migrations. For more
+# information, refer to the documentation. (integer value)
+#live_migration_parallel_connections = 1
 
 #
 # This option will be used to determine what action will be taken against a
@@ -3371,11 +3447,17 @@
 # Minimum value: 0
 #file_backed_memory = 0
 
-#
+# DEPRECATED:
 # Maximum number of guests with encrypted memory which can run
 # concurrently on this compute host. For more information, refer to the
 # documentation. (integer value)
 # Minimum value: 0
+# This option is deprecated for removal since 32.0.0.
+# Its value may be silently ignored in the future.
+# Reason:
+# This option is effective for only SEV and has no effect for SEV-ES. Libvirt
+# is capable to present maximum number of SEV guests and one of SEV-ES guests
+# since 8.0.0 and this option is no longer necessary.
 #num_memory_encrypted_guests = <None>
 
 #
@@ -3476,6 +3558,12 @@
 # ignore - <No description provided>
 # unmap - <No description provided>
 #hw_disk_discard = <None>
+
+# CPU time process limit in seconds for qemu-img (integer value)
+#images_cpu_time_limit = 30
+
+# Address space process limit in gigabytes for qemu-img (integer value)
+#images_address_space_limit = 1
 
 #
 # Method used to wipe ephemeral disks when they are deleted. Only takes effect
@@ -3738,6 +3826,22 @@
 # Group that swtpm binary runs as. For more information, refer to the
 # documentation. (string value)
 #swtpm_group = tss
+
+#
+# The list of TPM security policies supported by this compute host. If a value
+# is
+# absent, it is not supported by this host, and any instance that requests it
+# will not be scheduled on this host. For more information, refer to the
+# documentation. (list value)
+#supported_tpm_secret_security = user,host,deployment
+
+#
+# With the NFS, FC, and iSCSI Cinder volume backends, Nova explicitly sets AIO
+# mode ``io=native`` in the Libvirt guest XML. Operators may set this option to
+# True in order to defer AIO mode selection to QEMU if forcing ``io=native`` is
+# not desired.
+#  (boolean value)
+#use_default_aio_mode_for_volumes = false
 
 # Use libvirt to manage CPU cores performance (boolean value)
 #cpu_power_management = false
@@ -4161,8 +4265,7 @@
 
 # Number of attempts for the multipath device to be ready for I/O after it was
 # created. Readiness is checked with ``multipath -C``. See related
-# ``wait_mpath_device_interval`` config option. Default value is 4 (integer
-# value)
+# ``wait_mpath_device_interval`` config option (integer value)
 # Minimum value: 1
 #wait_mpath_device_attempts = 4
 
@@ -4170,7 +4273,7 @@
 # attempts is set in ``wait_mpath_device_attempts``. Time in seconds to wait for
 # each retry is ``base ^ attempt * interval``, so for 4 attempts (1 attempt 3
 # retries) and 1 second interval will yield: 2, 4 and 8 seconds. Note that there
-# is no wait before first attempt. Default value is 1 (integer value)
+# is no wait before first attempt (integer value)
 # Minimum value: 1
 #wait_mpath_device_interval = 1
 
@@ -4313,7 +4416,7 @@
 # internalURL - <No description provided>
 # admin - <No description provided>
 # adminURL - <No description provided>
-#endpoint_interface = publicURL
+#endpoint_interface = public
 
 # PEM encoded Certificate Authority to use when verifying HTTPs connections
 # (string value)
@@ -4586,11 +4689,15 @@
 # verification (boolean value)
 #ssl_enforce_hostname_verification = false
 
-# Global toggle for enforcing the OpenSSL FIPS mode. This feature requires
-# Python support. This is available in Python 3.9 in all environments and may
-# have been backported to older Python versions on select environments. If the
-# Python executable used does not support OpenSSL FIPS mode, an exception will
-# be raised (boolean value)
+# DEPRECATED: Global toggle for enforcing the OpenSSL FIPS mode. This feature
+# requires Python support. This is available in Python 3.9 in all environments
+# and may have been backported to older Python versions on select environments.
+# If the Python executable used does not support OpenSSL FIPS mode, an exception
+# will be raised (boolean value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: FIPS_mode_set API was removed in OpenSSL 3.0.0. This option has no
+# effect now.
 #ssl_enforce_fips_mode = false
 
 # DEPRECATED: (DEPRECATED) It is recommend not to use this option anymore. Run
@@ -4689,7 +4796,6 @@
 # length it can put memory pressure on a cluster. This option can limit the
 # number of messages in the quorum queue. Used only when rabbit_quorum_queue is
 # enabled, Default 0 which means dont set a limit (integer value)
-# Deprecated group/name - [oslo_messaging_rabbit]/rabbit_quroum_max_memory_length
 #rabbit_quorum_max_memory_length = 0
 
 # By default all messages are maintained in memory if a quorum queue grows in
@@ -4697,7 +4803,6 @@
 # number of memory bytes used by the quorum queue. Used only when
 # rabbit_quorum_queue is enabled, Default 0 which means dont set a limit
 # (integer value)
-# Deprecated group/name - [oslo_messaging_rabbit]/rabbit_quroum_max_memory_bytes
 #rabbit_quorum_max_memory_bytes = 0
 
 # Positive integer representing duration in seconds for queue TTL (x-expires).
@@ -4773,9 +4878,7 @@
 # From oslo.middleware
 #
 
-# The maximum body size for each  request, in bytes (integer value)
-# Deprecated group/name - [DEFAULT]/osapi_max_request_body_size
-# Deprecated group/name - [DEFAULT]/max_request_body_size
+# The maximum body size for each request, in bytes (integer value)
 #max_request_body_size = 114688
 
 # Whether the application is behind a proxy or not. This determines if the
@@ -5088,6 +5191,10 @@
 # oslo_privsep.daemon (string value)
 #logger_name = oslo_privsep.daemon
 
+# Print the exception traceback happened in the daemon in the client logger
+# (boolean value)
+#log_daemon_traceback = false
+
 
 [profiler]
 
@@ -5310,25 +5417,6 @@
 # Specify a list of resources to require or ignore registered limits. For more
 # information, refer to the documentation. (list value)
 #unified_limits_resource_list = servers
-
-
-[remote_debug]
-
-#
-# From nova.conf
-#
-
-#
-# Debug host (IP or name) to connect to. For more information, refer to the
-# documentation. (host address value)
-#host = <None>
-
-#
-# Debug port to connect to. For more information, refer to the documentation.
-# (port value)
-# Minimum value: 0
-# Maximum value: 65535
-#port = <None>
 
 
 [scheduler]
@@ -5724,23 +5812,28 @@
 # AppRole secret_id for authentication with vault (string value)
 #approle_secret_id = <None>
 
-# Mountpoint of KV store in Vault to use, for example: secret (string value)
+# Mountpoint of KV store in Vault to use (string value)
 #kv_mountpoint = secret
 
 # Path relative to root of KV store in Vault to use (string value)
 #kv_path = <None>
 
-# Version of KV store in Vault to use, for example: 2 (integer value)
+# Version of KV store in Vault to use (integer value)
+# Possible values:
+# 1 - <No description provided>
+# 2 - <No description provided>
 #kv_version = 2
 
-# Use this endpoint to connect to Vault, for example: "http://127.0.0.1:8200"
-# (string value)
+# Use this endpoint to connect to Vault (uri value)
 #vault_url = http://127.0.0.1:8200
 
 # Absolute path to ca cert file (string value)
 #ssl_ca_crt_file = <None>
 
-# SSL Enabled/Disabled (boolean value)
+# DEPRECATED: SSL Enabled/Disabled (boolean value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: This option has no effect.
 #use_ssl = false
 
 # Vault Namespace to use for all requests to Vault. Vault Namespaces feature is
@@ -6260,20 +6353,6 @@
 #api_paste_config = api-paste.ini
 
 # DEPRECATED:
-# It represents a python format string that is used as the template to generate
-# log lines. The following values can be formatted into it: client_ip,
-# date_time, request_line, status_code, body_length, wall_seconds. For more
-# information, refer to the documentation. (string value)
-# This option is deprecated for removal since 16.0.0.
-# Its value may be silently ignored in the future.
-# Reason:
-# This option only works when running nova-api under eventlet, and
-# encodes very eventlet specific pieces of information. Starting in Pike
-# the preferred model for running nova-api is under uwsgi or apache
-# mod_wsgi.
-#wsgi_log_format = %(client_ip)s "%(request_line)s" status: %(status_code)s len: %(body_length)s time: %(wall_seconds).7f
-
-# DEPRECATED:
 # This option specifies the HTTP header used to determine the protocol scheme
 # for the original request, even if it was removed by a SSL terminating proxy.
 # For more information, refer to the documentation. (string value)
@@ -6283,66 +6362,6 @@
 # The functionality of this parameter is duplicate of the http_proxy_to_wsgi
 # middleware of oslo.middleware and will be completely replaced.
 #secure_proxy_ssl_header = <None>
-
-#
-# This option allows setting path to the CA certificate file that should be used
-# to verify connecting clients. For more information, refer to the
-# documentation. (string value)
-#ssl_ca_file = <None>
-
-#
-# This option allows setting path to the SSL certificate of API server. For more
-# information, refer to the documentation. (string value)
-#ssl_cert_file = <None>
-
-#
-# This option specifies the path to the file where SSL private key of API
-# server is stored when SSL is in effect. For more information, refer to the
-# documentation. (string value)
-#ssl_key_file = <None>
-
-#
-# This option sets the value of TCP_KEEPIDLE in seconds for each server socket.
-# It specifies the duration of time to keep connection active. TCP generates a
-# KEEPALIVE transmission for an application that requests to keep connection
-# active. Not supported on OS X. For more information, refer to the
-# documentation. (integer value)
-# Minimum value: 0
-#tcp_keepidle = 600
-
-#
-# This option specifies the size of the pool of greenthreads used by wsgi.
-# It is possible to limit the number of concurrent connections using this
-# option.
-#  (integer value)
-# Minimum value: 0
-# Deprecated group/name - [DEFAULT]/wsgi_default_pool_size
-#default_pool_size = 1000
-
-#
-# This option specifies the maximum line size of message headers to be accepted.
-# max_header_line may need to be increased when using large tokens (typically
-# those generated by the Keystone v3 API with big service catalogs). For more
-# information, refer to the documentation. (integer value)
-# Minimum value: 0
-#max_header_line = 16384
-
-#
-# This option allows using the same TCP connection to send and receive multiple
-# HTTP requests/responses, as opposed to opening a new one for every single
-# request/response pair. HTTP keep-alive indicates HTTP connection reuse. For
-# more information, refer to the documentation. (boolean value)
-# Deprecated group/name - [DEFAULT]/wsgi_keep_alive
-#keep_alive = true
-
-#
-# This option specifies the timeout for client connections' socket operations.
-# If an incoming connection is idle for this number of seconds it will be
-# closed. It indicates timeout on individual read/writes on the socket
-# connection. To wait forever set to 0.
-#  (integer value)
-# Minimum value: 0
-#client_socket_timeout = 900
 
 
 [zvm]

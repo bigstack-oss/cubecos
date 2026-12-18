@@ -35,17 +35,6 @@
 # Deprecated group/name - [DEFAULT]/logdir
 #log_dir = <None>
 
-# DEPRECATED: Uses logging handler designed to watch file system. When log file
-# is moved or removed this handler will open a new log file with specified path
-# instantaneously. It makes sense only if log_file option is specified and Linux
-# platform is used. This option is ignored if log_config_append is set. (boolean
-# value)
-# This option is deprecated for removal.
-# Its value may be silently ignored in the future.
-# Reason: This function is known to have bene broken for long time, and depends
-# on the unmaintained library
-#watch_log_file = false
-
 # Use syslog for logging. Existing syslog format is DEPRECATED and will be
 # changed later to honor RFC5424. This option is ignored if log_config_append is
 # set. (boolean value)
@@ -126,7 +115,7 @@
 
 # List of package logging levels in logger=LEVEL pairs. This option is ignored
 # if log_config_append is set. (list value)
-#default_log_levels = amqp=WARN,amqplib=WARN,boto=WARN,qpid=WARN,sqlalchemy=WARN,suds=INFO,oslo.messaging=INFO,oslo_messaging=INFO,iso8601=WARN,requests.packages.urllib3.connectionpool=WARN,urllib3.connectionpool=WARN,websocket=WARN,requests.packages.urllib3.util.retry=WARN,urllib3.util.retry=WARN,keystonemiddleware=WARN,routes.middleware=WARN,stevedore=WARN,taskflow=WARN,keystoneauth=WARN,oslo.cache=INFO,oslo_policy=INFO,dogpile.core.dogpile=INFO
+#default_log_levels = amqp=WARN,boto=WARN,sqlalchemy=WARN,suds=INFO,oslo.messaging=INFO,oslo_messaging=INFO,iso8601=WARN,requests.packages.urllib3.connectionpool=WARN,urllib3.connectionpool=WARN,websocket=WARN,requests.packages.urllib3.util.retry=WARN,urllib3.util.retry=WARN,keystonemiddleware=WARN,routes.middleware=WARN,stevedore=WARN,taskflow=WARN,keystoneauth=WARN,oslo.cache=INFO,oslo_policy=INFO,dogpile.core.dogpile=INFO
 
 # Enables or disables publication of error events. (boolean value)
 #publish_errors = false
@@ -346,6 +335,32 @@
 # used for key derivation. (string value)
 #memcache_secret_key = <None>
 
+# (Optional) Global toggle for TLS usage when comunicating with the caching
+# servers. (boolean value)
+#memcache_tls_enabled = false
+
+# (Optional) Path to a file of concatenated CA certificates in PEM format
+# necessary to establish the caching server's authenticity. If tls_enabled is
+# False, this option is ignored. (string value)
+#memcache_tls_cafile = <None>
+
+# (Optional) Path to a single file in PEM format containing the client's
+# certificate as well as any number of CA certificates needed to establish the
+# certificate's authenticity. This file is only required when client side
+# authentication is necessary. If tls_enabled is False, this option is ignored.
+# (string value)
+#memcache_tls_certfile = <None>
+
+# (Optional) Path to a single file containing the client's private key in.
+# Otherwhise the private key will be taken from the file specified in
+# tls_certfile. If tls_enabled is False, this option is ignored. (string value)
+#memcache_tls_keyfile = <None>
+
+# (Optional) Set the available ciphers for sockets created with the TLS context.
+# It should be a string in the OpenSSL cipher list format. If not specified, all
+# OpenSSL enabled ciphers will be available. (string value)
+#memcache_tls_allowed_ciphers = <None>
+
 # (Optional) Number of seconds memcached server is considered dead before it is
 # tried again. (integer value)
 #memcache_pool_dead_retry = 300
@@ -392,11 +407,13 @@
 # check. (list value)
 #service_token_roles = service
 
-# For backwards compatibility reasons we must let valid service tokens pass that
-# don't pass the service_token_roles check as valid. Setting this true will
-# become the default in a future release and should be enabled if possible.
-# (boolean value)
-#service_token_roles_required = false
+# When set to True, service tokens must contain a role from the
+# service_token_roles list to be considered valid. This prevents end-user tokens
+# from being used as service tokens and ensures proper service-to-service
+# authentication. Setting this to False is NOT RECOMMENDED as it allows any
+# valid token to be used as a service token, which can bypass access-rule checks
+# and weaken composite-auth protections. (boolean value)
+#service_token_roles_required = true
 
 # The name or type of the service as it appears in the service catalog. This is
 # used to validate tokens that have restricted access rules. (string value)
@@ -818,3 +835,69 @@
 # Set service name prefix to OTLP exporters.
 #  (string value)
 #service_name_prefix = <None>
+
+
+[workarounds]
+#
+# A collection of workarounds used to mitigate bugs or issues found under
+# certain conditions. These should only be enabled in exceptional circumstances.
+# All options are linked against bug IDs, where more information on the issue
+# can
+# be found.
+
+#
+# From placement.conf
+#
+
+#
+# Enable optimization of allocation candidate generation for wide provider
+# trees.
+#
+# As reported in `bug #2126751`_ in the situation where many similar child
+# provider is defined under the same root provider, placement's allocation
+# candidate generation algorithm scales poorly. This config option enables
+# certain optimizations that help decrease the time it takes to generate the
+# GET /allocation_candidates response for queries requesting multiple resources
+# from those child providers.
+#
+# For example if a compute has 8 or more child resource providers providing one
+# resource each (e.g. 8 individual PGPU) and a VM requests 8 or more such
+# resources each in independent request groups then without this optimization
+# enabled the GET /allocation_candidates query takes too long to compute and
+# the scheduling will fail.
+#
+# Setting the ``[placement]max_allocation_candidates``
+# config option to a small number (e.g. 100) can help to a certain degree but
+# alone cannot solve the problem when the number of devices available or the
+# number of requested devices increases.
+#
+# **When to enable:** If you have at least 8 child resource providers within a
+# tree providing inventory of the same resource class. And you are trying
+# to support VMs with more than 4 such resources.
+# E.g.:
+#
+# * Nova's PCI in Placement feature is enabled and you have at least 8 PCI
+#   devices with the same product_id in a single compute and you are using
+#   flavors requesting more than 4 such devices.
+#
+# * Nova's GPU support is enabled and you have at least 8 GPUs per compute node
+#   while requesting more than 4 per VM.
+#
+# **When not to enable:** If you have a flat resource provider tree, i.e. all
+# resources reported on the root provider. Or if your flavors are not requesting
+# more than 4 PCI or GPU resources of the same type.
+#
+# Related options:
+#
+# * ``[placement]max_allocation_candidates``: If you need to enable the
+#   this optimization then you are also in a situation where you want to set
+#   ``max_allocation_candidates`` to a number not more than 1000.
+# * ``[placement]allocation_candidates_generation_strategy``: If you use
+#   ``max_allocation_candidates`` then it is suggested to configure
+#   ``allocation_candidates_generation_strategy`` to ``breadth-first`` which
+# will
+#   return candidates balanced across available compute nodes.
+#
+# .. _bug #2126751: https://bugs.launchpad.net/placement/+bug/2126751
+#  (boolean value)
+#optimize_for_wide_provider_trees = false
