@@ -297,16 +297,22 @@ os_neutron_agent_remove()
     done
 }
 
+# neutron-server is a uWSGI master whose children are the API workers; the ini's processes
+# is the worker count, and api_workers in neutron.conf still sizes the RPC workers
 os_neutron_worker_scale()
 {
     is_control_node || return 0
 
-    for CPU in $(for P in `pgrep -f "neutron-server.*api worker"` ; do ! systemctl status neutron-server --no-pager | grep -q $P || ps --no-headers -p $P -o %cpu 2>/dev/null ; done) ; do
+    local master=$(systemctl show -p MainPID --value neutron-server)
+    [ "${master:-0}" -gt 0 ] || return 0
+
+    for CPU in $(for P in $(pgrep -P $master) ; do ps --no-headers -p $P -o %cpu 2>/dev/null ; done) ; do
         if [ -n $CPU -a ${CPU%.*} -ge 90 ] ; then
             eval $(grep api_workers /etc/neutron/neutron.conf | sed "s/ //g")
             local TH=$(echo "$(cat /proc/cpuinfo | grep processor | wc -l) / 2" | bc)
             if [ $((api_workers++)) -le $TH ] ; then
                 sed -i "s/^api_workers.*/api_workers = $api_workers/" /etc/neutron/neutron.conf
+                sed -i "s/^processes = .*/processes = $api_workers/" /etc/neutron/neutron-api-uwsgi.ini
                 systemctl restart neutron-server
                 break
             fi
