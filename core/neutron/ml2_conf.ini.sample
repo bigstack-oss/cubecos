@@ -35,17 +35,6 @@
 # Deprecated group/name - [DEFAULT]/logdir
 #log_dir = <None>
 
-# DEPRECATED: Uses logging handler designed to watch file system. When log file
-# is moved or removed this handler will open a new log file with specified path
-# instantaneously. It makes sense only if log_file option is specified and
-# Linux platform is used. This option is ignored if log_config_append is set.
-# (boolean value)
-# This option is deprecated for removal.
-# Its value may be silently ignored in the future.
-# Reason: This function is known to have bene broken for long time, and depends
-# on the unmaintained library
-#watch_log_file = false
-
 # Use syslog for logging. Existing syslog format is DEPRECATED and will be
 # changed later to honor RFC5424. This option is ignored if log_config_append
 # is set. (boolean value)
@@ -127,7 +116,7 @@
 
 # List of package logging levels in logger=LEVEL pairs. This option is ignored
 # if log_config_append is set. (list value)
-#default_log_levels = amqp=WARN,amqplib=WARN,boto=WARN,qpid=WARN,sqlalchemy=WARN,suds=INFO,oslo.messaging=INFO,oslo_messaging=INFO,iso8601=WARN,requests.packages.urllib3.connectionpool=WARN,urllib3.connectionpool=WARN,websocket=WARN,requests.packages.urllib3.util.retry=WARN,urllib3.util.retry=WARN,keystonemiddleware=WARN,routes.middleware=WARN,stevedore=WARN,taskflow=WARN,keystoneauth=WARN,oslo.cache=INFO,oslo_policy=INFO,dogpile.core.dogpile=INFO
+#default_log_levels = amqp=WARN,boto=WARN,sqlalchemy=WARN,suds=INFO,oslo.messaging=INFO,oslo_messaging=INFO,iso8601=WARN,requests.packages.urllib3.connectionpool=WARN,urllib3.connectionpool=WARN,websocket=WARN,requests.packages.urllib3.util.retry=WARN,urllib3.util.retry=WARN,keystonemiddleware=WARN,routes.middleware=WARN,stevedore=WARN,taskflow=WARN,keystoneauth=WARN,oslo.cache=INFO,oslo_policy=INFO,dogpile.core.dogpile=INFO
 
 # Enables or disables publication of error events. (boolean value)
 #publish_errors = false
@@ -172,10 +161,11 @@
 # neutron.ml2.type_drivers namespace. (list value)
 #type_drivers = local,flat,vlan,gre,vxlan,geneve
 
-# Ordered list of network_types to allocate as tenant networks. The default
+# Ordered list of network_types to allocate as project networks. The default
 # value 'local' is useful for single-box testing but provides no connectivity
 # between hosts. (list value)
-#tenant_network_types = local
+# Deprecated group/name - [ml2]/tenant_network_types
+#project_network_types = local
 
 # An ordered list of networking mechanism driver entrypoints to be loaded from
 # the neutron.ml2.mechanism_drivers namespace. (list value)
@@ -200,7 +190,7 @@
 # Default network type for external networks when no provider attributes are
 # specified. By default it is None, which means that if provider attributes are
 # not specified while creating external networks then they will have the same
-# type as tenant networks. Allowed values for external_network_type config
+# type as project networks. Allowed values for external_network_type config
 # option depend on the network type values configured in type_drivers config
 # option. (string value)
 #external_network_type = <None>
@@ -238,7 +228,7 @@
 #
 
 # Comma-separated list of <vni_min>:<vni_max> tuples enumerating ranges of
-# Geneve VNI IDs that are available for tenant network allocation. Note OVN
+# Geneve VNI IDs that are available for project network allocation. Note OVN
 # does not use the actual values. (list value)
 #vni_ranges =
 
@@ -257,7 +247,7 @@
 #
 
 # Comma-separated list of <tun_min>:<tun_max> tuples enumerating ranges of GRE
-# tunnel IDs that are available for tenant network allocation (list value)
+# tunnel IDs that are available for project network allocation (list value)
 #tunnel_id_ranges =
 
 
@@ -268,9 +258,9 @@
 #
 
 # List of <physical_network>:<vlan_min>:<vlan_max> or <physical_network>
-# specifying physical_network names usable for VLAN provider and tenant
+# specifying physical_network names usable for VLAN provider and project
 # networks, as well as ranges of VLAN tags on each available for allocation to
-# tenant networks. If no range is defined, the whole valid VLAN ID set [1,
+# project networks. If no range is defined, the whole valid VLAN ID set [1,
 # 4094] will be assigned. (list value)
 #network_vlan_ranges =
 
@@ -282,7 +272,7 @@
 #
 
 # Comma-separated list of <vni_min>:<vni_max> tuples enumerating ranges of
-# VXLAN VNI IDs that are available for tenant network allocation (list value)
+# VXLAN VNI IDs that are available for project network allocation (list value)
 #vni_ranges =
 
 # Multicast group for VXLAN. When configured, will enable sending all broadcast
