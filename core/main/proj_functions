@@ -1389,7 +1389,7 @@ _live_migration_repair()
             done
             ;;
         neutron)
-            cmd -c $HEX_SDK stale_api_check_repair neutron-server 9696 neutron-server server 0
+            # no stale_api_check_repair: neutron-server runs under uWSGI too (health_neutron_check)
             if [ $($OPENSTACK network agent list -f value -c ID -c Alive 2>/dev/null | grep -v -i true | wc -l) -ge 1 ] ; then
                 $OPENSTACK network agent list -f json -c ID -c Alive | jq -r ".[] | select(.Alive == false).ID" | xargs -i $OPENSTACK network agent delete {}
                 cmd -c "timeout $SRVLTO systemctl restart neutron-server neutron-ovn-metadata-agent neutron-ovn-vpn-agent"

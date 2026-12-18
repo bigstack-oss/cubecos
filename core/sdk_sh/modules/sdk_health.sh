@@ -2895,7 +2895,8 @@ _health_neutron_missing_agents()   # <agent list lines> <compute hosts...>
 
 health_neutron_check()
 {
-    stale_api_check_repair neutron-server 9696 neutron-server server
+    # No stale_api_check_repair for neutron-server any more, as for nova-api: the API runs
+    # under uWSGI, where a queue on 9696 can be requests waiting their turn
 
     local service_stats="$($OPENSTACK network agent list -f value -c Binary -c Alive -c Host 2>/dev/null)"
     local metadata_up=$(echo "$service_stats" | grep neutron-ovn-metadata-agent | grep -i True | wc -l )

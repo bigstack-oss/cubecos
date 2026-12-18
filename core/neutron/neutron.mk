@@ -53,10 +53,10 @@ ROOTFS_DNF_DL_FROM += $(CBS_DL_HOST)/kojifiles/packages/openstack-network-script
 # IPv6 prefix delegation and the dibbler filters from rootwrap.filters.
 ROOTFS_DNF += dnsmasq dnsmasq-utils radvd conntrack-tools keepalived haproxy ipset iputils iproute-tc libreswan sudo
 
-NEUTRON_SRCDIR := $(ROOTDIR)$(OPENSTACK_HOME_DIR)/lib/python$(PYTHON_VER)/site-packages/neutron
-NEUTRON_PATCHDIR := $(COREDIR)/neutron/$(OPENSTACK_RELEASE)_patch
-NEUTRON_VPNAAS_SRCDIR := $(ROOTDIR)$(OPENSTACK_HOME_DIR)/lib/python$(PYTHON_VER)/site-packages/neutron_vpnaas
-NEUTRON_VPNAAS_PATCHDIR := $(COREDIR)/neutron/$(OPENSTACK_RELEASE)_vpnaas_patch
+NEUTRON_SRCDIR := $(ROOTDIR)$(NEXT_OPENSTACK_HOME_DIR)/lib/python$(NEXT_PYTHON_VER)/site-packages/neutron
+NEUTRON_PATCHDIR := $(COREDIR)/neutron/$(NEXT_OPENSTACK_RELEASE)_patch
+NEUTRON_VPNAAS_SRCDIR := $(ROOTDIR)$(NEXT_OPENSTACK_HOME_DIR)/lib/python$(NEXT_PYTHON_VER)/site-packages/neutron_vpnaas
+NEUTRON_VPNAAS_PATCHDIR := $(COREDIR)/neutron/$(NEXT_OPENSTACK_RELEASE)_vpnaas_patch
 NEUTRON_CONFDIR := $(ROOTDIR)/etc/neutron
 
 OVN_PATCHDIR := $(COREDIR)/neutron/ovn_patch/$(HEX_DIST)
@@ -68,23 +68,18 @@ OVN_PATCHDIR := $(COREDIR)/neutron/ovn_patch/$(HEX_DIST)
 # version was whatever the branch tip was on build day.
 NEUTRON_VPNAAS_DASHBOARD_VER := 12.0.0
 
-# neutron runs out of the epoxy venv, not the caracal one it shared with the rest of
-# the 2024.1 services. neutron 26.0.6 is the newest 2025.1 release, and neutron-vpnaas
-# 26.0.0 and networking-baremetal 6.5.0 the only 2025.1 releases of theirs. None of
-# them can be installed beside manila/heat: neutron 26.0.6 requires os-ken 3.0
-# and ovsdbapp 2.11, and neutron-vpnaas 26.0.0 neutron-lib 3.18, where the caracal venv
-# held 2.8.2, 2.6.1 and 3.11.1 -- and openstack-heat resolved neutron-lib out of that
-# venv too. So all three move into /opt/openstack-epoxy, the same shape as their
-# caracal hop (#628), one release on, with keystone (#657), glance (#656), cinder
-# (#655) and nova with placement (#653) as the venv's other occupants. Resolved against
-# os-epoxy-pip-upper-constraints.txt they add ten packages there -- the same ten they
-# added to the caracal venv -- and change no version those services already hold.
+# neutron runs out of the gazpacho venv, not the epoxy one it shared with the 2025.1
+# services still there -- the same shape as its caracal (#628) and epoxy (#654) hops,
+# one release on. neutron 28.0.2 is the newest 2026.1 release, neutron-vpnaas 28.0.0
+# the only one, and networking-baremetal 7.3.0 the newest of the series. Resolved
+# against os-gazpacho-pip-upper-constraints.txt they change no version the venv
+# already holds.
 #
 # The /usr/bin/neutron-* symlinks, and ironic.mk's /usr/bin/ironic-neutron-agent, are
 # the only thing outside this venv that has to follow: the service units,
 # config_neutron.cpp and hex_sdk reach neutron through them.
 #
-# networking-baremetal has to be pinned rather than left to resolve: the epoxy
+# networking-baremetal has to be pinned rather than left to resolve: the gazpacho
 # constraints file does not carry it, so an unqualified name resolves to whatever is
 # newest on PyPI.
 #
@@ -102,22 +97,22 @@ NEUTRON_VPNAAS_DASHBOARD_VER := 12.0.0
 #   kafka://
 # python-memcached: config_neutron.cpp writes [keystone_authtoken] memcached_servers,
 #   which keystonemiddleware serves through memcache
-# keystone.mk, glance.mk, cinder.mk and nova.mk install all three into this venv too,
-# but a dependency nothing asks for is one that disappears silently -- in the caracal
-# venv neutron only ever had them because other components named them.
+# A dependency nothing asks for is one that disappears silently -- in the caracal venv
+# neutron only ever had them because other components named them.
 #
 # neutron-vpnaas comes from PyPI, as it has since the caracal hop retired the
-# bigstack-oss fork. 2025.1 also took upstream most of the libreswan 4.x adaptation that
-# hop had to carry, so $(NEUTRON_VPNAAS_PATCHDIR) is down to the detailed-logging
-# option libreswan 4 renamed and the ipsec config-update fix; see the note there.
+# bigstack-oss fork. 2025.1 took upstream most of the libreswan 4.x adaptation that
+# hop had to carry, and 28.0.0 the ipsec config-update fix, so
+# $(NEUTRON_VPNAAS_PATCHDIR) is down to the detailed-logging option libreswan 4
+# renamed; see the note there.
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)chroot $(ROOTDIR) bash -c "source $(OPENSTACK_HOME_DIR)/bin/activate && \
-		$(OPENSTACK_PIP_INSTALL) -c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
-		neutron==26.0.6 \
-		neutron-vpnaas==26.0.0 \
-		networking-baremetal==6.5.0 \
+	$(Q)chroot $(ROOTDIR) bash -c "source $(NEXT_OPENSTACK_HOME_DIR)/bin/activate && \
+		$(NEXT_OPENSTACK_PIP_INSTALL) -c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+		neutron==28.0.2 \
+		neutron-vpnaas==28.0.0 \
+		networking-baremetal==7.3.0 \
 		PyMySQL \
 		\"oslo.messaging[kafka]\" \
 		python-memcached"
@@ -130,40 +125,41 @@ rootfs_install::
 	$(Q)# openstack CLI instead. neutron 2025.1 removed three more console scripts and
 	$(Q)# they are gone from this list with them: neutron-linuxbridge-agent and
 	$(Q)# neutron-linuxbridge-cleanup (the linuxbridge ML2 driver) and neutron-pd-notify
-	$(Q)# (dibbler prefix delegation). Its two new ones, neutron-ovn-maintenance-worker
-	$(Q)# and neutron-periodic-workers, are the separate processes a uWSGI-served API
-	$(Q)# needs; the eventlet neutron-server cube runs still starts both kinds of worker
-	$(Q)# itself, so they are not linked.
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/neutron-api /usr/bin/neutron-api
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/neutron-db-manage /usr/bin/neutron-db-manage
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/neutron-dhcp-agent /usr/bin/neutron-dhcp-agent
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/neutron-ipset-cleanup /usr/bin/neutron-ipset-cleanup
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/neutron-keepalived-state-change /usr/bin/neutron-keepalived-state-change
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/neutron-l3-agent /usr/bin/neutron-l3-agent
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/neutron-macvtap-agent /usr/bin/neutron-macvtap-agent
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/neutron-metadata-agent /usr/bin/neutron-metadata-agent
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/neutron-metering-agent /usr/bin/neutron-metering-agent
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/neutron-netns-cleanup /usr/bin/neutron-netns-cleanup
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/neutron-openvswitch-agent /usr/bin/neutron-openvswitch-agent
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/neutron-ovn-agent /usr/bin/neutron-ovn-agent
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/neutron-ovn-db-sync-util /usr/bin/neutron-ovn-db-sync-util
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/neutron-ovn-metadata-agent /usr/bin/neutron-ovn-metadata-agent
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/neutron-ovn-migration-mtu /usr/bin/neutron-ovn-migration-mtu
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/neutron-ovs-cleanup /usr/bin/neutron-ovs-cleanup
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/neutron-remove-duplicated-port-bindings /usr/bin/neutron-remove-duplicated-port-bindings
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/neutron-rootwrap /usr/bin/neutron-rootwrap
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/neutron-rootwrap-daemon /usr/bin/neutron-rootwrap-daemon
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/neutron-rpc-server /usr/bin/neutron-rpc-server
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/neutron-sanitize-port-binding-profile-allocation /usr/bin/neutron-sanitize-port-binding-profile-allocation
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/neutron-sanitize-port-mac-addresses /usr/bin/neutron-sanitize-port-mac-addresses
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/neutron-sanity-check /usr/bin/neutron-sanity-check
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/neutron-server /usr/bin/neutron-server
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/neutron-sriov-nic-agent /usr/bin/neutron-sriov-nic-agent
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/neutron-status /usr/bin/neutron-status
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/neutron-usage-audit /usr/bin/neutron-usage-audit
+	$(Q)# (dibbler prefix delegation). neutron 2026.1 removed neutron-server and
+	$(Q)# neutron-api with the eventlet API server: neutron-server.service runs the API
+	$(Q)# under uWSGI, and neutron-rpc-server, neutron-periodic-workers and
+	$(Q)# neutron-ovn-maintenance-worker, which that server used to start itself, run
+	$(Q)# as units of their own.
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/neutron-db-manage /usr/bin/neutron-db-manage
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/neutron-dhcp-agent /usr/bin/neutron-dhcp-agent
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/neutron-ipset-cleanup /usr/bin/neutron-ipset-cleanup
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/neutron-keepalived-state-change /usr/bin/neutron-keepalived-state-change
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/neutron-l3-agent /usr/bin/neutron-l3-agent
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/neutron-macvtap-agent /usr/bin/neutron-macvtap-agent
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/neutron-metadata-agent /usr/bin/neutron-metadata-agent
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/neutron-metering-agent /usr/bin/neutron-metering-agent
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/neutron-netns-cleanup /usr/bin/neutron-netns-cleanup
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/neutron-openvswitch-agent /usr/bin/neutron-openvswitch-agent
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/neutron-ovn-agent /usr/bin/neutron-ovn-agent
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/neutron-ovn-db-sync-util /usr/bin/neutron-ovn-db-sync-util
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/neutron-ovn-maintenance-worker /usr/bin/neutron-ovn-maintenance-worker
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/neutron-ovn-metadata-agent /usr/bin/neutron-ovn-metadata-agent
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/neutron-ovn-migration-mtu /usr/bin/neutron-ovn-migration-mtu
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/neutron-ovs-cleanup /usr/bin/neutron-ovs-cleanup
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/neutron-periodic-workers /usr/bin/neutron-periodic-workers
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/neutron-remove-duplicated-port-bindings /usr/bin/neutron-remove-duplicated-port-bindings
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/neutron-rootwrap /usr/bin/neutron-rootwrap
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/neutron-rootwrap-daemon /usr/bin/neutron-rootwrap-daemon
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/neutron-rpc-server /usr/bin/neutron-rpc-server
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/neutron-sanitize-port-binding-profile-allocation /usr/bin/neutron-sanitize-port-binding-profile-allocation
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/neutron-sanitize-port-mac-addresses /usr/bin/neutron-sanitize-port-mac-addresses
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/neutron-sanity-check /usr/bin/neutron-sanity-check
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/neutron-sriov-nic-agent /usr/bin/neutron-sriov-nic-agent
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/neutron-status /usr/bin/neutron-status
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/neutron-usage-audit /usr/bin/neutron-usage-audit
 	$(Q)# for neutron-vpnaas
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/neutron-ovn-vpn-agent /usr/bin/neutron-ovn-vpn-agent
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/neutron-vpn-netns-wrapper /usr/bin/neutron-vpn-netns-wrapper
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/neutron-ovn-vpn-agent /usr/bin/neutron-ovn-vpn-agent
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/neutron-vpn-netns-wrapper /usr/bin/neutron-vpn-netns-wrapper
 
 # prepare the build directory and configuration templates
 rootfs_install::
@@ -217,7 +213,10 @@ rootfs_install::
 	$(Q)cp -f $(COREDIR)/neutron/neutron-ovn-metadata-agent.service $(ROOTDIR)/tmp/neutron/
 	$(Q)cp -f $(COREDIR)/neutron/neutron-ovs-cleanup.service $(ROOTDIR)/tmp/neutron/
 	$(Q)cp -f $(COREDIR)/neutron/neutron-rpc-server.service $(ROOTDIR)/tmp/neutron/
+	$(Q)cp -f $(COREDIR)/neutron/neutron-periodic-workers.service $(ROOTDIR)/tmp/neutron/
+	$(Q)cp -f $(COREDIR)/neutron/neutron-ovn-maintenance-worker.service $(ROOTDIR)/tmp/neutron/
 	$(Q)cp -f $(COREDIR)/neutron/neutron-server.service $(ROOTDIR)/tmp/neutron/
+	$(Q)cp -f $(COREDIR)/neutron/neutron-api-uwsgi.ini.in $(ROOTDIR)/tmp/neutron/
 	$(Q)cp -f $(COREDIR)/neutron/neutron-sriov-nic-agent.service $(ROOTDIR)/tmp/neutron/
 	$(Q)cp -f $(COREDIR)/neutron/neutron-enable-bridge-firewall.sh $(ROOTDIR)/tmp/neutron/
 
@@ -228,19 +227,19 @@ rootfs_install::
 	$(Q)# data the neutron wheel already installs under the venv prefix through its
 	$(Q)# setup.cfg data_files, and all three are byte-identical to what the tree used
 	$(Q)# to carry -- so they are installed from there rather than kept as a second
-	$(Q)# copy that only moves when someone remembers to re-copy it. (26.0.6's
-	$(Q)# rootwrap.filters differs from 24.2.2's by the removed dibbler filters and an
-	$(Q)# added conntrackd one; the other two are unchanged.) Ordering is safe:
+	$(Q)# copy that only moves when someone remembers to re-copy it. (28.0.2's three are
+	$(Q)# byte-identical to 26.0.6's.) Ordering is safe:
 	$(Q)# the pip install that creates the venv is an earlier rootfs_install:: block in
 	$(Q)# this file, and double-colon rules run in definition order.
-	$(Q)chroot $(ROOTDIR) install -p -D -m 644 $(OPENSTACK_HOME_DIR)/etc/neutron/rootwrap.d/rootwrap.filters /usr/share/neutron/rootwrap/rootwrap.filters
+	$(Q)chroot $(ROOTDIR) install -p -D -m 644 $(NEXT_OPENSTACK_HOME_DIR)/etc/neutron/rootwrap.d/rootwrap.filters /usr/share/neutron/rootwrap/rootwrap.filters
 	$(Q)# install base configurations
 	$(Q)chroot $(ROOTDIR) install -d -m 755 /etc/neutron
-	$(Q)chroot $(ROOTDIR) install -p -D -m 640 $(OPENSTACK_HOME_DIR)/etc/neutron/api-paste.ini /etc/neutron/api-paste.ini
-	$(Q)chroot $(ROOTDIR) install -p -D -m 644 $(OPENSTACK_HOME_DIR)/etc/neutron/rootwrap.conf /etc/neutron/rootwrap.conf
+	$(Q)chroot $(ROOTDIR) install -p -D -m 640 $(NEXT_OPENSTACK_HOME_DIR)/etc/neutron/api-paste.ini /etc/neutron/api-paste.ini
+	$(Q)chroot $(ROOTDIR) install -p -D -m 644 $(NEXT_OPENSTACK_HOME_DIR)/etc/neutron/rootwrap.conf /etc/neutron/rootwrap.conf
 	$(Q)chroot $(ROOTDIR) install -d -m 755 /etc/neutron/plugins/ml2
 	$(Q)chroot $(ROOTDIR) cp -f /tmp/neutron/neutron.conf.sample /etc/neutron/neutron.conf
 	$(Q)chroot $(ROOTDIR) cp -f /tmp/neutron/ovn.ini.sample /etc/neutron/ovn.ini
+	$(Q)chroot $(ROOTDIR) install -p -D -m 640 /tmp/neutron/neutron-api-uwsgi.ini.in /etc/neutron/neutron-api-uwsgi.ini.in
 	$(Q)chroot $(ROOTDIR) cp -f /tmp/neutron/dhcp_agent.ini.sample /etc/neutron/dhcp_agent.ini
 	$(Q)chroot $(ROOTDIR) cp -f /tmp/neutron/l3_agent.ini.sample /etc/neutron/l3_agent.ini
 	$(Q)chroot $(ROOTDIR) cp -f /tmp/neutron/metadata_agent.ini.sample /etc/neutron/metadata_agent.ini
@@ -270,6 +269,8 @@ rootfs_install::
 	$(Q)chroot $(ROOTDIR) install -p -D -m 644 /tmp/neutron/neutron-ovn-metadata-agent.service /usr/lib/systemd/system/neutron-ovn-metadata-agent.service
 	$(Q)chroot $(ROOTDIR) install -p -D -m 644 /tmp/neutron/neutron-ovs-cleanup.service /usr/lib/systemd/system/neutron-ovs-cleanup.service
 	$(Q)chroot $(ROOTDIR) install -p -D -m 644 /tmp/neutron/neutron-rpc-server.service /usr/lib/systemd/system/neutron-rpc-server.service
+	$(Q)chroot $(ROOTDIR) install -p -D -m 644 /tmp/neutron/neutron-periodic-workers.service /usr/lib/systemd/system/neutron-periodic-workers.service
+	$(Q)chroot $(ROOTDIR) install -p -D -m 644 /tmp/neutron/neutron-ovn-maintenance-worker.service /usr/lib/systemd/system/neutron-ovn-maintenance-worker.service
 	$(Q)chroot $(ROOTDIR) install -p -D -m 644 /tmp/neutron/neutron-server.service /usr/lib/systemd/system/neutron-server.service
 	$(Q)chroot $(ROOTDIR) install -p -D -m 644 /tmp/neutron/neutron-sriov-nic-agent.service /usr/lib/systemd/system/neutron-sriov-nic-agent.service
 	$(Q)# for the backward compatibility
@@ -293,6 +294,8 @@ rootfs_install::
 	$(Q)chroot $(ROOTDIR) mkdir -p /etc/neutron/conf.d/common
 	$(Q)chroot $(ROOTDIR) mkdir -p /etc/neutron/conf.d/neutron-server
 	$(Q)chroot $(ROOTDIR) mkdir -p /etc/neutron/conf.d/neutron-rpc-server
+	$(Q)chroot $(ROOTDIR) mkdir -p /etc/neutron/conf.d/neutron-periodic-workers
+	$(Q)chroot $(ROOTDIR) mkdir -p /etc/neutron/conf.d/neutron-ovn-maintenance-worker
 	$(Q)chroot $(ROOTDIR) mkdir -p /etc/neutron/conf.d/neutron-ovs-cleanup
 	$(Q)chroot $(ROOTDIR) mkdir -p /etc/neutron/conf.d/neutron-netns-cleanup
 	$(Q)chroot $(ROOTDIR) mkdir -p /etc/neutron/conf.d/neutron-macvtap-agent
@@ -320,6 +323,7 @@ rootfs_install::
 	$(Q)chroot $(ROOTDIR) chmod 0640 /etc/neutron/neutron.conf
 	$(Q)chroot $(ROOTDIR) chown root:neutron /etc/neutron/ovn.ini
 	$(Q)chroot $(ROOTDIR) chmod 0640 /etc/neutron/ovn.ini
+	$(Q)chroot $(ROOTDIR) chown root:neutron /etc/neutron/neutron-api-uwsgi.ini.in
 	$(Q)chroot $(ROOTDIR) chown neutron:neutron /var/lib/neutron
 	$(Q)chroot $(ROOTDIR) chmod 0755 /var/lib/neutron
 	$(Q)chroot $(ROOTDIR) chown neutron:neutron /var/log/neutron
@@ -371,24 +375,18 @@ rootfs_install::
 	$(Q)chroot $(ROOTDIR) ln -sf /usr/sbin/cube-ovndb-servers /usr/lib/ocf/resource.d/ovn/ovndb-servers
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/neutron/ovn-northd-compat.conf ./etc/systemd/system/ovn-northd.service.d/
 
-# Carried changes sit beside the pristine upstream .orig they were made from, either as a
-# whole module or as a reviewable <rel>.py.patch:
+# Carried changes are reviewable <rel>.py.patch files beside the pristine upstream .orig
+# they were made from:
 # - plugins/ml2/drivers/ovn/agent/neutron_agent.py: an agent whose chassis record has no
 #   hostname reports '-' as its host instead of raising AttributeError.
-# - plugins/ml2/drivers/ovn/mech_driver/ovsdb/impl_idl_ovn.py: 26.0.4's, i.e. 26.0.6's
-#   with d039edc05f (bug 2158611) reverted. That change gives the RPC workers IDLs that
-#   process no OVN events, and neutron-vpnaas hooks its VPN agent into the OVN agent
-#   cache only through one of those events; the RPC worker then finds no VPN agent on
-#   any host, get_vpn_services_on_host answers nothing, and every IPsec site connection
-#   stays PENDING_CREATE. Drop it once upstream stops depending on the event there.
+# - plugins/ml2/drivers/ovn/mech_driver/ovsdb/impl_idl_ovn.py: d039edc05f (bug 2158611)
+#   reverted. That change gives the RPC workers IDLs that process no OVN events, and
+#   neutron-vpnaas hooks its VPN agent into the OVN agent cache only through one of
+#   those events; the RPC worker then finds no VPN agent on any host,
+#   get_vpn_services_on_host answers nothing, and every IPsec site connection stays
+#   PENDING_CREATE. Drop it once upstream stops depending on the event there.
 # - neutron-vpnaas' libreswan_ipsec.py: libreswan 4.x renamed pluto's detailed-logging
 #   option, and config_neutron.cpp turns detailed logging on.
-# - neutron-vpnaas' ipsec.py.patch: upstream 5fbd2cad7 and its follow-up eab0f4e69 (bug
-#   2127166, 28.0.0, not backported to 2025.1). sync() looked the RPC router dict up by
-#   router_id instead of id, so a router whose pluto already ran never got its
-#   ipsec.conf rewritten: disabling a site connection left the tunnel up, and a
-#   connection added to that router stayed PENDING_CREATE. The follow-up keeps the dict
-#   out of self.routers, where report_status expects a RouterInfo.
 # - *.py.patch for common/ovn/constants.py, plugins/ml2/plugin.py and the ovn mech_driver,
 #   maintenance, ovn_client and ovsdb_monitor modules: upstream c65c18a6d2 (bug 2144312),
 #   keeps OVN virtual ports (Octavia VIPs) unbound so failover re-parents them.
@@ -421,7 +419,7 @@ rootfs_install::
 rootfs_install::
 	$(Q)chroot $(ROOTDIR) ln -sf /etc/neutron/neutron_vpnaas.conf /usr/share/neutron/server/neutron_vpnaas.conf
 	$(Q)# Note: The netns wrapper symlink target is updated to the venv bin path
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/neutron-vpn-netns-wrapper /usr/sbin/neutron-vpn-netns-wrapper
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/neutron-vpn-netns-wrapper /usr/sbin/neutron-vpn-netns-wrapper
 	$(Q)$(INSTALL_DATA) -f $(ROOTDIR) $(COREDIR)/neutron/neutron_vpnaas.conf ./etc/neutron/neutron_vpnaas.conf.def
 	$(Q)$(INSTALL_DATA) -f $(ROOTDIR) $(COREDIR)/neutron/vpn_agent.ini ./etc/neutron/vpn_agent.ini.def
 	$(Q)# vpnaas.filters is the one filter file that stays carried: the neutron-vpnaas

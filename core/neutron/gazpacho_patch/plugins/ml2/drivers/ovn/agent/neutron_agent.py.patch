@@ -1,0 +1,11 @@
+--- plugins/ml2/drivers/ovn/agent/neutron_agent.py
++++ plugins/ml2/drivers/ovn/agent/neutron_agent.py
+@@ -76,7 +76,7 @@
+     def as_dict(self):
+         return {
+             'binary': self.binary,
+-            'host': self.chassis.hostname,
++            'host': self.chassis.hostname if hasattr(self.chassis, 'hostname') else '-',
+             'heartbeat_timestamp': timeutils.normalize_time(
+                 self.updated_at.replace(microsecond=0)),
+             'availability_zone': ', '.join(

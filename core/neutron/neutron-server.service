@@ -1,16 +1,29 @@
 [Unit]
 Description=OpenStack Neutron Server
 After=syslog.target network.target
+# The API server below no longer starts neutron's other workers itself. Starting it
+# starts them too, and their PartOf= takes them down and up with it, so hex_config and
+# hex_sdk keep handling neutron-server as one service
+Wants=neutron-rpc-server.service neutron-periodic-workers.service neutron-ovn-maintenance-worker.service
 
 [Service]
 Type=notify
-User=neutron
-ExecStart=/usr/bin/neutron-server --config-file /usr/share/neutron/neutron-dist.conf --config-dir /usr/share/neutron/server --config-file /etc/neutron/neutron.conf --config-file /etc/neutron/plugin.ini --config-dir /etc/neutron/conf.d/common --config-dir /etc/neutron/conf.d/neutron-server --log-file /var/log/neutron/server.log
-PrivateTmp=true
 NotifyAccess=all
-KillMode=process
-Restart=on-failure
-TimeoutStartSec=0
+User=neutron
+# neutron 28 removed the eventlet API server and the neutron-server console script;
+# /etc/neutron/neutron-api-uwsgi.ini is rendered by config_neutron.cpp from
+# neutron-api-uwsgi.ini.in. The gazpacho venv's uwsgi, by full path, as in
+# core/heat/openstack-heat-api.service
+ExecStart=/opt/openstack-gazpacho/bin/uwsgi --ini /etc/neutron/neutron-api-uwsgi.ini
+PrivateTmp=true
+Restart=always
+# need-app in neutron-api-uwsgi.ini ends the instance while the database is not up yet;
+# the default 100ms would run into systemd's start limit before it is
+RestartSec=5s
+# Signal only the uWSGI master on stop; it shuts its workers down itself. See
+# core/nova/openstack-placement-api.service for the worker deadlock the default
+# control-group mode causes under uWSGI.
+KillMode=mixed
 
 [Install]
 WantedBy=multi-user.target
