@@ -28,7 +28,7 @@
 # all - <No description provided>
 #metadata_proxy_socket_mode = deduce
 
-# Number of separate worker processes for metadata server (defaults to 0 when
+# Number of separate worker threads for metadata server (defaults to 0 when
 # used with ML2/OVN and half of the number of CPUs with other backend drivers)
 # (integer value)
 #
@@ -39,6 +39,7 @@
 
 # Number of backlog requests to configure the metadata server socket with
 # (integer value)
+# Minimum value: 1
 #metadata_backlog = 4096
 
 # Certificate Authority public key (CA cert) file for ssl (string value)
@@ -109,17 +110,6 @@
 # is ignored if log_config_append is set. (string value)
 # Deprecated group/name - [DEFAULT]/logdir
 #log_dir = <None>
-
-# DEPRECATED: Uses logging handler designed to watch file system. When log file
-# is moved or removed this handler will open a new log file with specified path
-# instantaneously. It makes sense only if log_file option is specified and
-# Linux platform is used. This option is ignored if log_config_append is set.
-# (boolean value)
-# This option is deprecated for removal.
-# Its value may be silently ignored in the future.
-# Reason: This function is known to have bene broken for long time, and depends
-# on the unmaintained library
-#watch_log_file = false
 
 # Use syslog for logging. Existing syslog format is DEPRECATED and will be
 # changed later to honor RFC5424. This option is ignored if log_config_append
@@ -202,7 +192,7 @@
 
 # List of package logging levels in logger=LEVEL pairs. This option is ignored
 # if log_config_append is set. (list value)
-#default_log_levels = amqp=WARN,amqplib=WARN,boto=WARN,qpid=WARN,sqlalchemy=WARN,suds=INFO,oslo.messaging=INFO,oslo_messaging=INFO,iso8601=WARN,requests.packages.urllib3.connectionpool=WARN,urllib3.connectionpool=WARN,websocket=WARN,requests.packages.urllib3.util.retry=WARN,urllib3.util.retry=WARN,keystonemiddleware=WARN,routes.middleware=WARN,stevedore=WARN,taskflow=WARN,keystoneauth=WARN,oslo.cache=INFO,oslo_policy=INFO,dogpile.core.dogpile=INFO
+#default_log_levels = amqp=WARN,boto=WARN,sqlalchemy=WARN,suds=INFO,oslo.messaging=INFO,oslo_messaging=INFO,iso8601=WARN,requests.packages.urllib3.connectionpool=WARN,urllib3.connectionpool=WARN,websocket=WARN,requests.packages.urllib3.util.retry=WARN,urllib3.util.retry=WARN,keystonemiddleware=WARN,routes.middleware=WARN,stevedore=WARN,taskflow=WARN,keystoneauth=WARN,oslo.cache=INFO,oslo_policy=INFO,dogpile.core.dogpile=INFO
 
 # Enables or disables publication of error events. (boolean value)
 #publish_errors = false
@@ -235,6 +225,16 @@
 
 # Enables or disables fatal status of deprecations. (boolean value)
 #fatal_deprecations = false
+
+
+[agent]
+
+#
+# From neutron.ml2.ovn.agent
+#
+
+# Extensions list to use (list value)
+#extensions =
 
 
 [metadata_rate_limiting]
@@ -323,7 +323,7 @@
 
 # The probe interval for the OVSDB session, in milliseconds. If this is zero,
 # it disables the connection keepalive feature. If non-zero the value will be
-# forced to at least 1000 milliseconds. Defaults to 60 seconds. (integer value)
+# forced to at least 1000 milliseconds. (integer value)
 # Minimum value: 0
 #ovsdb_probe_interval = 60000
 
@@ -406,23 +406,12 @@
 # See the ovn-nb(5) man page for available options. (dict value)
 #ovn_dhcp6_global_options =
 
-# DEPRECATED: Configure OVN to emit "need to frag" packets in case of MTU
-# mismatches.
-# You may have to disable this option if you are running an old host kernel
-# (version < 5.2). You may check the output of the following command:
-# ovs-appctl -t ovs-vswitchd dpif/show-dp-features br-int | grep "Check pkt
-# length action". (boolean value)
-# This option is deprecated for removal since 2025.1.
-# Its value may be silently ignored in the future.
-# Reason: The option is useful only on very old Linux kernels (version < 5.2).
-#ovn_emit_need_to_frag = true
-
 # Disable OVN's built-in DHCP for baremetal ports (VNIC type "baremetal"). This
 # allows operators to plug their own DHCP server of choice for PXE booting
 # baremetal nodes. OVN 23.06.0 and newer also supports baremetal ``PXE`` based
 # provisioning over IPv6. If an older version of OVN is used for baremetal
 # provisioning over IPv6 this option should be set to "True" and neutron-dhcp-
-# agent should be used instead. Defaults to "False". (boolean value)
+# agent should be used instead. (boolean value)
 #disable_ovn_dhcp_for_baremetal_ports = false
 
 # If enabled it will allow localnet ports to learn MAC addresses and store them
@@ -430,11 +419,10 @@
 # port security is disabled. It requires OVN 22.09 or newer. (boolean value)
 #localnet_learn_fdb = false
 
-# The number of seconds to keep FDB entries in the OVN DB. The value defaults
-# to 0, which means disabled. This is supported by OVN >= 23.09. (integer
-# value)
+# The number of seconds to keep FDB entries in the OVN DB. A value of 0 means
+# disabled. This is supported by OVN >= 23.09. (integer value)
 # Minimum value: 0
-#fdb_age_threshold = 0
+#fdb_age_threshold = 300
 
 # The number of seconds to keep MAC_Binding entries in the OVN DB. 0 to disable
 # aging. (integer value)
@@ -449,8 +437,8 @@
 #broadcast_arps_to_all_routers = true
 
 # Whether to configure SNAT for all nested subnets connected to the router
-# through any other routers, similar to the default ML2/OVS behavior. Defaults
-# to "False". (boolean value)
+# through any other routers, similar to the default ML2/OVS behavior. (boolean
+# value)
 #ovn_router_indirect_snat = false
 
 # Activation strategy to use for live migration. (string value)
@@ -459,6 +447,49 @@
 # migrated port after migration is complete.
 # '' - A migrated port is immediately activated on the destination host.
 #live_migration_activation_strategy = rarp
+
+# If enabled, the floating IP NAT rules will be stateless, instead of using the
+# conntrack OVN actions. This strategy is faster in some environments, like for
+# example DPDK deployments. (boolean value)
+#stateless_nat_enabled = false
+
+# DEPRECATED: If enabled, os-vif will create the TAP devices for ports. This
+# controls the ``ovs_create_tap`` parameter in the vif-details dictionary.
+# (boolean value)
+# This option is deprecated for removal since 2026.1.
+# Its value may be silently ignored in the future.
+# Reason: This flag was added for backwards compatibility during the
+# development of the functionality in Nova (LP#2069718
+#ovs_create_tap = false
+
+# HA chassis group failover strategy. Determines how aggressively OVN fails
+# over to a new chassis when the current one becomes unavailable. Supported
+# values: normal,aggressive,conservative,manual (string value)
+# Possible values:
+# normal - <No description provided>
+# aggressive - <No description provided>
+# conservative - <No description provided>
+# manual - <No description provided>
+#ha_failover_strategy = normal
+
+# BFD minimum RX interval in milliseconds. This sets the minimum interval
+# between BFD control packets received by the local system. This option will
+# apply only if "ha_failover_strategy=manual" (integer value)
+# Minimum value: 1
+#bfd_min_rx = 1000
+
+# BFD minimum TX interval in milliseconds. This sets the minimum interval
+# between BFD control packets sent by the local system. This option will apply
+# only if "ha_failover_strategy=manual" (integer value)
+# Minimum value: 1
+#bfd_min_tx = 100
+
+# BFD detection multiplier. The number of BFD control packets that must be
+# missed in a row before the session is declared down. This option will apply
+# only if "ha_failover_strategy=manual" (integer value)
+# Minimum value: 1
+# Maximum value: 255
+#bfd_mult = 3
 
 
 [ovs]
