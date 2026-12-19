@@ -12,6 +12,8 @@ Description=CubeCOS AI Advisor agent
 Documentation=https://github.com/bigstack-oss/cube-advisor-agent
 After=network-online.target
 Wants=network-online.target
+# Not enrolled (or unenrolled): a start is skipped, not a restart loop.
+ConditionPathExists=/etc/cube/advisor-agent/agent.crt
 
 [Service]
 Type=simple
