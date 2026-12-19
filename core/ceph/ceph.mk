@@ -16,7 +16,10 @@
 # the /mnt/cephfs mount and ceph-csi's krbd and cephfs mounts -- need a kernel whose libceph has
 # aes256k, 7.0 or later, so the keys move only once every node runs one (jail.ubi9.dockerfile's
 # kernel), after the whole cluster has been upgraded. Tracked on #677.
-CEPH_VERSION:=-20.2.5-1.el9s
+#
+# -2 is the SIG's rebuild against EPEL's thrift0.25 and libarrow 9.0.0-17. -1 linked
+# libthrift-0.15.0.so, which EPEL's thrift0.25 obsoletes, so it held libarrow at 9.0.0-15.
+CEPH_VERSION:=-20.2.5-2.el9s
 # The Storage SIG signs centos-ceph-tentacle and centos-nfs-ganesha-5, which ceph and nfs-ganesha come
 # from. installdnf checks every rpm against the keys the components pin (core/heavyfs/Makefile).
 GPGKEY_DNF += $(COREDIR)/ceph/RPM-GPG-KEY-CentOS-SIG-Storage 74129C0B173B071A3775951AD4A2E50BE451E5B5
