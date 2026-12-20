@@ -33,6 +33,10 @@ lazy-apps = true
 need-app = true
 # SIGTERM means reload to uWSGI otherwise
 die-on-term = true
+# die-on-term alone kills a worker that is still answering, and its client gets an empty
+# reply. With this the master lets the request finish first, until the unit's
+# TimeoutStopSec runs out
+hook-master-start = unix_signal:15 gracefully_kill_them_all
 
 # uWSGI's default request block is 4096 bytes (see core/nova/placement-uwsgi.ini)
 buffer-size = 65535
