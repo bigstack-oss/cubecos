@@ -1,6 +1,18 @@
 --- plugins/ml2/drivers/ovn/mech_driver/mech_driver.py
 +++ plugins/ml2/drivers/ovn/mech_driver/mech_driver.py
-@@ -1258,32 +1258,7 @@
+@@ -404,6 +404,11 @@
+         created_at = n_utils.ts_to_datetime(self.start_time)
+         ovn_hash_ring_db.remove_nodes_from_host(
+             context, self.hash_ring_group, created_at=created_at)
++        # Cube: a worker uWSGI respawns after a SIGKILL has the same node_uuid
++        # (group, host, worker id) and the same start time as the dead one,
++        # so the call above keeps the dead worker's row and add_node hits its
++        # primary key, retried until the worker gives up without serving.
++        ovn_hash_ring_db.remove_node_by_uuid(context, self.node_uuid)
+         ovn_hash_ring_db.add_node(
+             context, self.hash_ring_group, self.node_uuid,
+             created_at=created_at)
+@@ -1258,32 +1263,7 @@
                  context.set_binding(segment_to_bind[api.ID], vif_type,
                                      vif_details)
                  break
