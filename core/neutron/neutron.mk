@@ -395,6 +395,10 @@ rootfs_install::
 # - mech_driver.py.patch also has _init_hash_ring remove the worker's own hash ring row
 #   before adding it: a uWSGI worker respawned after SIGKILL comes back with the same
 #   node uuid and created_at, and the insert would hit the duplicate key.
+# - neutron-vpnaas' services/vpn/ovn/agent_monitor.py: watch_agent_events also puts the
+#   VPN agents already in Chassis_Private into the agent cache, so a VPN agent syncing
+#   right after neutron-server starts is still found, rather than having its services
+#   torn down.
 rootfs_install::
 	$(Q)set -e; for p in $$(find $(NEUTRON_PATCHDIR) -name '*.py.patch' 2>/dev/null | sort); do \
 		rel=$${p#$(NEUTRON_PATCHDIR)/}; tgt=$(NEUTRON_SRCDIR)/$${rel%.patch}; \

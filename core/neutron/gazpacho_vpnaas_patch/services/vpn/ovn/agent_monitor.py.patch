@@ -1,0 +1,15 @@
+--- services/vpn/ovn/agent_monitor.py
++++ services/vpn/ovn/agent_monitor.py
+@@ -82,3 +82,12 @@
+             if isinstance(idl, ovsdb_monitor.OvnSbIdl):
+                 idl.notify_handler.watch_event(
+                     ChassisVPNAgentWriteEvent(idl.driver))
++                # Cube: this runs after the IDL has loaded Chassis_Private, so
++                # the event above only sees later changes. Until a VPN agent's
++                # sb_cfg next moves, this worker does not know it, answers its
++                # sync with no VPN services, and the agent tears them down.
++                # neutron's own agents are watched from IDL creation instead.
++                for row in list(idl.tables['Chassis_Private'].rows.values()):
++                    if ChassisVPNAgentWriteEvent.agent_id(row):
++                        neutron_agent.AgentCache().update(
++                            constants.AGENT_TYPE_VPN, row, clear_down=True)
