@@ -392,6 +392,9 @@ rootfs_install::
 #   keeps OVN virtual ports (Octavia VIPs) unbound so failover re-parents them.
 # - maintenance.py.patch also adds reconcile_port_status_up: sets compute ports up
 #   that OVN reports up but neutron left DOWN (dropped LSP-up events).
+# - mech_driver.py.patch also has _init_hash_ring remove the worker's own hash ring row
+#   before adding it: a uWSGI worker respawned after SIGKILL comes back with the same
+#   node uuid and created_at, and the insert would hit the duplicate key.
 rootfs_install::
 	$(Q)set -e; for p in $$(find $(NEUTRON_PATCHDIR) -name '*.py.patch' 2>/dev/null | sort); do \
 		rel=$${p#$(NEUTRON_PATCHDIR)/}; tgt=$(NEUTRON_SRCDIR)/$${rel%.patch}; \
