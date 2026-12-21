@@ -141,7 +141,10 @@
     },
     {
       "columns": [],
-      "datasource": "influxdb-telegraf",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "P43CA22E17D0F9596"
+      },
       "fieldConfig": {
         "defaults": {},
         "overrides": []
@@ -191,7 +194,7 @@
           "dateFormat": "YYYY-MM-DD HH:mm:ss",
           "decimals": 2,
           "mappingType": 1,
-          "pattern": "mean",
+          "pattern": "Value",
           "thresholds": [
             "100",
             "1000"
@@ -220,42 +223,14 @@
       ],
       "targets": [
         {
-          "groupBy": [
-            {
-              "params": [
-                "ip"
-              ],
-              "type": "tag"
-            }
-          ],
-          "measurement": "vm.health",
-          "orderByTime": "ASC",
-          "policy": "def",
-          "query": "SELECT ip,mean(\"resp\") FROM \"def\".\"vm.health\" WHERE (\"id\" =~ /^$UUID$/) AND $timeFilter GROUP BY time($__interval) fill(null)",
-          "rawQuery": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
+          "expr": "avg by (ip) (avg_over_time(vm_health_resp{id=\"$UUID\"}[$__range]))",
           "refId": "A",
-          "resultFormat": "table",
-          "select": [
-            [
-              {
-                "params": [
-                  "resp"
-                ],
-                "type": "field"
-              },
-              {
-                "params": [],
-                "type": "mean"
-              }
-            ]
-          ],
-          "tags": [
-            {
-              "key": "id",
-              "operator": "=~",
-              "value": "/^$UUID$/"
-            }
-          ]
+          "format": "table",
+          "instant": true
         }
       ],
       "timeFrom": null,
@@ -1070,7 +1045,10 @@
           "bars": false,
           "dashLength": 10,
           "dashes": false,
-          "datasource": "influxdb-telegraf",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
           "fieldConfig": {
             "defaults": {},
             "overrides": []
@@ -1112,54 +1090,13 @@
           "steppedLine": false,
           "targets": [
             {
-              "alias": "[[tag_name]]",
-              "groupBy": [
-                {
-                  "params": [
-                    "$__interval"
-                  ],
-                  "type": "time"
-                },
-                {
-                  "params": [
-                    "name"
-                  ],
-                  "type": "tag"
-                },
-                {
-                  "params": [
-                    "linear"
-                  ],
-                  "type": "fill"
-                }
-              ],
-              "measurement": "gpu.vm",
-              "orderByTime": "ASC",
-              "policy": "default",
-              "queryType": "randomWalk",
-              "refId": "A",
-              "resultFormat": "time_series",
-              "select": [
-                [
-                  {
-                    "params": [
-                      "util_gpu"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "mean"
-                  }
-                ]
-              ],
-              "tags": [
-                {
-                  "key": "vm_uuid",
-                  "operator": "=~",
-                  "value": "/^$UUID$/"
-                }
-              ]
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "avg by (name) (gpu_vm_util_gpu{vm_uuid=\"$UUID\"})",
+              "legendFormat": "{{name}}",
+              "refId": "A"
             }
           ],
           "thresholds": [],
@@ -1210,7 +1147,10 @@
           "bars": false,
           "dashLength": 10,
           "dashes": false,
-          "datasource": "influxdb-telegraf",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
           "fieldConfig": {
             "defaults": {},
             "overrides": []
@@ -1252,105 +1192,22 @@
           "steppedLine": false,
           "targets": [
             {
-              "alias": "[[tag_name]]: Total",
-              "groupBy": [
-                {
-                  "params": [
-                    "$__interval"
-                  ],
-                  "type": "time"
-                },
-                {
-                  "params": [
-                    "name"
-                  ],
-                  "type": "tag"
-                },
-                {
-                  "params": [
-                    "linear"
-                  ],
-                  "type": "fill"
-                }
-              ],
-              "measurement": "gpu.vm",
-              "orderByTime": "ASC",
-              "policy": "default",
-              "queryType": "randomWalk",
-              "refId": "A",
-              "resultFormat": "time_series",
-              "select": [
-                [
-                  {
-                    "params": [
-                      "mem_total"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "mean"
-                  }
-                ]
-              ],
-              "tags": [
-                {
-                  "key": "vm_uuid",
-                  "operator": "=~",
-                  "value": "/^$UUID$/"
-                }
-              ]
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "avg by (name) (gpu_vm_mem_total{vm_uuid=\"$UUID\"})",
+              "legendFormat": "{{name}}: Total",
+              "refId": "A"
             },
             {
-              "alias": "[[tag_name]]: Used",
-              "groupBy": [
-                {
-                  "params": [
-                    "$__interval"
-                  ],
-                  "type": "time"
-                },
-                {
-                  "params": [
-                    "name"
-                  ],
-                  "type": "tag"
-                },
-                {
-                  "params": [
-                    "0"
-                  ],
-                  "type": "fill"
-                }
-              ],
-              "hide": false,
-              "measurement": "gpu.vm",
-              "orderByTime": "ASC",
-              "policy": "default",
-              "queryType": "randomWalk",
-              "refId": "B",
-              "resultFormat": "time_series",
-              "select": [
-                [
-                  {
-                    "params": [
-                      "mem_used"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "mean"
-                  }
-                ]
-              ],
-              "tags": [
-                {
-                  "key": "vm_uuid",
-                  "operator": "=~",
-                  "value": "/^$UUID$/"
-                }
-              ]
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "avg by (name) (gpu_vm_mem_used{vm_uuid=\"$UUID\"})",
+              "legendFormat": "{{name}}: Used",
+              "refId": "B"
             }
           ],
           "thresholds": [],
@@ -1402,7 +1259,10 @@
           "bars": false,
           "dashLength": 10,
           "dashes": false,
-          "datasource": "influxdb-telegraf",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
           "fieldConfig": {
             "defaults": {},
             "overrides": []
@@ -1444,54 +1304,13 @@
           "steppedLine": false,
           "targets": [
             {
-              "alias": "[[tag_name]]",
-              "groupBy": [
-                {
-                  "params": [
-                    "$__interval"
-                  ],
-                  "type": "time"
-                },
-                {
-                  "params": [
-                    "name"
-                  ],
-                  "type": "tag"
-                },
-                {
-                  "params": [
-                    "linear"
-                  ],
-                  "type": "fill"
-                }
-              ],
-              "measurement": "gpu.vm",
-              "orderByTime": "ASC",
-              "policy": "default",
-              "queryType": "randomWalk",
-              "refId": "A",
-              "resultFormat": "time_series",
-              "select": [
-                [
-                  {
-                    "params": [
-                      "util_encoder"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "mean"
-                  }
-                ]
-              ],
-              "tags": [
-                {
-                  "key": "vm_uuid",
-                  "operator": "=~",
-                  "value": "/^$UUID$/"
-                }
-              ]
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "avg by (name) (gpu_vm_util_encoder{vm_uuid=\"$UUID\"})",
+              "legendFormat": "{{name}}",
+              "refId": "A"
             }
           ],
           "thresholds": [],
@@ -1542,7 +1361,10 @@
           "bars": false,
           "dashLength": 10,
           "dashes": false,
-          "datasource": "influxdb-telegraf",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
           "fieldConfig": {
             "defaults": {},
             "overrides": []
@@ -1584,54 +1406,13 @@
           "steppedLine": false,
           "targets": [
             {
-              "alias": "[[tag_name]]",
-              "groupBy": [
-                {
-                  "params": [
-                    "$__interval"
-                  ],
-                  "type": "time"
-                },
-                {
-                  "params": [
-                    "name"
-                  ],
-                  "type": "tag"
-                },
-                {
-                  "params": [
-                    "linear"
-                  ],
-                  "type": "fill"
-                }
-              ],
-              "measurement": "gpu.vm",
-              "orderByTime": "ASC",
-              "policy": "default",
-              "queryType": "randomWalk",
-              "refId": "A",
-              "resultFormat": "time_series",
-              "select": [
-                [
-                  {
-                    "params": [
-                      "util_decoder"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "mean"
-                  }
-                ]
-              ],
-              "tags": [
-                {
-                  "key": "vm_uuid",
-                  "operator": "=~",
-                  "value": "/^$UUID$/"
-                }
-              ]
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "avg by (name) (gpu_vm_util_decoder{vm_uuid=\"$UUID\"})",
+              "legendFormat": "{{name}}",
+              "refId": "A"
             }
           ],
           "thresholds": [],
