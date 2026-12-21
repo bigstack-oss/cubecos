@@ -788,7 +788,12 @@ _storage_usage_textfile()
 # progress. Prints line protocol for telegraf to deliver to telegraf.def.
 storage_usage_collect()
 {
-    _storage_usage_is_vip_owner || return 0
+    # The VIP's new owner writes the textfile from now on. This node's copy would stay served
+    # beside it, and every sum over the series would count the disks twice.
+    if ! _storage_usage_is_vip_owner ; then
+        rm -f "$STORAGE_USAGE_TEXTFILE_DIR/cube_storage_usage.prom"
+        return 0
+    fi
 
     # The lock holds a pid: a run killed before it can clean up would otherwise
     # leave the directory behind and silence the sampler for good.

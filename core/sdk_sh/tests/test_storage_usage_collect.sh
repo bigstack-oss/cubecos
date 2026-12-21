@@ -25,6 +25,7 @@ for fn in _storage_usage_is_vip_owner _storage_usage_esc _storage_usage_line sto
     eval "$b"
 done
 STORAGE_USAGE_LOCK=$(mktemp -u /tmp/suclock.XXXXXX)
+STORAGE_USAGE_TEXTFILE_DIR=$(mktemp -d)
 TELEGRAF_DB=telegraf ; SRVSTO=10
 timeout(){ shift 3; "$@"; }
 
@@ -122,8 +123,12 @@ chk "skipped while locked" "$(grep -c . "$L1")" "0"
 rm -rf "$STORAGE_USAGE_LOCK" "$L1" 2>/dev/null
 
 : > "$CALLS"; pcs(){ echo " Started sky142"; }
+touch "$STORAGE_USAGE_TEXTFILE_DIR/cube_storage_usage.prom" "$STORAGE_USAGE_TEXTFILE_DIR/cube_instance_metrics.prom"
 storage_usage_collect
 chk "non-owner collects nothing" "$(grep -c . "$CALLS")" "0"
+# left behind, the old owner's samples would be served beside the new owner's
+chk "non-owner drops its old textfile only" "$(ls "$STORAGE_USAGE_TEXTFILE_DIR")" "cube_instance_metrics.prom"
+rm -rf "$STORAGE_USAGE_TEXTFILE_DIR"
 
 rm -f "$CALLS" "$LINES" "$POOLS" "$TEXTFILE"
 
