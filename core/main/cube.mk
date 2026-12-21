@@ -47,7 +47,6 @@ hex_shell_MODULES += $(PROJ_SHMODDIR)/modules/sdk_instance.sh
 hex_shell_MODULES += $(PROJ_SHMODDIR)/modules/sdk_k3s.sh
 hex_shell_MODULES += $(PROJ_SHMODDIR)/modules/sdk_kafka.sh
 hex_shell_MODULES += $(PROJ_SHMODDIR)/modules/sdk_lachesis.sh
-hex_shell_MODULES += $(PROJ_SHMODDIR)/modules/sdk_logs.sh
 hex_shell_MODULES += $(PROJ_SHMODDIR)/modules/sdk_memcache.sh
 hex_shell_MODULES += $(PROJ_SHMODDIR)/modules/sdk_migrate.sh
 hex_shell_MODULES += $(PROJ_SHMODDIR)/modules/sdk_mongodb.sh

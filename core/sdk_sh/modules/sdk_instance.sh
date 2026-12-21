@@ -383,10 +383,9 @@ function flush(   i, cnt, dev, extra, avail, unused, usable, tags, dtags, pct, r
     # domain, which is the same statement monasca made with it.
     printf "vm.host_alive_status,%s value=0 %s\n", tags, NOW
 
-    # The four per-second rates the UI reads through hex_sdk stats_topten_vm and
-    # stats_vm_chart. Pre-divided, unlike their Prometheus counterparts, because InfluxQL
-    # has no rate operator worth using -- which is the reason monasca published them this
-    # way and the reason those queries are shaped around it.
+    # The four per-second rates. Pre-divided, unlike their Prometheus counterparts, because
+    # InfluxQL has no rate operator worth using -- which is the reason monasca published them
+    # this way.
     cnt = st["block.count"] + 0
     for (i = 0; i < cnt; i++) {
         dev = st["block." i ".name"]

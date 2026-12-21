@@ -91,5 +91,4 @@ DEV_LIST=/var/appliance-db/device.lst
 
 NFS_DIR="/mnt/nfs"
 POLICY_DIR="/etc/policies"
-EVENTS_DB="events"
 TELEGRAF_DB="telegraf"
