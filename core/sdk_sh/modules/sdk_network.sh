@@ -344,6 +344,7 @@ _set_ipt_service_int()
     iptables -A $chain -p udp --dport 5353 -j DROP # drop cube-cos-api's mDNS peer discovery, except for internal nodes -- go-micro joins its group on every interface
     iptables -A $chain -p tcp --dport 9090 -j DROP # drop lachesis's metrics, except for internal nodes
     iptables -A $chain -p tcp --match multiport --dports 953,5354 -j DROP # drop named's rndc and designate-mdns (zone transfers of every zone), except for internal nodes -- only the controls use them
+    iptables -A $chain -p tcp --dport 3121 -j DROP # drop pacemaker_remoted on the compute nodes, except for internal nodes -- only the controls' remote-node connections dial it
 
     # etcd (12379 client, 12380 peer) also accepts the management subnet: a joining
     # node dials both to put itself in `cubectl node list`, and only then do the
