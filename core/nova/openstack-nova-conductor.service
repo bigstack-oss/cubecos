@@ -8,7 +8,7 @@ Type=notify
 NotifyAccess=all
 Restart=always
 User=nova
-ExecStart=/usr/bin/nova-conductor --config-file /etc/nova/nova.conf --config-dir /etc/nova/nova.d
+ExecStart=/usr/bin/nova-conductor --config-file /etc/nova/nova.conf --config-dir /etc/nova/nova.d --config-file /etc/nova/nova-no-manager-wait.conf
 # Signal only the master on stop; oslo.service's ProcessLauncher stops its workers itself.
 #
 # With the default control-group mode systemd sends SIGTERM to every worker, the
@@ -31,8 +31,8 @@ ExecStart=/usr/bin/nova-conductor --config-file /etc/nova/nova.conf --config-dir
 KillMode=mixed
 # nova 33 raises oslo.service's graceful_shutdown_timeout from 60s to 180s for every
 # nova service (nova/conf/base.py), and gives the manager 160s of it to finish what it is
-# doing. systemd's default 90s would SIGKILL the service halfway through, so the stop
-# timeout sits just above nova's own.
+# doing; nova-no-manager-wait.conf takes the 160s away here. oslo.service still ends a
+# stop that runs past graceful_shutdown_timeout, so the stop timeout sits just above it.
 TimeoutStopSec=190
 
 [Install]

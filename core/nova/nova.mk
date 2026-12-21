@@ -372,6 +372,7 @@ rootfs_install::
 
 rootfs_install::
 	$(Q)chroot $(ROOTDIR) mkdir -p /etc/nova/nova.d
+	$(Q)cp -f $(COREDIR)/nova/nova-no-manager-wait.conf $(ROOTDIR)/etc/nova/nova-no-manager-wait.conf
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/nova/placement-api-wsgi.conf.in ./etc/httpd/conf.d/
 	$(Q)cp -f $(ROOTDIR)/etc/placement/placement.conf $(ROOTDIR)/etc/placement/placement.conf.def
 	$(Q)mv $(ROOTDIR)/etc/placement/policy.json $(ROOTDIR)/etc/placement/policy.json.orig
