@@ -33,7 +33,7 @@ chk(){ # description actual expected
 }
 
 stale_api_check_repair(){ : ; }
-influx_event_health(){ : ; }
+_event_records(){ : ; }
 _health_fail_log(){ : ; }
 _ovn_metadata_stuck_hosts(){ OVN_META_STUCK="" ; return 1 ; }   # no stuck (frozen) agent
 _ovn_metadata_wait_caught_up(){ : ; }

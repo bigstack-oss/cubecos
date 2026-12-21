@@ -113,20 +113,76 @@ influx_event()
     return $rc
 }
 
+# The newest $2 events of class $1 (audit, health or system), newest first, as the JSON array cube-cos-api gives
+# the cluster's nodes. $3, as component=vip, narrows them. It asks at the VIP first, then each control: the VIP
+# check reads its own last results while the VIP is moving.
+_event_records()
+{
+    local addr="" records=""
+    source hex_tuning /etc/settings.txt cubesys.controller
+    for addr in $(shared_ip) $(echo "$CUBE_NODE_CONTROL_JSON" | jq -r '.[].ip.management') ; do
+        if records=$(curl -sf --connect-timeout 2 -m $SRVSTO -G \
+            -H "Node: $HOSTNAME" -H "Authorization: Bearer $(cat /var/run/cube-cos-api/node_token 2>/dev/null)" \
+            -d "class=$1" -d "limit=$2" ${3:+--data-urlencode "$3"} \
+            "http://$addr:8082/api/v1/datacenters/${T_cubesys_controller:-$HOSTNAME}/events/records" 2>/dev/null \
+            | jq -ce .data) && [ -n "$records" ] ; then
+            echo "$records"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# Print the events on stdin the way the influx CLI printed a query: a table, or JSON with FORMAT=json; times in
+# ns, or in RFC 3339 with VERBOSE=1. $1 is the class, $2 the columns, * for every one the events have. jq 1.6
+# holds a number as a double, too short for ns, so sed takes the quotes off the JSON ones.
+_event_print()
+{
+    local json=false
+    [ "x$FORMAT" != "xjson" ] || json=true
+    jq -r --indent 4 --arg name "$1" --arg columns "$2" --arg verbose "$VERBOSE" --argjson json $json '
+        def ns: (.[0:19] + "Z" | fromdate | tostring)
+            + ((.[19:] | ltrimstr(".") | rtrimstr("Z")) + "000000000")[0:9];
+        def row($widths): [range(length) as $i | if $i == length - 1 then .[$i]
+            else .[$i] + (" " * ($widths[$i] - (.[$i] | length)) // "") + " " end] | add;
+        (if $columns == "*" then ([.[] | keys[]] | unique) - ["time"] else $columns / "," end) as $fields
+        | (["time"] + $fields) as $header
+        | map(. as $event
+            | [if $verbose == "1" then .time elif $json then "ns:" + (.time | ns) else .time | ns end]
+            + [$fields[] | $event[.]]) as $rows
+        | if $json then
+            {results: [if $rows == [] then {} else {series: [{name: $name, columns: $header, values: $rows}]} end]}
+        elif $rows == [] then
+            empty
+        else
+            ([$header, ($header | map("-" * length))] + ($rows | map(map(. // "" | tostring)))) as $lines
+            | [range($header | length) as $i | [$lines[][$i] | length] | max] as $widths
+            | "name: \($name)", ($lines[] | row($widths))
+        end' | sed -E 's/^( +)"ns:([0-9]+)"/\1\2/'
+}
+
+# $1 class, $2 columns, $3 limit, $4 filter
+_event_show()
+{
+    local records=""
+    records=$(_event_records "$1" "$3" "$4") || return 1
+    _event_print "$1" "$2" <<<"$records"
+}
+
 influx_event_health()
 {
     local component=$1
     local limit=${2:-10}
     local tagfield="component,code,description,node,log"
 
-    [ "x$VERBOSE" != "x1" ] || tagfield="*"
+    [ "x$VERBOSE" != "x1" ] || tagfield="code,component,description,detail,log,node"
 
     if [ "x$1" = "x" ] ; then
         for component in $($HEX_SDK toggle_health_check | cut -d":" -f1) ; do
-            influx_event "select $tagfield from health where component='$component' order by desc limit $limit"
+            _event_show health "$tagfield" "$limit" "component=$component"
         done
     else
-        influx_event "select $tagfield from health where component='$component' order by desc limit $limit"
+        _event_show health "$tagfield" "$limit" "component=$component"
     fi
 
 }
@@ -152,9 +208,9 @@ influx_event_system()
     [ "x$VERBOSE" != "x1" ] || tagfield="*"
 
     if [ "x$category" = "x" ] ; then
-        influx_event "select * from system order by desc limit $limit"
+        _event_show system "*" "$limit"
     else
-        influx_event "select $tagfield from system where category='$category' order by desc limit $limit"
+        _event_show system "$tagfield" "$limit" "category=$category"
     fi
 }
 
@@ -178,8 +234,8 @@ influx_event_audit()
     [ "x$VERBOSE" != "x1" ] || tagfield="node,gusr,gcmd,gpid,pusr,pcmd,ppid,usr,cmd,pid"
 
     if [ "x$pcmd" = "x" ] ; then
-        influx_event "select $tagfield from audit order by desc limit $limit"
+        _event_show audit "$tagfield" "$limit"
     else
-        influx_event "select $tagfield from audit where pcmd='$pcmd' order by desc limit $limit"
+        _event_show audit "$tagfield" "$limit" "pcmd=$pcmd"
     fi
 }

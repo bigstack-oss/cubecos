@@ -364,7 +364,7 @@ os_instance_ha_helper()
     mountpoint -- $CEPHFS_STORE_DIR  | grep -q "is a mountpoint" || cmd "$HEX_SDK ceph_mount_cephfs"
 
     local new_notify=$($OPENSTACK notification list -f value | grep COMPUTE_HOST | head -1)
-    local old_notify=$(VERBOSE=1 FORMAT=json influx_event_health instanceha 1 | jq -r .results[].series[].values[][4])
+    local old_notify=$(_event_records health 1 component=instanceha | jq -r '.[].detail')
     local notify_id=$(echo $new_notify | cut -d" " -f1)
     local query="insert health,component=instanceha,node=$HOSTNAME,code=0 description=\"checking\""
     [ "x$old_notify" = "x$new_notify" ] || influx_event "${query},log=\"$($OPENSTACK notification show ${notify_id:-NOID} -f json)\",detail=\"$new_notify\""

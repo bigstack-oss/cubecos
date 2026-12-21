@@ -1427,7 +1427,7 @@ health_vip_check()
             if [ "$node" == "$active_host" ] ; then
                 DESCRIPTION="$ipcidr@$active_host"
                 ERR_MSG=$DESCRIPTION
-                old_vip=$(FORMAT=json VERBOSE=1 influx_event_health vip | jq -r .results[].series[].values[][4] | grep -E "^[0-9.]+/[0-9]+@[A-Za-z0-9._-]+$" | head -1)
+                old_vip=$(_event_records health 10 component=vip | jq -r '.[].detail' | grep -E "^[0-9.]+/[0-9]+@[A-Za-z0-9._-]+$" | head -1)
                 if [  "x$ipcidr" != "x" -a "x$old_vip" != "x" -a "$old_vip" != "$DESCRIPTION" -a "$HOSTNAME" == "$active_host" ] ; then
                     # in case of instanceha, repair has to happen while not all nodes are bootstrapped
                     rm -f /tmp/health_neutron_error.count
@@ -2918,7 +2918,7 @@ health_neutron_check()
     ERR_MSG+="`$OPENSTACK network agent list`\n"
     [ -z "$NEUTRON_AGENT_MISSING" ] || ERR_MSG+="$(echo "$NEUTRON_AGENT_MISSING" | awk '{print $2 " on " $1 " has no agent row"}')\n"
     ERR_LOG="journalctl -n $ERR_LOGSIZE -u neutron-server"
-    if echo $(VERBOSE=1 influx_event_health vip 1) | grep -q "vip changed" ; then
+    if _event_records health 1 component=vip | grep -q "vip changed" ; then
         ERR_CODE=1
     elif [ -z "$service_stats" ] ; then
         ERR_CODE=2
@@ -5000,7 +5000,7 @@ health_log_dump()
 {
     local component=$1
     local n_from_last=${2:-1}
-    local s3_log=$(influx_event_health ${component:-NOSUCHCOMPONENT} 2>/dev/null | grep s3 | sed -n ${n_from_last}p | grep -o "s3://log/.*")
+    local s3_log=$(_event_records health 10 "component=${component:-NOSUCHCOMPONENT}" | jq -r '.[].log' | grep -o "s3://log/.*" | sed -n ${n_from_last}p)
 
     if [ "x$s3_log" != "x" ] ; then
         $HEX_SDK os_s3_object_get admin $s3_log /tmp/$s3_log
@@ -5015,12 +5015,13 @@ health_log_detail()
     local n_from_last=${2:-1}
 
     [ $n_from_last -ge 1 ] || Error "invalid index $n_from_last"
-    local timestamp=$(VERBOSE=1 FORMAT= influx_event_health $component $n_from_last | tail -1 | awk '{print $1}')
+    local record=$(_event_records health $n_from_last "component=$component" | jq -c ".[$((n_from_last - 1))] // empty")
+    [ -n "$record" ] || return 0
     if [ "$FORMAT" = "json" ] ; then
-        influx_event "select time,detail from health where (component='$component' and time=$timestamp)"
+        _event_print health detail <<<"[$record]"
     else
-        echo -n "$(date -d @${timestamp:0:10}) - "
-        influx_event "select time,detail from health where (component='$component' and time=$timestamp)" | jq -r .results[].series[].values[][] | tr ";" "\n"
+        echo -n "$(date -d "$(jq -r .time <<<"$record")") - "
+        jq -r .detail <<<"$record" | tr ";" "\n"
     fi
 }
 

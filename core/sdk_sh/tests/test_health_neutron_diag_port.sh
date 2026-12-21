@@ -27,7 +27,7 @@ chk(){ # description actual expected
 
 # a healthy cluster, so the check reaches the dummy port
 stale_api_check_repair(){ : ; }
-influx_event_health(){ : ; }
+_event_records(){ : ; }
 _ovn_metadata_stuck_hosts(){ return 1 ; }
 _health_fail_log(){ : ; }
 HEX_SDK=hex_sdk_stub
