@@ -1,6 +1,6 @@
 --- a/pxe_filter/service.py
 +++ b/pxe_filter/service.py
-@@ -96,8 +96,10 @@
+@@ -106,8 +106,10 @@
                   if port.node_id in nodes_on_inspection]
          deny = [port.address for port in all_ports
                  if port.node_id not in nodes_on_inspection]

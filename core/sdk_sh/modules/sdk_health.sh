@@ -2750,7 +2750,7 @@ health_ironic_check()
     source $HEX_TUN $SETTINGS_TXT ironic.enabled
     source $HEX_TUN $SETTINGS_TXT ironic.deploy.server
     if [ "x$T_ironic_enabled" = "xtrue" ] ; then
-        stale_api_check_repair openstack-ironic-api 6385 ironic-api python3
+        stale_api_check_repair openstack-ironic-api 6385 ironic-api ironic-api
 
         local service_stats="$($OPENSTACK compute service list -f value -c Binary -c Host -c Status -c State 2>/dev/null)"
         local ironic_up=$(echo "$service_stats" | grep compute | grep ironic | grep -i enabled | grep -i up | wc -l )
