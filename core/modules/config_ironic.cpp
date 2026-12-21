@@ -234,8 +234,12 @@ SetupCheck()
     if (!IsControl(s_eCubeRole))
         return true;
 
+    // ironic 2026.1 requires utf8mb4. An upgrade gets there through ironic-dbsync
+    // upgrade, whose c1fd28861bb9 converts every table, but a new database is built by
+    // create_schema, which stamps the head without running it, and its tables take the
+    // database's default charset: the server's, utf8.
     if(!MysqlUtilIsDbExist("ironic")) {
-        if (!MysqlUtilRunSQL("CREATE DATABASE ironic") ||
+        if (!MysqlUtilRunSQL("CREATE DATABASE ironic CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci") ||
             !MysqlUtilRunSQL("GRANT ALL PRIVILEGES ON ironic.* TO 'ironic'@'localhost' IDENTIFIED BY 'ironic_dbpass'") ||
             !MysqlUtilRunSQL("GRANT ALL PRIVILEGES ON ironic.* TO 'ironic'@'%' IDENTIFIED BY 'ironic_dbpass'")) {
             return false;
@@ -460,11 +464,10 @@ UpdateCfg(std::string domain, std::string ironicPass)
         // to, whatever the release's default for this option.
         cfg["inspector"]["require_managed_boot"] = "false";
         // The properties ironic-inspector's default processing hooks set, by their
-        // built-in names: memory_mb (scheduler), local_gb (root_disk_selection), the
-        // boot_mode and cpu capabilities (capabilities), pci devices (pci_devices).
-        // cpu_arch comes with the default architecture hook. ironic 29.1.0 has no hook
-        // for the scheduler's cpus.
-        cfg["inspector"]["hooks"] = "$default_hooks,memory,root-device,boot-mode,cpu-capabilities,pci-devices";
+        // built-in names: memory_mb and cpus (scheduler), local_gb
+        // (root_disk_selection), the boot_mode and cpu capabilities (capabilities), pci
+        // devices (pci_devices). cpu_arch comes with the default architecture hook.
+        cfg["inspector"]["hooks"] = "$default_hooks,memory,cpus,root-device,boot-mode,cpu-capabilities,pci-devices";
         cfg["inventory"]["data_backend"] = "database";
 
         // The deploy server's dnsmasq serves DHCP on the flat external network, where

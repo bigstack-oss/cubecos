@@ -7,7 +7,7 @@
 #
 # Kept outside <release>_patch/, which holds only *.patch and *.orig. Run against a
 # node's venv, where ironic is importable:
-#   /opt/openstack-epoxy/bin/python -m unittest discover -s . -p 'test_*.py' -v
+#   /opt/openstack-gazpacho/bin/python -m unittest discover -s . -p 'test_*.py' -v
 
 import os
 import shutil

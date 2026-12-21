@@ -3,15 +3,10 @@
 
 IRONIC_CONF_DIR := /etc/ironic
 
-# https://releases.openstack.org/epoxy/index.html#epoxy-ironic -- 29.1.0 is the newest
-# 2025.1 release. ironic is cycle-with-intermediary: 27.0.0 and 28.0.0 were the cycle's
-# intermediary releases on bugfix branches, and stable/2025.1 starts at 29.0.0. 29.1.0
-# is 29.0.6 plus the socat serial console fix, which CubeCOS does not use. The
-# stable releases since 29.0.0 carry the branch's security fixes: kernel_append_params
-# sanitising (CVE-2026-46447), the pxe_template override, the IPMI send_raw step, the
-# anaconda ISO path check (CVE-2026-48681) and the bootloader-install switch
-# (CVE-2026-43003).
-IRONIC_VER := 29.1.0
+# https://releases.openstack.org/gazpacho/index.html#gazpacho-ironic -- 35.3.0 is the
+# newest 2026.1 release. ironic is cycle-with-intermediary: stable/2026.1 starts at
+# 35.0.0, and the 36.x and later releases on PyPI belong to the next cycle.
+IRONIC_VER := 35.3.0
 
 # ironic-inspector is gone: it has no 2026.1 release, and ironic 2026.1 has no
 # "inspector" inspect interface. Inspection is ironic's built-in one -- the "agent"
@@ -63,16 +58,14 @@ IRONIC_UI_VER := 6.5.0
 ROOTFS_DNF += tftp-server ipmitool qemu-img mtools dosfstools xorriso
 ROOTFS_DNF_NOARCH += syslinux-tftpboot
 
-# install ironic into the epoxy venv
+# install ironic into the gazpacho venv
 #
-# ironic runs out of the epoxy venv, not the caracal one it shared with the 2024.1
-# services still there. It could not be bumped in place: 29.x and ironic-inspector
-# 12.4.0 (since retired) both required oslo.policy>=4.5.0, which
-# os-caracal-pip-upper-constraints.txt held at 4.3.0 for octavia, manila and the other
-# 2024.1 services. So the pair moved alone into
-# $(OPENSTACK_HOME_DIR), the same shape as its caracal hop (#637), one release on,
-# after keystone, glance, cinder, nova/placement, neutron, barbican, cyborg, designate
-# and heat.
+# ironic runs out of $(NEXT_OPENSTACK_HOME_DIR), the same shape as its epoxy hop
+# (#663), one release on. ironic-api is still a console script in 35.3.0: it serves
+# with cheroot under oslo.service's threading backend, so it does not move to uWSGI
+# the way designate-api and heat-api did. ironic-api-wsgi is gone from 35.3.0, and so
+# are ironic-rootwrap and its rootwrap.conf: ironic no longer runs anything as root,
+# and run_as_root is ignored.
 #
 # Three packages have to be named because ironic's requirements.txt does not ask for
 # them and pip will not pull them in transitively:
@@ -92,34 +85,32 @@ ROOTFS_DNF_NOARCH += syslinux-tftpboot
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)chroot $(ROOTDIR) bash -c "source $(OPENSTACK_HOME_DIR)/bin/activate && \
-		$(OPENSTACK_PIP_INSTALL) -c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+	$(Q)chroot $(ROOTDIR) bash -c "source $(NEXT_OPENSTACK_HOME_DIR)/bin/activate && \
+		$(NEXT_OPENSTACK_PIP_INSTALL) -c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 		ironic==$(IRONIC_VER) \
 		PyMySQL \
 		\"oslo.messaging[kafka]\" \
 		python-memcached"
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
-	$(Q)# Link binaries. ironic-novncproxy (2025.1) is deliberately left unlinked: it
-	$(Q)# is the graphical console proxy, a new feature, and needs a [vnc] section
-	$(Q)# config_ironic.cpp does not write. The share/ironic/vnc-container data_files
-	$(Q)# that goes with it stays under the venv prefix, unused.
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/ironic /usr/bin/ironic
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/ironic-api /usr/bin/ironic-api
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/ironic-api-wsgi /usr/bin/ironic-api-wsgi
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/ironic-conductor /usr/bin/ironic-conductor
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/ironic-dbsync /usr/bin/ironic-dbsync
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/ironic-pxe-filter /usr/bin/ironic-pxe-filter
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/ironic-rootwrap /usr/bin/ironic-rootwrap
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/ironic-status /usr/bin/ironic-status
+	$(Q)# Link binaries. Two console scripts are deliberately left unlinked, both new
+	$(Q)# features: ironic-novncproxy (2025.1), the graphical console proxy, which
+	$(Q)# needs a [vnc] section config_ironic.cpp does not write, and
+	$(Q)# ironic-networking (2026.1). The share/ironic/vnc-container data_files that
+	$(Q)# go with the proxy stay under the venv prefix, unused.
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/ironic /usr/bin/ironic
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/ironic-api /usr/bin/ironic-api
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/ironic-conductor /usr/bin/ironic-conductor
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/ironic-dbsync /usr/bin/ironic-dbsync
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/ironic-pxe-filter /usr/bin/ironic-pxe-filter
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/ironic-status /usr/bin/ironic-status
 	$(Q)# provided by networking-baremetal, installed with neutron -- so it follows
-	$(Q)# neutron's venv, not ironic's. neutron has moved to the gazpacho one while
-	$(Q)# ironic stays in epoxy, the split #1194 reasoned about: the agent reaches
-	$(Q)# ironic over its API through openstacksdk and imports nothing from it.
+	$(Q)# neutron's venv, not ironic's: the agent reaches ironic over its API through
+	$(Q)# openstacksdk and imports nothing from it.
 	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/ironic-neutron-agent /usr/bin/ironic-neutron-agent
 
-IRONIC_SRCDIR := $(ROOTDIR)$(OPENSTACK_HOME_DIR)/lib/python$(PYTHON_VER)/site-packages/ironic
-IRONIC_PATCHDIR := $(COREDIR)/ironic/$(OPENSTACK_RELEASE)_patch
+IRONIC_SRCDIR := $(ROOTDIR)$(NEXT_OPENSTACK_HOME_DIR)/lib/python$(NEXT_PYTHON_VER)/site-packages/ironic
+IRONIC_PATCHDIR := $(COREDIR)/ironic/$(NEXT_OPENSTACK_RELEASE)_patch
 
 # Apply reviewable unified diffs (<rel>.py.patch beside pristine <rel>.py.orig, same
 # convention as core/nova/nova.mk). A failed hunk aborts the build instead of shipping
@@ -179,7 +170,6 @@ rootfs_install::
 # image has no use for it.
 rootfs_install::
 	$(Q)cp -f $(COREDIR)/ironic/ironic.conf.sample $(ROOTDIR)/tmp/ironic/
-	$(Q)cp -f $(COREDIR)/ironic/ironic-sudoers $(ROOTDIR)/tmp/ironic/
 	$(Q)cp -f $(COREDIR)/ironic/openstack-ironic-api.service $(ROOTDIR)/tmp/ironic/
 	$(Q)cp -f $(COREDIR)/ironic/openstack-ironic-conductor.service $(ROOTDIR)/tmp/ironic/
 	$(Q)cp -f $(COREDIR)/ironic/openstack-ironic-pxe-filter.service $(ROOTDIR)/tmp/ironic/
@@ -191,32 +181,7 @@ rootfs_install::
 rootfs_install::
 	$(Q)# install base configurations
 	$(Q)chroot $(ROOTDIR) install -d -m 755 $(IRONIC_CONF_DIR)
-	$(Q)chroot $(ROOTDIR) install -d -m 755 $(IRONIC_CONF_DIR)/rootwrap.d
 	$(Q)chroot $(ROOTDIR) cp -f /tmp/ironic/ironic.conf.sample $(IRONIC_CONF_DIR)/ironic.conf
-	$(Q)# install rootwrap configurations. ironic ships rootwrap.conf as a wheel
-	$(Q)# data_file ([files] data_files in its setup.cfg), so pip lands it under the
-	$(Q)# venv prefix and it is relocated from there rather than checked in, which
-	$(Q)# is how 24.1.5's "DEPRECATED for removal: Ironic no longer needs root."
-	$(Q)# notice arrived without a repo edit. 29.1.0's copy is byte-identical.
-	$(Q)chroot $(ROOTDIR) install -p -D -m 640 $(OPENSTACK_HOME_DIR)/etc/ironic/rootwrap.conf $(IRONIC_CONF_DIR)/rootwrap.conf
-	$(Q)# rootwrap.d/ironic-utils.filters is the other data_file, and it is
-	$(Q)# deliberately NOT installed. 24.1.5 emptied it -- ironic's last two
-	$(Q)# run_as_root=True call sites (mount/umount in ironic/common/utils.py) are
-	$(Q)# gone, so all that is left is three comment lines and no [Filters] section,
-	$(Q)# and 29.1.0 ships the same file. oslo_rootwrap.wrapper.load_filters() calls
-	$(Q)# filterconfig.items("Filters") for every file under filters_path, so one
-	$(Q)# sectionless file raises NoSectionError and takes down the *whole* filter
-	$(Q)# set -- installing it made ironic-rootwrap refuse every command on 24.1.5.
-	$(Q)#
-	$(Q)# rootwrap.d/ironic-lib.filters, which #1194 relocated from the prefix for
-	$(Q)# ironic-lib's disk utilities, is gone with ironic-lib: 2025.1 retired the
-	$(Q)# library, and ironic 29.1.0 does not require it, so nothing installs the
-	$(Q)# file any more. Nothing needs it either: ironic
-	$(Q)# 29.1.0 has no run_as_root=True call site left, and
-	$(Q)# ironic.common.utils.execute() now drops the flag with a DeprecationWarning.
-	$(Q)# So rootwrap.d stays empty, and ironic-rootwrap authorises nothing.
-	$(Q)# install security configurations
-	$(Q)chroot $(ROOTDIR) install -p -D -m 440 /tmp/ironic/ironic-sudoers /etc/sudoers.d/ironic
 	$(Q)# install systemd unit files
 	$(Q)chroot $(ROOTDIR) install -p -D -m 644 /tmp/ironic/openstack-ironic-api.service /usr/lib/systemd/system/openstack-ironic-api.service
 	$(Q)chroot $(ROOTDIR) install -p -D -m 644 /tmp/ironic/openstack-ironic-conductor.service /usr/lib/systemd/system/openstack-ironic-conductor.service
@@ -239,7 +204,6 @@ rootfs_install::
 	$(Q)chroot $(ROOTDIR) chown root:ironic $(IRONIC_CONF_DIR)
 	$(Q)chroot $(ROOTDIR) chown root:ironic $(IRONIC_CONF_DIR)/ironic.conf
 	$(Q)chroot $(ROOTDIR) chmod 0640 $(IRONIC_CONF_DIR)/ironic.conf
-	$(Q)chroot $(ROOTDIR) chown root:ironic $(IRONIC_CONF_DIR)/rootwrap.conf
 	$(Q)chroot $(ROOTDIR) chown ironic:ironic /var/lib/ironic
 	$(Q)chroot $(ROOTDIR) chown ironic:ironic /var/log/ironic
 	$(Q)chroot $(ROOTDIR) chown ironic:ironic /var/lib/ironic/dhcp-hostsdir
