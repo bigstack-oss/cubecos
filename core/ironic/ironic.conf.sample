@@ -1,6 +1,20 @@
 [DEFAULT]
 
 #
+# From cotyledon
+#
+
+# Enables or disables logging values of all registered options
+# when starting a service (at DEBUG level). (boolean value)
+# Note: This option can be changed without restarting.
+#log_options = true
+
+# Specify a timeout after which a gracefully shutdown server
+# will exit. Zero value means endless wait. (integer value)
+# Note: This option can be changed without restarting.
+#graceful_shutdown_timeout = 60
+
+#
 # From ironic
 #
 
@@ -23,7 +37,7 @@
 # value)
 # This option is deprecated for removal.
 # Its value may be silently ignored in the future.
-#allow_image_access_via_auth_token = true
+#allow_image_access_via_auth_token = false
 
 # If True, allows admin tasks to access image withoutmatching
 # project_id (boolean value)
@@ -49,6 +63,11 @@
 # value)
 # Note: This option can be changed without restarting.
 #default_conductor_group =
+
+# If the Ironic API should utilize the RPC layer for database
+# interactions as opposed to directly connecting to the
+# database API endpoint. (boolean value)
+#use_rpc_for_database = false
 
 # Specify the list of hardware types to load during service
 # initialization. Missing hardware types, or hardware types
@@ -141,7 +160,7 @@
 # this value, please make sure that every enabled hardware
 # type will have the same set of enabled deploy interfaces on
 # every ironic-conductor service. (list value)
-#enabled_deploy_interfaces = direct,ramdisk
+#enabled_deploy_interfaces = autodetect,direct,ramdisk,bootc
 
 # Default deploy interface to be used for nodes that do not
 # have deploy_interface field set. A complete list of deploy
@@ -149,6 +168,17 @@
 # enumerating the "ironic.hardware.interfaces.deploy"
 # entrypoint. (string value)
 #default_deploy_interface = <None>
+
+# List of deploy interfaces that the autodetect deploy
+# interface is allowed to switch to. The order of interfaces
+# in the list indicates the order support will be checked
+# for,with the first interface having the highest priority.
+# The last interface in the list will be chosen if no
+# interfaces are detected as supported. "ramdisk" and "bootc"
+# have detection support and "direct" is an appropriate
+# fallback for most cases. All interfaces listed here must
+# also be in "enabled_deploy_interfaces". (list value)
+#autodetect_deploy_interfaces = ramdisk,bootc,direct
 
 # Specify the list of firmware interfaces to load during
 # service initialization. Missing firmware interfaces, or
@@ -536,6 +566,12 @@
 # yoga - "yoga" release
 # antelope - "antelope" release
 # 9.2 - "9.2" release
+# 35.0 - "35.0" release
+# 34.0 - "34.0" release
+# 33.0 - "33.0" release
+# 32.0 - "32.0" release
+# 31.0 - "31.0" release
+# 30.0 - "30.0" release
 # 29.0 - "29.0" release
 # 28.0 - "28.0" release
 # 27.0 - "27.0" release
@@ -553,6 +589,8 @@
 # 21.2 - "21.2" release
 # 21.1 - "21.1" release
 # 21.0 - "21.0" release
+# 2026.1 - "2026.1" release
+# 2025.2 - "2025.2" release
 # 2025.1 - "2025.1" release
 # 2024.2 - "2024.2" release
 # 2024.1 - "2024.1" release
@@ -641,8 +679,7 @@
 # uses the specified certificate for SSL verification. If the
 # path does not exist, the behavior is same as when this value
 # is set to True i.e the certificates present in the standard
-# path are used for SSL verification.Defaults to True. (string
-# value)
+# path are used for SSL verification. (string value)
 # Note: This option can be changed without restarting.
 #webserver_verify_ca = True
 
@@ -653,6 +690,16 @@
 # service resources being consumed waiting for the connection
 # to timeout. (integer value)
 #webserver_connection_timeout = 60
+
+# Timeout for HTTP HEAD requests used to verify image sources
+# and validate URLs during node validation and other
+# verification operations. This timeout should be kept short
+# to prevent resource exhaustion from malicious or
+# misconfigured image URLs that point to unresponsive
+# endpoints. A shorter timeout helps prevent conductor thread
+# starvation when performing synchronous validation checks.
+# (integer value)
+#webserver_verify_timeout = 5
 
 # Enable elevated access for users with service role belonging
 # to the 'rbac_service_project_name' project when using
@@ -745,18 +792,6 @@
 # Deprecated group/name - [DEFAULT]/logdir
 #log_dir = <None>
 
-# DEPRECATED: Uses logging handler designed to watch file
-# system. When log file is moved or removed this handler will
-# open a new log file with specified path instantaneously. It
-# makes sense only if log_file option is specified and Linux
-# platform is used. This option is ignored if
-# log_config_append is set. (boolean value)
-# This option is deprecated for removal.
-# Its value may be silently ignored in the future.
-# Reason: This function is known to have bene broken for long
-# time, and depends on the unmaintained library
-#watch_log_file = false
-
 # Use syslog for logging. Existing syslog format is DEPRECATED
 # and will be changed later to honor RFC5424. This option is
 # ignored if log_config_append is set. (boolean value)
@@ -843,7 +878,7 @@
 
 # List of package logging levels in logger=LEVEL pairs. This
 # option is ignored if log_config_append is set. (list value)
-#default_log_levels = amqp=WARNING,amqplib=WARNING,qpid.messaging=INFO,oslo.messaging=INFO,oslo_messaging=INFO,stevedore=INFO,eventlet.wsgi.server=INFO,iso8601=WARNING,requests=WARNING,urllib3.connectionpool=WARNING,keystonemiddleware.auth_token=INFO,keystoneauth.session=INFO,openstack=WARNING,oslo_policy=WARNING,oslo_concurrency.lockutils=WARNING
+#default_log_levels = amqp=WARNING,amqplib=WARNING,qpid.messaging=INFO,oslo.messaging=INFO,oslo_messaging=INFO,stevedore=INFO,iso8601=WARNING,requests=WARNING,urllib3.connectionpool=WARNING,keystonemiddleware.auth_token=INFO,keystoneauth.session=INFO,openstack=WARNING,oslo_policy=WARNING,oslo_concurrency.lockutils=WARNING
 
 # Enables or disables publication of error events. (boolean
 # value)
@@ -924,45 +959,6 @@
 # Some periodic tasks can be run in a separate process. Should
 # we run them here? (boolean value)
 #run_external_periodic_tasks = true
-
-#
-# From oslo.service.service
-#
-
-# DEPRECATED: Enable eventlet backdoor.  Acceptable values are
-# 0, <port>, and <start>:<end>, where 0 results in listening
-# on a random tcp port number; <port> results in listening on
-# the specified port number (and not enabling backdoor if that
-# port is in use); and <start>:<end> results in listening on
-# the smallest unused port number within the specified range
-# of port numbers. The chosen port is displayed in the
-# service's log file. (string value)
-# This option is deprecated for removal.
-# Its value may be silently ignored in the future.
-# Reason: The 'backdoor_port' option is deprecated and will be
-# removed in a future release.
-#backdoor_port = <None>
-
-# DEPRECATED: Enable eventlet backdoor, using the provided
-# path as a unix socket that can receive connections. This
-# option is mutually exclusive with 'backdoor_port' in that
-# only one should be provided. If both are provided then the
-# existence of this option overrides the usage of that option.
-# Inside the path {pid} will be replaced with the PID of the
-# current process. (string value)
-# This option is deprecated for removal.
-# Its value may be silently ignored in the future.
-# Reason: The 'backdoor_socket' option is deprecated and will
-# be removed in a future release.
-#backdoor_socket = <None>
-
-# Enables or disables logging values of all registered options
-# when starting a service (at DEBUG level). (boolean value)
-#log_options = true
-
-# Specify a timeout after which a gracefully shutdown server
-# will exit. Zero value means endless wait. (integer value)
-#graceful_shutdown_timeout = 60
 
 
 [agent]
@@ -1134,6 +1130,43 @@
 # maximum security, however, this option allows it to be re-
 # enabled for compatibility. (boolean value)
 #enable_bios_bootloader_install = true
+
+
+[agent_containers]
+
+#
+# From ironic
+#
+
+# Defines whether arbitrary containers are allowed for use in
+# the IPA ramdisk. If set to False, onlycontainers in the
+# allowed_containers list can be used. (boolean value)
+#allow_arbitrary_containers = false
+
+# List of allowed container images. Only used when
+# allow_arbitrary_containers is set to False.Containers not in
+# this list will be rejected. (list value)
+#allowed_containers =
+
+# Path in the ramdisk to the YAML file containingcontainer
+# steps to be executed. (string value)
+#container_steps_file = /etc/ironic-python-agent.d/mysteps.yaml
+
+# Container runtime to use, such as"podman" and "docker".
+# (string value)
+#runner = podman
+
+# Options to pass when pulling container images(e.g., "--tls-
+# verify=false"). (string value)
+#pull_options = --tls-verify=false
+
+# Options to pass when running containers(e.g., "--rm
+# --network=host"). (string value)
+#run_options = --rm --network=host --tls-verify=false
+
+# Path to the container configuration filein the IPA ramdisk.
+# (string value)
+#container_conf_file = /etc/containers/containers.conf
 
 
 [anaconda]
@@ -1359,28 +1392,13 @@
 # Note: This option can be changed without restarting.
 #disallowed_enrollment_boot_modes =
 
-# List of steps not allowed across the deploy workflow. Each
-# entry should be in 'interface.step' format, e.g.
-# ['raid.apply_configuration']. Applies to user-requested
-# steps, deploy template steps, and driver steps alike. (list
-# value)
-# Note: This option can be changed without restarting.
-#disallow_deploy_steps = vendor.send_raw
+# Certificate file to use when starting the server securely.
+# (string value)
+#cert_file = <None>
 
-# List of steps not allowed across the service workflow. Each
-# entry should be in 'interface.step' format, e.g.
-# ['bios.factory_reset','bios.apply_configuration']. Applies
-# to user-requested steps and driver steps alike. (list value)
-# Note: This option can be changed without restarting.
-#disallow_service_steps = vendor.send_raw
-
-# List of steps not allowed across the clean workflow. Each
-# entry should be in 'interface.step' format, e.g.
-# ['bios.factory_reset','bios.apply_configuration']. Applies
-# to user-requested (manual) steps, automated cleaning steps,
-# and runbook steps alike. (list value)
-# Note: This option can be changed without restarting.
-#disallow_clean_steps = vendor.send_raw
+# Private key file to use when starting the server securely.
+# (string value)
+#key_file = <None>
 
 # Maximum JSON nesting depth allowed in API request bodies.
 # Requests exceeding this depth are rejected with HTTP 400 to
@@ -1418,6 +1436,41 @@
 # Minimum value: 4
 # Note: This option can be changed without restarting.
 #max_json_body_size_inspection = 16384
+
+# Comma-separated list of WSGI middleware to load from the
+# ironic.api.middleware entry point namespace. Middleware are
+# applied in the order specified, wrapping the API
+# application. This allows operators to add custom request
+# processing (validation, logging, rate limiting, etc.)
+# without modifying Ironic code. External packages can
+# register middleware by adding entry points to the
+# ironic.api.middleware namespace. Each middleware must be a
+# callable that accepts a WSGI application and returns a
+# wrapped application. (list value)
+#middleware =
+
+# List of steps not allowed across the deploy workflow. Each
+# entry should be in 'interface.step' format, e.g.
+# ['raid.apply_configuration']. Applies to user-requested
+# steps, deploy template steps, and driver steps alike. (list
+# value)
+# Note: This option can be changed without restarting.
+#disallow_deploy_steps = vendor.send_raw
+
+# List of steps not allowed across the service workflow. Each
+# entry should be in 'interface.step' format, e.g.
+# ['bios.factory_reset','bios.apply_configuration']. Applies
+# to user-requested steps and driver steps alike. (list value)
+# Note: This option can be changed without restarting.
+#disallow_service_steps = vendor.send_raw
+
+# List of steps not allowed across the clean workflow. Each
+# entry should be in 'interface.step' format, e.g.
+# ['bios.factory_reset','bios.apply_configuration']. Applies
+# to user-requested (manual) steps, automated cleaning steps,
+# and runbook steps alike. (list value)
+# Note: This option can be changed without restarting.
+#disallow_clean_steps = vendor.send_raw
 
 
 [audit]
@@ -1470,6 +1523,59 @@
 # If not specified, we fall back to the same configuration
 # used for RPC. (string value)
 #transport_url = <None>
+
+
+[auto_discovery]
+
+#
+# From ironic
+#
+
+# Setting this to True enables automatic enrollment of
+# inspected nodes that are not recognized. When enabling this
+# feature, keep in mind that any machine hitting the
+# inspection callback endpoint will be automatically enrolled.
+# The driver must be set when setting this to True. (boolean
+# value)
+# Note: This option can be changed without restarting.
+#enabled = false
+
+# The default driver to use for newly enrolled nodes. Must be
+# set when enabling auto-discovery. (string value)
+# Note: This option can be changed without restarting.
+#driver = <None>
+
+# The default inspection scope for nodes enrolled via auto-
+# discovery. (string value)
+#inspection_scope = <None>
+
+
+[cifs]
+
+#
+# From ironic
+#
+
+# Base URL for CIFS/SMB shares (e.g., cifs://server/share or
+# smb://server/share). Required for CIFS virtual media
+# support. Must be used together with share_path. (string
+# value)
+#base_url = <None>
+
+# Local mount point of the CIFS share where images will be
+# placed. Required for CIFS virtual media support. Must be
+# used together with base_url. (string value)
+#share_path = <None>
+
+# Username for CIFS authentication. If set, credentials will
+# be passed to the BMC when inserting virtual media. (string
+# value)
+#username = <None>
+
+# Password for CIFS authentication. If set, credentials will
+# be passed to the BMC when inserting virtual media. (string
+# value)
+#password = <None>
 
 
 [cinder]
@@ -1651,11 +1757,11 @@
 # From ironic
 #
 
-# The size of the workers greenthread pool. Note that 2
-# threads will be reserved by the conductor itself for
-# handling heart beats and periodic tasks. On top of that,
-# `sync_power_state_workers` will take up to 7 green threads
-# with the default value of 8. (integer value)
+# The size of the workers thread pool. Note that 2 threads
+# will be reserved by the conductor itself for handling heart
+# beats and periodic tasks. On top of that,
+# `sync_power_state_workers` will take up to 7 threads with
+# the default value of 8. (integer value)
 # Minimum value: 3
 #workers_pool_size = 300
 
@@ -1680,7 +1786,7 @@
 # Interval between syncing the node power state to the
 # database, in seconds. Set to 0 to disable syncing. (integer
 # value)
-#sync_power_state_interval = 60
+#sync_power_state_interval = 120
 
 # Interval between checks of provision timeouts, in seconds.
 # Set to 0 to disable checks. (integer value)
@@ -1701,6 +1807,15 @@
 # to 0 to disable periodic clean-up. (integer value)
 # Minimum value: 0
 #cache_clean_up_interval = 3600
+
+# Whether to clear cached instance images when deployment
+# fails or aborted. When enabled, cached images are removed
+# during deployment failure state transitions. When disabled
+# (default), cached images are preserved for retry attempts
+# and will be cleaned up eventually via periodic cache cleanup
+# based on the defined TTL. (boolean value)
+# Note: This option can be changed without restarting.
+#clear_image_cache_on_deploy_failure = false
 
 # Timeout (seconds) to wait for a callback from a deploy
 # ramdisk. Set to 0 to disable timeout. (integer value)
@@ -1749,9 +1864,9 @@
 #configdrive_swift_container = ironic_configdrive_container
 
 # The timeout (in seconds) after which a configdrive temporary
-# URL becomes invalid. Defaults to deploy_callback_timeout if
-# it is set, otherwise to 1800 seconds. Used when
-# configdrive_use_object_store is True. (integer value)
+# URL becomes invalid. Defaults to deploy_callback_timeout +
+# 120 seconds if it is set, otherwise to 1800 seconds. Used
+# when configdrive_use_object_store is True. (integer value)
 # Minimum value: 60
 #configdrive_swift_temp_url_duration = <None>
 
@@ -1768,13 +1883,63 @@
 # "manageable" to "available" state. When enabled, the
 # particular steps performed to clean a node depend on which
 # driver that node is managed by; see the individual driver's
-# documentation for details. NOTE: The introduction of the
-# cleaning operation causes instance deletion to take
-# significantly longer. In an environment where all tenants
-# are trusted (eg, because there is only one tenant), this
-# option could be safely disabled. (boolean value)
+# documentation for details. (boolean value)
 # Note: This option can be changed without restarting.
 #automated_clean = true
+
+# Determines how automated_cleaning is performed; the default,
+# 'autogenerated' collects steps from hardware interfaces,
+# then ordering by priority; 'runbook' requires a runbook to
+# be specified in config or driver_info, which is then used to
+# clean thenode; 'hybrid' uses a runbook if available, and
+# falls-back to autogenerated cleaning steps if not. (string
+# value)
+# Possible values:
+# autogenerated - Collects steps from hardware interfaces and
+# orders by priority. This provides the original Ironic
+# cleaning behavior originally implemented in Kilo.
+# runbook - Runs cleaning via a runbook specified in
+# configuration or node driver_info. If a runbook is not
+# specified while automated_clean is enabled, cleaning will
+# fail.
+# hybrid - Runs cleaning via a runbook if one is specified in
+# configuration or node driver_info. If a runbook is not
+# specified while automated_clean is enabled, Ironic will
+# fallback to 'autogenerated' cleaning steps.
+# Note: This option can be changed without restarting.
+#automated_cleaning_step_source = autogenerated
+
+# If set and [conductor]/automated_clean_step_source is set to
+# 'hybrid' or 'runbook', the runbook UUID or name provided
+# here will be used during automated_cleaning for nodes which
+# do not have a resource_class-specific runbook or runbook set
+# in driver_info. (string value)
+# Note: This option can be changed without restarting.
+#automated_cleaning_runbook = <None>
+
+# A dictionary of key-value pairs of node resource_class and
+# runbook UUID or name which will be used to clean the node if
+# [conductor]automated_clean_step_source is set to 'hybrid' or
+# 'runbook' and a more specific runbook has not been
+# configured in driver_info. (dict value)
+# Note: This option can be changed without restarting.
+#automated_cleaning_runbook_by_resource_class =
+
+# When enabled, allows an administrator to configure a runbook
+# in node['driver_info']['cleaning_runbook'] to use for that
+# node when [conductor]automated_clean_step_source is set to
+# 'hybrid' or 'runbook'. NOTE: This will permit any user with
+# access to edit node['driver_info'] to circumvent cleaning.
+# (boolean value)
+# Note: This option can be changed without restarting.
+#automated_cleaning_runbook_from_node = false
+
+# When enabled, this option requires validation of a runbook
+# before it's used for automated cleaning. Nodes configured
+# with a runbook that is not validated for use via trait
+# matching will fail to clean. (boolean value)
+# Note: This option can be changed without restarting.
+#automated_cleaning_runbook_validate_traits = true
 
 # Whether to allow nodes to enter or undergo deploy or
 # cleaning when in maintenance mode. If this option is set to
@@ -1840,7 +2005,7 @@
 #conductor_group =
 
 # Allow deleting nodes which are in state 'available'.
-# Defaults to True. (boolean value)
+# (boolean value)
 # Note: This option can be changed without restarting.
 #allow_deleting_available_nodes = true
 
@@ -1910,7 +2075,8 @@
 # partition image containing EFI boot loader. This image will
 # be used by ironic when building UEFI-bootable ISO out of
 # kernel and ramdisk. Required for UEFI boot from partition
-# images. (string value)
+# images. Can be overridden per-architecture using the
+# bootloader_by_arch option. (string value)
 # Note: This option can be changed without restarting.
 #bootloader = <None>
 
@@ -1936,8 +2102,8 @@
 #node_history = true
 
 # Maximum number of history entries which will be stored in
-# the database per node. Default is 300. This setting excludes
-# the minimum number of days retained using the
+# the database per node. This setting excludes the minimum
+# number of days retained using the
 # [conductor]node_history_minimum_days setting. (integer
 # value)
 # Minimum value: 0
@@ -1946,17 +2112,16 @@
 
 # Interval in seconds at which node history entries can be
 # cleaned up in the database. Setting to 0 disables the
-# periodic task. Defaults to once a day, or 86400 seconds.
-# (integer value)
+# periodic task. (integer value)
 # Minimum value: 0
 #node_history_cleanup_interval = 86400
 
 # The target number of node history records to purge from the
 # database when performing clean-up. Deletes are performed by
 # node, and a node with excess records for a node will still
-# be deleted. Defaults to 1000. Operators who find node
-# history building up may wish to lower this threshold and
-# decrease the time between cleanup operations using the
+# be deleted. Operators who find node history building up may
+# wish to lower this threshold and decrease the time between
+# cleanup operations using the
 # ``node_history_cleanup_interval`` setting. (integer value)
 # Minimum value: 0
 #node_history_cleanup_batch_count = 1000
@@ -1969,6 +2134,29 @@
 # Minimum value: 0
 # Note: This option can be changed without restarting.
 #node_history_minimum_days = 0
+
+# Interval in seconds at which stale conductor entries can be
+# cleaned up from the database. Setting to 0 disables the
+# periodic task. (integer value)
+# Minimum value: 0
+#conductor_cleanup_interval = 86400
+
+# Timeout in seconds after which offline conductors are
+# considered stale and can be cleaned up from the database.
+# THis is always required to be at least 3x larger than
+# [conductor]heartbeat_timeout since if otherwise, active
+# conductors might be mistakenly removed from the database.
+# (integer value)
+# Minimum value: 60
+# Note: This option can be changed without restarting.
+#conductor_cleanup_timeout = 1209600
+
+# The maximum number of stale conductor records to clean up
+# from the database in a single cleanup operation. (integer
+# value)
+# Minimum value: 1
+# Note: This option can be changed without restarting.
+#conductor_cleanup_batch_size = 50
 
 # Priority to run automated verify steps provided in
 # interface.step_name:priority format,e.g.
@@ -2031,6 +2219,15 @@
 # Minimum value: 1
 # Note: This option can be changed without restarting.
 #max_concurrent_clean = 50
+
+# When set to True, the max_concurrent_deploy and
+# max_concurrent_clean limits are applied per conductor group
+# instead of globally. This allows different conductor groups
+# to have their own independent concurrency limits. When False
+# (the default), the limits apply to all nodes across the
+# entire Ironic deployment. (boolean value)
+# Note: This option can be changed without restarting.
+#max_concurrent_per_conductor_group = false
 
 # If True power off nodes in the ``clean failed`` state.
 # Default False. Option may be unsafe when using Cleaning to
@@ -2124,7 +2321,7 @@
 # Option to enable disabling transparent decompression of
 # files which are compressed with Zstandard compression. This
 # option is provided should operators wish to disable this
-# functionality, otherwise it is automaticly applied by the
+# functionality, otherwise it is automatically applied by the
 # conductor should a compressed artifact be detected. (boolean
 # value)
 #disable_zstandard_decompression = false
@@ -2140,6 +2337,101 @@
 # value)
 #file_url_allowed_paths = /var/lib/ironic,/shared/html,/templates,/opt/cache/files,/vagrant
 
+# Specify a timeout after which a gracefully shutdown
+# conductor will exit. Zero value means endless wait. (integer
+# value)
+#graceful_shutdown_timeout = 60
+
+# Bootloader ESP image parameter per node architecture. For
+# example: x86_64:bootx64.efi,aarch64:grubaa64.efi. A node's
+# cpu_arch property is used as the key to get the appropriate
+# bootloader ESP image. If the node's cpu_arch is not in the
+# dictionary, the [conductor]bootloader value will be used
+# instead. (dict value)
+#bootloader_by_arch =
+
+# Option to disable operations which check and potentially fix
+# up configuration drive contents, such as invalid network
+# metadata values. When these issues are detected, and Ironic
+# is able to correct the data, Ironic will do so
+# transparently. Setting this option to True will disable this
+# functionality. (boolean value)
+# Note: This option can be changed without restarting.
+#disable_configdrive_check = false
+
+# Option to disable consideration of supplied
+# network_data.json link MTU values as basis to regenerate the
+# supplied metadata. (boolean value)
+# Note: This option can be changed without restarting.
+#disable_metadata_mtu_check = false
+
+# Option to determine if Ironic should fail to boot ramdisk in
+# situations where configuration is ambiguous.e.g. if
+# node[driver_info] contains an override for deploy_ramdisk
+# but not deploy_kernel when ambiguous. When set to True,
+# Ironic will raise and fail the provisioning action that
+# required a ramdisk and kernel. When set to False, Ironic
+# will fallback to the next valid, consistent configured
+# ramdisk and kernel for the node. (boolean value)
+# Note: This option can be changed without restarting.
+#error_on_ramdisk_config_inconsistency = false
+
+# When True, the conductor writes a Node History entry at the
+# start and end of every cleaning/servicing/deploy-steps flow.
+# Disable this in very high-churn environments to reduce DB
+# load. (boolean value)
+#record_step_flows_in_history = true
+
+# Log steps at the start/end of cleaning/servicing/deployment
+# to the conductor service log (WARNING for aborted/failure,
+# INFO otherwise. (boolean value)
+#log_step_flows_to_syslog = false
+
+# Enables Trait Based Networking (TBN) feature if True. When
+# enabled, will apply traits defined in the TBN configuration
+# file to networking actions when building instances with
+# relevant traits defined. (boolean value)
+#enable_trait_based_networking = false
+
+# The location of the configuration file for trait based
+# configuration. Ironic will load this configuration file if
+# TBN is enabled and apply the traits defined when building
+# and attaching networks to node instances. Ironic will also
+# reload this file if it detects the file has changed. (string
+# value)
+#trait_based_networking_config_file = /etc/ironic/trait_based_networking.yaml
+
+# If True: TBN will raise an exception when no traits (and
+# actions) apply to a node when planning its network. (boolean
+# value)
+#trait_based_networking_raise_when_no_match = true
+
+# Enables the application of a default trait if no other TBN
+# traits apply to a node during network planning. This trait
+# is named "CUSTOM_DEFAULT_TBN_TRAIT". If defined in the TBN
+# configuration file supplied to ironic, that trait will be
+# used. Otherwise, a pre-defined default trait will apply
+# which will generate an action to attach the first available
+# port or portgroup. To be clear: If this option is set to
+# True and there are no matching traits,
+# CUSTOM_DEFAULT_TBN_TRAIT is applied. This behavior does not
+# require CUSTOM_DEFAULT_TBN_TRAIT to be added to node traits.
+# (boolean value)
+#trait_based_networking_enable_default_trait = true
+
+# Enable automatic hardware health monitoring for nodes. When
+# enabled, the conductor will periodically query the
+# management interface of nodes during power state
+# synchronization to retrieve hardware health status from the
+# BMC. Health information is stored in the node.health field
+# and changes are recorded in node history. Drivers that do
+# not support health monitoring are automatically skipped.
+# Note: this adds one additional BMC query per node during
+# each power sync cycle, which may impact performance in large
+# deployments. (boolean value)
+# Note: This option can be changed without restarting.
+#enable_health_monitoring = true
+
 # Disable parsing of kernel parameters. Kernel parameter
 # parsing allows Ironic to detect and prevent malformed kernel
 # parameters before they are passed to nodes. Malformed kernel
@@ -2154,15 +2446,6 @@
 #
 # From ironic
 #
-
-# Path to serial console terminal program. Used only by Shell
-# In A Box console. (string value)
-#terminal = shellinaboxd
-
-# Directory containing the terminal SSL cert (PEM) for serial
-# console access. Used only by Shell In A Box console. (string
-# value)
-#terminal_cert_dir = <None>
 
 # Directory for holding terminal pid files. If not specified,
 # the temporary directory will be used. (string value)
@@ -2192,8 +2475,9 @@
 
 # A range of ports available to be used for the console proxy
 # service running on the host of ironic conductor, in the form
-# of <start>:<stop>. This option is used by both Shellinabox
-# and Socat console (string value)
+# of <start>:<stop> or comma-separated ranges like
+# <start>:<stop>,<start>:<stop>. This option is used only by
+# Socat console (list value)
 #
 # This option has a sample default set, which means that
 # its actual default value may vary from the one documented
@@ -2279,6 +2563,19 @@
 # The SQLAlchemy asyncio connection string to use to connect
 # to the slave database. (string value)
 #asyncio_slave_connection = <None>
+
+# Whether or not to assume a reader context needs to guarantee
+# it can read data committed by a writer assuming replication
+# lag is present; defaults to True. When False, a reader
+# context works the same as async_reader and will select the
+# slave database if present. When using a galera cluster, this
+# can be set to False only if you set mysql_wsrep_sync_wait to
+# 1 (this will guarantee that the reader will wait until
+# writesets are committed).Note that this may incur a
+# performance degradation within the galera cluster. Note also
+# that this parameter has no effect if you do not set any
+# slave_connection. (boolean value)
+#synchronous_reader = true
 
 # The SQL mode to be used for MySQL sessions. This option,
 # including the default, overrides any server-set SQL mode. To
@@ -2385,15 +2682,66 @@
 
 # Can be used by any authentication strategy that requires
 # username credential. Currently utilized by the http_basic
-# authentication strategy. (string value)
+# authentication strategy. This option has no effect when
+# ``image_server_auth_strategy`` is set to ``noauth`` (the
+# default). WARNING: When ``image_server_auth_strategy`` is
+# set to ``http_basic`` and ``image_server_auth_hosts`` is not
+# configured, this credential will be sent to every host from
+# which images are requested, including user-supplied URLs.
+# Operators are strongly encouraged to configure
+# ``image_server_auth_hosts`` to restrict which hosts receive
+# credentials. (string value)
 # Note: This option can be changed without restarting.
 #image_server_user = <None>
 
 # Can be used by any authentication strategy that requires
 # password credential. Currently utilized by the http_basic
-# authentication strategy. (string value)
+# authentication strategy. This option has no effect when
+# ``image_server_auth_strategy`` is set to ``noauth`` (the
+# default). WARNING: When ``image_server_auth_strategy`` is
+# set to ``http_basic`` and ``image_server_auth_hosts`` is not
+# configured, this credential will be sent to every host from
+# which images are requested, including user-supplied URLs.
+# Operators are strongly encouraged to configure
+# ``image_server_auth_hosts`` to restrict which hosts receive
+# credentials. (string value)
 # Note: This option can be changed without restarting.
 #image_server_password = <None>
+
+# Operators may optionally configure a list of host names
+# which credentials may be supplied to as a part of image
+# retrieval. This option only takes effect when
+# ``image_server_auth_strategy`` is set to a value other than
+# ``noauth`` (the default). When
+# ``image_server_auth_strategy`` is ``noauth``, no credentials
+# are sent regardless of this setting. If this option is not
+# configured, image server credentials will be sent to every
+# host which images are requested from. If configured, only
+# matching hosts will be sent credentials. Entries may be
+# exact hostnames (e.g. ``images.example.com``) or domain
+# suffixes prefixed with a dot (e.g. ``.example.com`` to match
+# all hosts under that domain). This is a security feature to
+# prevent leakage of image server credentials to untrusted
+# hosts. (list value)
+# Note: This option can be changed without restarting.
+#image_server_auth_hosts =
+
+# This option only takes effect when
+# ``image_server_auth_strategy`` is set to a value other than
+# ``noauth`` (the default) and ``image_server_auth_hosts`` is
+# not configured. When set to True, image server credentials
+# will be sent to all hosts from which images are requested.
+# This preserves backwards compatible behavior but risks
+# leaking credentials to untrusted hosts. When set to False,
+# credentials will only be sent to hosts explicitly listed in
+# ``image_server_auth_hosts``. DEPRECATED: The default value
+# of this option will change to False in the 2026.2 release.
+# Operators who have configured ``image_server_auth_strategy``
+# to ``http_basic`` should configure
+# ``image_server_auth_hosts`` and set this option to False
+# before that release. (boolean value)
+# Note: This option can be changed without restarting.
+#image_server_auth_permit_unknown_hosts = true
 
 # URL of the ironic-conductor node's HTTP server for boot
 # methods such as virtual media, where images could be served
@@ -2408,14 +2756,14 @@
 #external_callback_url = <None>
 
 # Whether to support the use of ATA Secure Erase during the
-# cleaning process. Defaults to True. (boolean value)
+# cleaning process. (boolean value)
 # Note: This option can be changed without restarting.
 #enable_ata_secure_erase = true
 
 # Whether to support the use of NVMe Secure Erase during the
 # cleaning process. Currently nvme-cli format command is
 # supported with user-data and crypto modes, depending on
-# device capabilities.Defaults to True. (boolean value)
+# device capabilities. (boolean value)
 # Note: This option can be changed without restarting.
 #enable_nvme_secure_erase = true
 
@@ -2452,7 +2800,7 @@
 
 # During shred, overwrite all block devices N times with
 # random data. This is only used if a device could not be ATA
-# Secure Erased. Defaults to 1. (integer value)
+# Secure Erased. (integer value)
 # Minimum value: 0
 # Note: This option can be changed without restarting.
 #shred_random_overwrite_iterations = 1
@@ -2461,7 +2809,7 @@
 # writing random data. This will write zeros to the device
 # even when deploy.shred_random_overwrite_iterations is 0.
 # This option is only used if a device could not be ATA Secure
-# Erased. Defaults to True. (boolean value)
+# Erased. (boolean value)
 # Note: This option can be changed without restarting.
 #shred_final_overwrite_with_zeros = true
 
@@ -2481,8 +2829,8 @@
 # Note: This option can be changed without restarting.
 #disk_erasure_concurrency = 4
 
-# Whether to power off a node after deploy failure. Defaults
-# to True. (boolean value)
+# Whether to power off a node after deploy failure. (boolean
+# value)
 # Note: This option can be changed without restarting.
 #power_off_after_deploy_failure = true
 
@@ -2620,9 +2968,12 @@
 # Minimum value: 1
 #boot_device_job_status_timeout = 30
 
-# Maximum number of retries for the configuration job to
-# complete successfully. (integer value)
+# DEPRECATED: Maximum number of retries for the configuration
+# job to complete successfully. (integer value)
 # Minimum value: 1
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: This option has has no effect since 26.0.0
 #config_job_max_retries = 240
 
 # Number of seconds to wait between checking for completed
@@ -2630,9 +2981,12 @@
 # Minimum value: 0
 #query_import_config_job_status_interval = 60
 
-# Maximum time (in seconds) to wait for factory reset of BIOS
-# settings to complete. (integer value)
+# DEPRECATED: Maximum time (in seconds) to wait for factory
+# reset of BIOS settings to complete. (integer value)
 # Minimum value: 1
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: This option has has no effect since 26.0.0
 #bios_factory_reset_timeout = 600
 
 # Maximum time (in seconds) to wait for RAID job to complete
@@ -2798,8 +3152,8 @@
 # account. (string value)
 #swift_account_prefix = AUTH
 
-# The Swift API version to create a temporary URL for.
-# Defaults to "v1". Swift temporary URL format:
+# The Swift API version to create a temporary URL for. Swift
+# temporary URL format:
 # "endpoint_url/api_version/account/container/object_id"
 # (string value)
 #swift_api_version = v1
@@ -2832,15 +3186,15 @@
 
 # Whether to cache generated Swift temporary URLs. Setting it
 # to true is only useful when an image caching proxy is used.
-# Defaults to False. (boolean value)
+# (boolean value)
 #swift_temp_url_cache_enabled = false
 
 # The length of time in seconds that the temporary URL will be
-# valid for. Defaults to 20 minutes. If some deploys get a 401
-# response code when trying to download from the temporary
-# URL, try raising this duration. This value must be greater
-# than or equal to the value for
-# swift_temp_url_expected_download_start_delay (integer value)
+# valid for. If some deploys get a 401 response code when
+# trying to download from the temporary URL, try raising this
+# duration. This value must be greater than or equal to the
+# value for swift_temp_url_expected_download_start_delay
+# (integer value)
 #swift_temp_url_duration = 1200
 
 # This is the delay (in seconds) from the time of the deploy
@@ -2851,8 +3205,8 @@
 # begin. Also if temporary URL caching is enabled this will
 # determine if a cached entry will still be valid when the
 # download starts. swift_temp_url_duration value must be
-# greater than or equal to this option's value. Defaults to 0.
-# (integer value)
+# greater than or equal to this option's value. (integer
+# value)
 # Minimum value: 0
 #swift_temp_url_expected_download_start_delay = 0
 
@@ -2915,12 +3269,6 @@
 #
 # From oslo.middleware.healthcheck
 #
-
-# DEPRECATED: The path to respond to healtcheck requests on.
-# (string value)
-# This option is deprecated for removal.
-# Its value may be silently ignored in the future.
-#path = /healthcheck
 
 # Show more detailed information as part of the response.
 # Security note: Enabling this option may expose sensitive
@@ -3037,8 +3385,7 @@
 # verify the host certificates; if False the driver will
 # ignore verifying the SSL certificate. If it's a path the
 # driver will use the specified certificate or one of the
-# certificates in the directory. Defaults to True. (string
-# value)
+# certificates in the directory. (string value)
 #verify_ca = True
 
 # Default boot mode to be used in provisioning when
@@ -3075,11 +3422,72 @@
 #cert_path = /var/lib/ironic/ilo/
 
 
+[inspection_rules]
+
+#
+# From ironic
+#
+
+# Path to YAML file of built-in inspection rules. (string
+# value)
+# Note: This option can be changed without restarting.
+#built_in_rules = <None>
+
+# Whether to mask secrets in the node information passed to
+# the rules. (string value)
+# Possible values:
+# always - <No description provided>
+# never - <No description provided>
+# sensitive - <No description provided>
+#mask_secrets = always
+
+
 [inspector]
 
 #
 # From ironic
 #
+
+# period (in seconds) to check status of nodes on inspection
+# (integer value)
+#status_check_period = 60
+
+# If True, during managed inspection force the inspection
+# ramdisk to use DHCP on all available interfaces and avoid
+# injecting any static network configuration into the virtual
+# media ISO. This ensures LLDP collection across all
+# interfaces. (boolean value)
+#force_dhcp = false
+
+# extra kernel parameters to pass to the inspection ramdisk
+# when boot is managed by ironic. Pairs key=value separated by
+# spaces. (string value)
+#extra_kernel_params =
+
+# whether to power off a node after inspection finishes.
+# Ignored for nodes that have fast track mode enabled. Note
+# that the node may be powered off at the end of inspection
+# for other reasons, e.g. for safe ejection of virtual media
+# without corrupting the filesystem. (boolean value)
+#power_off = true
+
+# DEPRECATED: endpoint to use as a callback for posting back
+# introspection data when boot is managed by ironic. Standard
+# keystoneauth options are used by default. (string value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: This option was used by inspector inspect interface,
+# which was removed.
+#callback_endpoint_override = <None>
+
+# require that the in-band inspection boot is fully managed by
+# the node's boot interface. Set this to False if your
+# installation has a separate (i)PXE boot environment for node
+# discovery or unmanaged inspection. You may need to set it to
+# False to inspect nodes that are not supported by boot
+# interfaces (e.g. because they don't have ports). (boolean
+# value)
+#require_managed_boot = true
 
 # Which MAC addresses to add as ports during inspection.
 # (string value)
@@ -3089,103 +3497,6 @@
 # pxe - only the MAC address of the PXE NIC
 # disabled - do not create any ports
 #add_ports = pxe
-
-# Authentication URL (string value)
-#auth_url = <None>
-
-# Authentication type to load (string value)
-# Deprecated group/name - [inspector]/auth_plugin
-#auth_type = <None>
-
-# PEM encoded Certificate Authority to use when verifying
-# HTTPs connections. (string value)
-#cafile = <None>
-
-# endpoint to use as a callback for posting back introspection
-# data when boot is managed by ironic. Standard keystoneauth
-# options are used by default. (string value)
-#callback_endpoint_override = <None>
-
-# PEM encoded client certificate cert file (string value)
-#certfile = <None>
-
-# Collect per-API call timing information. (boolean value)
-#collect_timing = false
-
-# The maximum number of retries that should be attempted for
-# connection errors. (integer value)
-#connect_retries = <None>
-
-# Delay (in seconds) between two retries for connection
-# errors. If not set, exponential retry starting with 0.5
-# seconds up to a maximum of 60 seconds is used. (floating
-# point value)
-#connect_retry_delay = <None>
-
-# Mapping between a CPU flag and a node capability to set if
-# this CPU flag is present. This configuration option is used
-# by the "cpu-capabilities" inspection hook. (dict value)
-#cpu_capabilities = aes:cpu_aes,pdpe1gb:cpu_hugepages_1g,pse:cpu_hugepages,smx:cpu_txt,svm:cpu_vt,vmx:cpu_vt
-
-# Optional domain ID to use with v3 and v2 parameters. It will
-# be used for both the user and project domain in v3 and
-# ignored in v2 authentication. (string value)
-#default_domain_id = <None>
-
-# Optional domain name to use with v3 API and v2 parameters.
-# It will be used for both the user and project domain in v3
-# and ignored in v2 authentication. (string value)
-#default_domain_name = <None>
-
-# A comma-separated lists of inspection hooks that are run by
-# default for the "agent" inspection interface. In most cases,
-# the operators will not modify this. The default (somewhat
-# conservative) hooks will raise an exception in case the
-# ramdisk reports an error, validate interfaces in the
-# inventory, create ports and set the node's cpu architecture
-# property. (string value)
-#default_hooks = ramdisk-error,validate-interfaces,ports,architecture
-
-# Whether to leave 1 GiB of disk size untouched for
-# partitioning. Only has effect when used with the IPA as a
-# ramdisk, for older ramdisk local_gb is calculated on the
-# ramdisk side. This configuration option is used by the
-# "root-device" inspection hook. (boolean value)
-#disk_partitioning_spacing = true
-
-# Domain ID to scope to (string value)
-#domain_id = <None>
-
-# Domain name to scope to (string value)
-#domain_name = <None>
-
-# Always use this endpoint URL for requests for this client.
-# NOTE: The unversioned endpoint should be specified here; to
-# request a particular API version, use the `version`, `min-
-# version`, and/or `max-version` options. (string value)
-#endpoint_override = <None>
-
-# If True, refuse to parse extra data (in plugin_data) if at
-# least one record is too short. Additionally, remove the
-# incoming "data" even if parsing failed. This configuration
-# option is used by the "extra-hardware" inspection hook.
-# (boolean value)
-#extra_hardware_strict = false
-
-# extra kernel parameters to pass to the inspection ramdisk
-# when boot is managed by ironic (not ironic-inspector). Pairs
-# key=value separated by spaces. (string value)
-#extra_kernel_params =
-
-# Comma-separated list of enabled hooks for processing
-# pipeline for the "agent" inspection interface. The default
-# for this is $default_hooks. Hooks can be added before or
-# after the defaults like this:
-# "prehook,$default_hooks,posthook". (string value)
-#hooks = $default_hooks
-
-# Verify HTTPS connections. (boolean value)
-#insecure = false
 
 # Which ports (already present on a node) to keep after
 # inspection. (string value)
@@ -3197,28 +3508,42 @@
 # added - keep only ports determined by the add_ports option
 #keep_ports = all
 
-# PEM encoded client certificate key file (string value)
-#keyfile = <None>
+# Whether to update the ports' pxe_enabled field according to
+# the inspection data. (boolean value)
+#update_pxe_enabled = true
+
+# A comma-separated lists of inspection hooks that are run by
+# default for the "agent" inspection interface. In most cases,
+# the operators will not modify this. The default (somewhat
+# conservative) hooks will raise an exception in case the
+# ramdisk reports an error, validate interfaces in the
+# inventory, create ports and set the node's cpu architecture
+# property. (string value)
+#default_hooks = ramdisk-error,validate-interfaces,ports,architecture
+
+# Comma-separated list of enabled hooks for processing
+# pipeline for the "agent" inspection interface. The default
+# for this is $default_hooks. Hooks can be added before or
+# after the defaults like this:
+# "prehook,$default_hooks,posthook". (string value)
+#hooks = $default_hooks
 
 # Path to the file which contains the known accelerator
 # devices, to be used by the "accelerators" inspection hook.
 # (string value)
 #known_accelerators = $pybasedir/drivers/modules/inspector/hooks/known_accelerators.yaml
 
-# The maximum major version of a given API, intended to be
-# used as the upper bound of a range with min_version.
-# Mutually exclusive with version. (string value)
-#max_version = <None>
+# Mapping between a CPU flag and a node capability to set if
+# this CPU flag is present. This configuration option is used
+# by the "cpu-capabilities" inspection hook. (dict value)
+#cpu_capabilities = aes:cpu_aes,pdpe1gb:cpu_hugepages_1g,pse:cpu_hugepages,smx:cpu_txt,svm:cpu_vt,vmx:cpu_vt
 
-# The minimum major version of a given API, intended to be
-# used as the lower bound of a range with max_version.
-# Mutually exclusive with version. If min_version is given
-# with no max_version it is as if max version is "latest".
-# (string value)
-#min_version = <None>
-
-# User's password (string value)
-#password = <None>
+# If True, refuse to parse extra data (in plugin_data) if at
+# least one record is too short. Additionally, remove the
+# incoming "data" even if parsing failed. This configuration
+# option is used by the "extra-hardware" inspection hook.
+# (boolean value)
+#extra_hardware_strict = false
 
 # An alias for a PCI device identified by 'vendor_id' and
 # 'product_id' fields. Format: {"vendor_id": "1234",
@@ -3236,108 +3561,12 @@
 # below.
 #physical_network_cidr_map = 10.10.10.0/24:physnet_a,2001:db8::/64:physnet_b
 
-# whether to power off a node after inspection finishes.
-# Ignored for nodes that have fast track mode enabled.
-# (boolean value)
-#power_off = true
-
-# Domain ID containing project (string value)
-#project_domain_id = <None>
-
-# Domain name containing project (string value)
-#project_domain_name = <None>
-
-# Project ID to scope to (string value)
-# Deprecated group/name - [inspector]/tenant_id
-#project_id = <None>
-
-# Project name to scope to (string value)
-# Deprecated group/name - [inspector]/tenant_name
-#project_name = <None>
-
-# The default region_name for endpoint URL discovery. (string
-# value)
-#region_name = <None>
-
-# require that the in-band inspection boot is fully managed by
-# the node's boot interface. Set this to False if your
-# installation has a separate (i)PXE boot environment for node
-# discovery or unmanaged inspection. You may need to set it to
-# False to inspect nodes that are not supported by boot
-# interfaces (e.g. because they don't have ports). The default
-# value depends on which inspect interface is used: inspector
-# uses False, agent - True. (boolean value)
-#require_managed_boot = <None>
-
-# List of retriable HTTP status codes that should be retried.
-# If not set default to  [503] (list value)
-#retriable_status_codes = <None>
-
-# The default service_name for endpoint URL discovery. (string
-# value)
-#service_name = <None>
-
-# The default service_type for endpoint URL discovery. (string
-# value)
-#service_type = baremetal-introspection
-
-# Log requests to multiple loggers. (boolean value)
-#split_loggers = false
-
-# The maximum number of retries that should be attempted for
-# retriable HTTP status codes. (integer value)
-#status_code_retries = <None>
-
-# Delay (in seconds) between two retries for retriable status
-# codes. If not set, exponential retry starting with 0.5
-# seconds up to a maximum of 60 seconds is used. (floating
-# point value)
-#status_code_retry_delay = <None>
-
-# period (in seconds) to check status of nodes on inspection
-# (integer value)
-#status_check_period = 60
-
-# Scope for system operations (string value)
-#system_scope = <None>
-
-# Tenant ID (string value)
-#tenant_id = <None>
-
-# Tenant Name (string value)
-#tenant_name = <None>
-
-# Timeout value for http requests (integer value)
-#timeout = <None>
-
-# ID of the trust to use as a trustee use (string value)
-#trust_id = <None>
-
-# Whether to update the ports' pxe_enabled field according to
-# the inspection data. (boolean value)
-#update_pxe_enabled = true
-
-# User's domain id (string value)
-#user_domain_id = <None>
-
-# User's domain name (string value)
-#user_domain_name = <None>
-
-# User id (string value)
-#user_id = <None>
-
-# Username (string value)
-# Deprecated group/name - [inspector]/user_name
-#username = <None>
-
-# List of interfaces, in order of preference, for endpoint
-# URL. (list value)
-#valid_interfaces = internal,public
-
-# Minimum Major API version within a given Major API version
-# for endpoint URL discovery. Mutually exclusive with
-# min_version and max_version (string value)
-#version = <None>
+# Whether to leave 1 GiB of disk size untouched for
+# partitioning. Only has effect when used with the IPA as a
+# ramdisk, for older ramdisk local_gb is calculated on the
+# ramdisk side. This configuration option is used by the
+# "root-device" inspection hook. (boolean value)
+#disk_partitioning_spacing = true
 
 
 [inventory]
@@ -3418,7 +3647,8 @@
 #debug = false
 
 # Boolean flag to determine IPMI password persistence method.
-# Defaults to False (file-based persistence).  (boolean value)
+# When True, credentials are stored in environemnt variables,
+# Otherwise, credentials are stored in a file (boolean value)
 #store_cred_in_env = false
 
 # List of possible cipher suites versions that can be
@@ -3433,69 +3663,128 @@
 # From ironic
 #
 
-# Ironic conductor node's "NFS" or "CIFS" root path (string
-# value)
+# DEPRECATED: Ironic conductor node's "NFS" or "CIFS" root
+# path (string value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: The iRMC driver is unmaintained and is being
+# deprecated. It will be removed in a future release.
 #remote_image_share_root = /remote_image_share_root
 
-# IP of remote image server (string value)
+# DEPRECATED: IP of remote image server (string value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: The iRMC driver is unmaintained and is being
+# deprecated. It will be removed in a future release.
 #remote_image_server = <None>
 
-# Share type of virtual media (string value)
+# DEPRECATED: Share type of virtual media (string value)
 # Possible values:
 # CIFS - CIFS (Common Internet File System) protocol
 # NFS - NFS (Network File System) protocol
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: The iRMC driver is unmaintained and is being
+# deprecated. It will be removed in a future release.
 #remote_image_share_type = CIFS
 
-# share name of remote_image_server (string value)
+# DEPRECATED: share name of remote_image_server (string value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: The iRMC driver is unmaintained and is being
+# deprecated. It will be removed in a future release.
 #remote_image_share_name = share
 
-# User name of remote_image_server (string value)
+# DEPRECATED: User name of remote_image_server (string value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: The iRMC driver is unmaintained and is being
+# deprecated. It will be removed in a future release.
 #remote_image_user_name = <None>
 
-# Password of remote_image_user_name (string value)
+# DEPRECATED: Password of remote_image_user_name (string
+# value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: The iRMC driver is unmaintained and is being
+# deprecated. It will be removed in a future release.
 #remote_image_user_password = <None>
 
-# Domain name of remote_image_user_name (string value)
+# DEPRECATED: Domain name of remote_image_user_name (string
+# value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: The iRMC driver is unmaintained and is being
+# deprecated. It will be removed in a future release.
 #remote_image_user_domain =
 
-# Port to be used for iRMC operations (port value)
+# DEPRECATED: Port to be used for iRMC operations (port value)
 # Minimum value: 0
 # Maximum value: 65535
 # Possible values:
 # 443 - port 443
 # 80 - port 80
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: The iRMC driver is unmaintained and is being
+# deprecated. It will be removed in a future release.
 #port = 443
 
-# Authentication method to be used for iRMC operations (string
-# value)
+# DEPRECATED: Authentication method to be used for iRMC
+# operations (string value)
 # Possible values:
 # basic - Basic authentication
 # digest - Digest authentication
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: The iRMC driver is unmaintained and is being
+# deprecated. It will be removed in a future release.
 #auth_method = basic
 
-# Timeout (in seconds) for iRMC operations (integer value)
+# DEPRECATED: Timeout (in seconds) for iRMC operations
+# (integer value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: The iRMC driver is unmaintained and is being
+# deprecated. It will be removed in a future release.
 #client_timeout = 60
 
-# Sensor data retrieval method. (string value)
+# DEPRECATED: Sensor data retrieval method. (string value)
 # Possible values:
 # ipmitool - IPMItool
 # scci - Fujitsu SCCI (ServerView Common Command Interface)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: The iRMC driver is unmaintained and is being
+# deprecated. It will be removed in a future release.
 #sensor_method = ipmitool
 
-# SNMP protocol version (string value)
+# DEPRECATED: SNMP protocol version (string value)
 # Possible values:
 # v1 - SNMPv1
 # v2c - SNMPv2c
 # v3 - SNMPv3
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: The iRMC driver is unmaintained and is being
+# deprecated. It will be removed in a future release.
 #snmp_version = v2c
 
-# SNMP port (port value)
+# DEPRECATED: SNMP port (port value)
 # Minimum value: 0
 # Maximum value: 65535
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: The iRMC driver is unmaintained and is being
+# deprecated. It will be removed in a future release.
 #snmp_port = 161
 
-# SNMP community. Required for versions "v1" and "v2c" (string
-# value)
+# DEPRECATED: SNMP community. Required for versions "v1" and
+# "v2c" (string value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: The iRMC driver is unmaintained and is being
+# deprecated. It will be removed in a future release.
 #snmp_community = public
 
 # DEPRECATED: SNMP security name. Required for version 'v3'.
@@ -3505,15 +3794,19 @@
 # Reason: Use irmc_snmp_user
 #snmp_security = <None>
 
-# SNMP polling interval in seconds (integer value)
+# DEPRECATED: SNMP polling interval in seconds (integer value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: The iRMC driver is unmaintained and is being
+# deprecated. It will be removed in a future release.
 #snmp_polling_interval = 10
 
-# SNMPv3 message authentication protocol ID. Required for
-# version 'v3'. The valid options are 'sha', 'sha256',
-# 'sha384' and 'sha512', while 'sha' is the only supported
-# protocol in iRMC S4 and S5, and from iRMC S6, 'sha256',
-# 'sha384' and 'sha512' are supported, but 'sha' is not
-# supported any more. (string value)
+# DEPRECATED: SNMPv3 message authentication protocol ID.
+# Required for version 'v3'. The valid options are 'sha',
+# 'sha256', 'sha384' and 'sha512', while 'sha' is the only
+# supported protocol in iRMC S4 and S5, and from iRMC S6,
+# 'sha256', 'sha384' and 'sha512' are supported, but 'sha' is
+# not supported any more. (string value)
 # Possible values:
 # sha - Secure Hash Algorithm 1, supported in iRMC S4 and S5.
 # sha256 - Secure Hash Algorithm 2 with 256 bits digest, only
@@ -3522,54 +3815,183 @@
 # supported in iRMC S6.
 # sha512 - Secure Hash Algorithm 2 with 512 bits digest, only
 # supported in iRMC S6.
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: The iRMC driver is unmaintained and is being
+# deprecated. It will be removed in a future release.
 #snmp_auth_proto = sha
 
-# SNMPv3 message privacy (encryption) protocol ID. Required
-# for version 'v3'. 'aes' is supported. (string value)
+# DEPRECATED: SNMPv3 message privacy (encryption) protocol ID.
+# Required for version 'v3'. 'aes' is supported. (string
+# value)
 # Possible values:
 # aes - Advanced Encryption Standard
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: The iRMC driver is unmaintained and is being
+# deprecated. It will be removed in a future release.
 #snmp_priv_proto = aes
 
-# Priority for restore_irmc_bios_config clean step. (integer
-# value)
+# DEPRECATED: Priority for restore_irmc_bios_config clean
+# step. (integer value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: The iRMC driver is unmaintained and is being
+# deprecated. It will be removed in a future release.
 #clean_priority_restore_irmc_bios_config = 0
 
-# List of vendor IDs and device IDs for GPU device to inspect.
-# List items are in format vendorID/deviceID and separated by
-# commas. GPU inspection will use this value to count the
-# number of GPU device in a node. If this option is not
-# defined, then leave out pci_gpu_devices in capabilities
+# DEPRECATED: List of vendor IDs and device IDs for GPU device
+# to inspect. List items are in format vendorID/deviceID and
+# separated by commas. GPU inspection will use this value to
+# count the number of GPU device in a node. If this option is
+# not defined, then leave out pci_gpu_devices in capabilities
 # property. Sample gpu_ids value: 0x1000/0x0079,0x2100/0x0080
 # (list value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: The iRMC driver is unmaintained and is being
+# deprecated. It will be removed in a future release.
 #gpu_ids =
 
-# List of vendor IDs and device IDs for CPU FPGA to inspect.
-# List items are in format vendorID/deviceID and separated by
-# commas. CPU inspection will use this value to find existence
-# of CPU FPGA in a node. If this option is not defined, then
-# leave out CUSTOM_CPU_FPGA in node traits. Sample fpga_ids
-# value: 0x1000/0x0079,0x2100/0x0080 (list value)
+# DEPRECATED: List of vendor IDs and device IDs for CPU FPGA
+# to inspect. List items are in format vendorID/deviceID and
+# separated by commas. CPU inspection will use this value to
+# find existence of CPU FPGA in a node. If this option is not
+# defined, then leave out CUSTOM_CPU_FPGA in node traits.
+# Sample fpga_ids value: 0x1000/0x0079,0x2100/0x0080 (list
+# value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: The iRMC driver is unmaintained and is being
+# deprecated. It will be removed in a future release.
 #fpga_ids =
 
-# Interval (in seconds) between periodic RAID status checks to
-# determine whether the asynchronous RAID configuration was
-# successfully finished or not. Foreground Initialization
-# (FGI) will start 5 minutes after creating virtual drives.
-# (integer value)
+# DEPRECATED: Interval (in seconds) between periodic RAID
+# status checks to determine whether the asynchronous RAID
+# configuration was successfully finished or not. Foreground
+# Initialization (FGI) will start 5 minutes after creating
+# virtual drives. (integer value)
 # Minimum value: 1
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: The iRMC driver is unmaintained and is being
+# deprecated. It will be removed in a future release.
 #query_raid_config_fgi_status_interval = 300
 
-# Additional kernel parameters to pass down to the instance
-# kernel. These parameters can be consumed by the kernel or by
-# the applications by reading /proc/cmdline. Mind severe
-# cmdline size limit! Can be overridden by
+# DEPRECATED: Additional kernel parameters to pass down to the
+# instance kernel. These parameters can be consumed by the
+# kernel or by the applications by reading /proc/cmdline. Mind
+# severe cmdline size limit! Can be overridden by
 # `instance_info/kernel_append_params` property. (string
 # value)
 # Note: This option can be changed without restarting.
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: The iRMC driver is unmaintained and is being
+# deprecated. It will be removed in a future release.
 #kernel_append_params = nofb vga=normal
 
+# DEPRECATED: The default verify_ca path when irmc_verify_ca
+# in driver_info is missing or set to True. (string value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: The iRMC driver is unmaintained and is being
+# deprecated. It will be removed in a future release.
+#verify_ca = <None>
 
-[json_rpc]
+
+[ironic_networking]
+
+#
+# From ironic
+#
+
+# The transport mechanism used for RPC communication. This can
+# be set to "json-rpc" for JSON-RPC, "oslo_messaging" for Oslo
+# Messaging, or "none" for no transport. (string value)
+# Possible values:
+# json-rpc - <No description provided>
+# oslo_messaging - <No description provided>
+#rpc_transport = <None>
+
+# Path to the switch configuration file that defines switches
+# to be acted upon. The config file should be in INI format.
+# For syntax refer to the user guide. (string value)
+#switch_config_file =
+
+# The path to the driver configuration directory. This is used
+# to dynamically write driver config files that are derived
+# from entries in the file specified by the switch_config_file
+# option. This directory should not be populated with files
+# manually. (string value)
+#driver_config_dir = /var/lib/ironic/networking
+
+# A list of switch drivers to load and make available for
+# managing network switches. Switch drivers are loaded from
+# external projects via entry points in the
+# "ironic.networking.switch_drivers" namespace. Only drivers
+# listed here will be loaded and made available for use. An
+# empty list means no switch drivers will be loaded. (list
+# value)
+#enabled_switch_drivers =
+
+# A list of VLAN IDs that are allowed to be used for port
+# configuration. If not specified (None), all VLAN IDs are
+# allowed. If set to an empty list ([]), no VLANs are allowed.
+# If set to a list of values, only the specified VLAN IDs are
+# allowed. The list is a comma separated list of VLAN ID
+# values or range of values. For example, 100,101,102-104,106
+# would allow VLANs 100, 101, 102, 103, 104, and 106, but not
+# 105. This setting can be overridden on a per-switch basis in
+# the switch configuration file. (list value)
+#allowed_vlans = <None>
+
+# The network to use for cleaning nodes.  This should be
+# expressed as {access|trunk}/native_vlan=VLAN_ID. Can be
+# overridden on a per-node basis using the driver_info
+# attribute and specifying this as `cleaning_network` (string
+# value)
+#cleaning_network =
+
+# The network to use for rescuing nodes.  This should be
+# expressed as {access|trunk}/native_vlan=VLAN_ID. Can be
+# overridden on a per-node basis using the driver_info
+# attribute and specifying this as `rescuing_network` (string
+# value)
+#rescuing_network =
+
+# The network to use for provisioning nodes.  This should be
+# expressed as {access|trunk}/native_vlan=VLAN_ID. Can be
+# overridden on a per-node basis using the driver_info
+# attribute and specifying this as `provisioning_network`
+# (string value)
+#provisioning_network =
+
+# The network to use for servicing nodes.  This should be
+# expressed as {access|trunk}/native_vlan=VLAN_ID. Can be
+# overridden on a per-node basis using the driver_info
+# attribute and specifying this as `servicing_network` (string
+# value)
+#servicing_network =
+
+# The network to use for inspecting nodes.  This should be
+# expressed as {access|trunk}/native_vlan=VLAN_ID. Can be
+# overridden on a per-node basis using the driver_info
+# attribute and specifying this as `inspection_network`
+# (string value)
+#inspection_network =
+
+# The network to use for initial inspecting of nodes. If
+# provided switch ports will be configured back to this
+# network whenever any of the other networks are
+# removed/unconfigured. This should be expressed as
+# {access|trunk}/native_vlan=VLAN_ID. Can be overridden on a
+# per-node basis using the driver_info attribute and
+# specifying this as `idle_network` (string value)
+#idle_network =
+
+
+[ironic_networking_json_rpc]
 
 #
 # From ironic
@@ -3590,18 +4012,35 @@
 #auth_strategy = <None>
 
 # Authentication type to load (string value)
-# Deprecated group/name - [json_rpc]/auth_plugin
+# Deprecated group/name - [ironic_networking_json_rpc]/auth_plugin
 #auth_type = <None>
 
 # PEM encoded Certificate Authority to use when verifying
 # HTTPs connections. (string value)
 #cafile = <None>
 
+# Certificate file the JSON-RPC listener will present to
+# clients when [json_rpc]use_ssl=True. (string value)
+#cert_file = <None>
+
 # PEM encoded client certificate cert file (string value)
 #certfile = <None>
 
+# Set to True to force TLS connections in the client even if
+# use_ssl is set to False. Only makes sense if server-side TLS
+# is provided outside of Ironic (e.g. with httpd acting as a
+# reverse proxy). (boolean value)
+#client_use_ssl = false
+
 # Collect per-API call timing information. (boolean value)
 #collect_timing = false
+
+# When debug logging is enabled, log only the request ID
+# instead of the full request and response for JSON RPC calls.
+# This reduces log verbosity while still providing some
+# traceability for performance analysis. (boolean value)
+# Note: This option can be changed without restarting.
+#debug_log_request_id_only = true
 
 # Optional domain ID to use with v3 and v2 parameters. It will
 # be used for both the user and project domain in v3 and
@@ -3643,6 +4082,172 @@
 
 # Verify HTTPS connections. (boolean value)
 #insecure = false
+
+# Private key file matching cert_file. (string value)
+#key_file = <None>
+
+# PEM encoded client certificate key file (string value)
+#keyfile = <None>
+
+# User's password (string value)
+#password = <None>
+
+# The port to use for JSON RPC (port value)
+# Minimum value: 0
+# Maximum value: 65535
+#port = 8089
+
+# Domain ID containing project (string value)
+#project_domain_id = <None>
+
+# Domain name containing project (string value)
+#project_domain_name = <None>
+
+# Project ID to scope to (string value)
+# Deprecated group/name - [ironic_networking_json_rpc]/tenant_id
+#project_id = <None>
+
+# Project name to scope to (string value)
+# Deprecated group/name - [ironic_networking_json_rpc]/tenant_name
+#project_name = <None>
+
+# Log requests to multiple loggers. (boolean value)
+#split_loggers = false
+
+# Scope for system operations (string value)
+#system_scope = <None>
+
+# Tenant ID (string value)
+#tenant_id = <None>
+
+# Tenant Name (string value)
+#tenant_name = <None>
+
+# Timeout value for http requests (integer value)
+#timeout = <None>
+
+# ID of the trust to use as a trustee use (string value)
+#trust_id = <None>
+
+# Unix socket to listen on. Disables host_ip and port. (string
+# value)
+#unix_socket = <None>
+
+# File mode (an octal number) of the unix socket to listen on.
+# Ignored if unix_socket is not set. (integer value)
+#unix_socket_mode = <None>
+
+# Whether to use TLS for JSON RPC (boolean value)
+#use_ssl = false
+
+# User's domain id (string value)
+#user_domain_id = <None>
+
+# User's domain name (string value)
+#user_domain_name = <None>
+
+# User id (string value)
+#user_id = <None>
+
+# Username (string value)
+# Deprecated group/name - [ironic_networking_json_rpc]/user_name
+#username = <None>
+
+
+[json_rpc]
+
+#
+# From ironic
+#
+
+# List of roles allowed to use JSON RPC (list value)
+#allowed_roles = admin
+
+# Authentication URL (string value)
+#auth_url = <None>
+
+# Authentication strategy used by JSON RPC. Defaults to the
+# global auth_strategy setting. (string value)
+# Possible values:
+# noauth - no authentication
+# keystone - use the Identity service for authentication
+# http_basic - HTTP basic authentication
+#auth_strategy = <None>
+
+# Authentication type to load (string value)
+# Deprecated group/name - [json_rpc]/auth_plugin
+#auth_type = <None>
+
+# PEM encoded Certificate Authority to use when verifying
+# HTTPs connections. (string value)
+#cafile = <None>
+
+# Certificate file the JSON-RPC listener will present to
+# clients when [json_rpc]use_ssl=True. (string value)
+#cert_file = <None>
+
+# PEM encoded client certificate cert file (string value)
+#certfile = <None>
+
+# Set to True to force TLS connections in the client even if
+# use_ssl is set to False. Only makes sense if server-side TLS
+# is provided outside of Ironic (e.g. with httpd acting as a
+# reverse proxy). (boolean value)
+#client_use_ssl = false
+
+# Collect per-API call timing information. (boolean value)
+#collect_timing = false
+
+# When debug logging is enabled, log only the request ID
+# instead of the full request and response for JSON RPC calls.
+# This reduces log verbosity while still providing some
+# traceability for performance analysis. (boolean value)
+# Note: This option can be changed without restarting.
+#debug_log_request_id_only = true
+
+# Optional domain ID to use with v3 and v2 parameters. It will
+# be used for both the user and project domain in v3 and
+# ignored in v2 authentication. (string value)
+#default_domain_id = <None>
+
+# Optional domain name to use with v3 API and v2 parameters.
+# It will be used for both the user and project domain in v3
+# and ignored in v2 authentication. (string value)
+#default_domain_name = <None>
+
+# Domain ID to scope to (string value)
+#domain_id = <None>
+
+# Domain name to scope to (string value)
+#domain_name = <None>
+
+# The IP address or hostname on which JSON RPC will listen.
+# (host address value)
+#host_ip = ::
+
+# Path to Apache format user authentication file used when
+# auth_strategy=http_basic (string value)
+#http_basic_auth_user_file = /etc/ironic/htpasswd-json-rpc
+
+# DEPRECATED: Password to use for HTTP Basic authentication
+# client requests. (string value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: Use password instead
+#http_basic_password = <None>
+
+# DEPRECATED: Name of the user to use for HTTP Basic
+# authentication client requests. (string value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: Use username instead
+#http_basic_username = <None>
+
+# Verify HTTPS connections. (boolean value)
+#insecure = false
+
+# Private key file matching cert_file. (string value)
+#key_file = <None>
 
 # PEM encoded client certificate key file (string value)
 #keyfile = <None>
@@ -3824,6 +4429,36 @@
 # value)
 #memcache_secret_key = <None>
 
+# (Optional) Global toggle for TLS usage when comunicating
+# with the caching servers. (boolean value)
+#memcache_tls_enabled = false
+
+# (Optional) Path to a file of concatenated CA certificates in
+# PEM format necessary to establish the caching server's
+# authenticity. If tls_enabled is False, this option is
+# ignored. (string value)
+#memcache_tls_cafile = <None>
+
+# (Optional) Path to a single file in PEM format containing
+# the client's certificate as well as any number of CA
+# certificates needed to establish the certificate's
+# authenticity. This file is only required when client side
+# authentication is necessary. If tls_enabled is False, this
+# option is ignored. (string value)
+#memcache_tls_certfile = <None>
+
+# (Optional) Path to a single file containing the client's
+# private key in. Otherwhise the private key will be taken
+# from the file specified in tls_certfile. If tls_enabled is
+# False, this option is ignored. (string value)
+#memcache_tls_keyfile = <None>
+
+# (Optional) Set the available ciphers for sockets created
+# with the TLS context. It should be a string in the OpenSSL
+# cipher list format. If not specified, all OpenSSL enabled
+# ciphers will be available. (string value)
+#memcache_tls_allowed_ciphers = <None>
+
 # (Optional) Number of seconds memcached server is considered
 # dead before it is tried again. (integer value)
 #memcache_pool_dead_retry = 300
@@ -3875,12 +4510,15 @@
 # currently only affects the allow_expired check. (list value)
 #service_token_roles = service
 
-# For backwards compatibility reasons we must let valid
-# service tokens pass that don't pass the service_token_roles
-# check as valid. Setting this true will become the default in
-# a future release and should be enabled if possible. (boolean
-# value)
-#service_token_roles_required = false
+# When set to True, service tokens must contain a role from
+# the service_token_roles list to be considered valid. This
+# prevents end-user tokens from being used as service tokens
+# and ensures proper service-to-service authentication.
+# Setting this to False is NOT RECOMMENDED as it allows any
+# valid token to be used as a service token, which can bypass
+# access-rule checks and weaken composite-auth protections.
+# (boolean value)
+#service_token_roles_required = true
 
 # The name or type of the service as it appears in the service
 # catalog. This is used to validate tokens that have
@@ -4022,8 +4660,10 @@
 # From ironic
 #
 
-# Configuration mold storage location. Supports "swift" and
-# "http". By default "swift". (string value)
+# Configuration mold storage location. (string value)
+# Possible values:
+# swift - <No description provided>
+# http - <No description provided>
 #storage = swift
 
 # User for "http" Basic auth. By default set empty. (string
@@ -4141,6 +4781,10 @@
 # request a particular API version, use the `version`, `min-
 # version`, and/or `max-version` options. (string value)
 #endpoint_override = <None>
+
+# Whether to fail or continue deployment if neutron port
+# binding fails. (boolean value)
+#fail_on_port_binding_failure = true
 
 # Verify HTTPS connections. (boolean value)
 #insecure = false
@@ -4332,6 +4976,23 @@
 # for endpoint URL discovery. Mutually exclusive with
 # min_version and max_version (string value)
 #version = <None>
+
+
+[nfs]
+
+#
+# From ironic
+#
+
+# Base URL for NFS shares (e.g., nfs://server/export).
+# Required for NFS virtual media support. Must be used
+# together with share_path. (string value)
+#base_url = <None>
+
+# Local mount point of the NFS share where images will be
+# placed. Required for NFS virtual media support. Must be used
+# together with base_url. (string value)
+#share_path = <None>
 
 
 [nova]
@@ -4530,6 +5191,16 @@
 # Note: This option can be changed without restarting.
 #authentication_config = <None>
 
+# Security-Insecure: By default, the  OCI client code expects
+# all OCI registry interactions to take place utilizing HTTPS
+# as the underlying transport mechanism to communicate with
+# the remote registry. In reality, that is not always the case
+# in testing environments, and as such this setting may be
+# utilized to allow the internal OCI mechanism to fallback to
+# HTTP if the remote endpoint lacks support for HTTPS.
+# (boolean value)
+#permit_fallback_to_http_transport = false
+
 
 [oslo_concurrency]
 
@@ -4695,12 +5366,17 @@
 # enables hostname verification. (boolean value)
 #ssl_enforce_hostname_verification = false
 
-# Global toggle for enforcing the OpenSSL FIPS mode. This
-# feature requires Python support. This is available in Python
-# 3.9 in all environments and may have been backported to
-# older Python versions on select environments. If the Python
-# executable used does not support OpenSSL FIPS mode, an
-# exception will be raised. (boolean value)
+# DEPRECATED: Global toggle for enforcing the OpenSSL FIPS
+# mode. This feature requires Python support. This is
+# available in Python 3.9 in all environments and may have
+# been backported to older Python versions on select
+# environments. If the Python executable used does not support
+# OpenSSL FIPS mode, an exception will be raised. (boolean
+# value)
+# This option is deprecated for removal.
+# Its value may be silently ignored in the future.
+# Reason: FIPS_mode_set API was removed in OpenSSL 3.0.0. This
+# option has no effect now.
 #ssl_enforce_fips_mode = false
 
 # DEPRECATED: (DEPRECATED) It is recommend not to use this
@@ -4814,7 +5490,6 @@
 # cluster. This option can limit the number of messages in the
 # quorum queue. Used only when rabbit_quorum_queue is enabled,
 # Default 0 which means dont set a limit. (integer value)
-# Deprecated group/name - [oslo_messaging_rabbit]/rabbit_quroum_max_memory_length
 #rabbit_quorum_max_memory_length = 0
 
 # By default all messages are maintained in memory if a quorum
@@ -4823,7 +5498,6 @@
 # used by the quorum queue. Used only when rabbit_quorum_queue
 # is enabled, Default 0 which means dont set a limit. (integer
 # value)
-# Deprecated group/name - [oslo_messaging_rabbit]/rabbit_quroum_max_memory_bytes
 #rabbit_quorum_max_memory_bytes = 0
 
 # Positive integer representing duration in seconds for queue
@@ -5349,7 +6023,8 @@
 #ipxe_fallback_script = <None>
 
 # Timeout value (in seconds) for downloading an image via
-# iPXE. Defaults to 0 (no timeout) (integer value)
+# iPXE. Timeout is disabled when this value is 0 (integer
+# value)
 #ipxe_timeout = 0
 
 # Timeout (in seconds) after which PXE boot should be retried.
@@ -5418,6 +6093,30 @@
 #enable_insecure_template_override = false
 
 
+[pxe_filter]
+
+#
+# From ironic
+#
+
+# The MAC address cache directory, exposed to dnsmasq.This
+# directory is expected to be in exclusive control of the
+# driver but must be purged by the operator. Required. (string
+# value)
+#dhcp_hostsdir = <None>
+
+# List of inspect interfaces that will be considered by the
+# PXE filter. Only nodes with these interfaces will be
+# enabled. (list value)
+# Note: This option can be changed without restarting.
+#supported_inspect_interfaces = agent
+
+# Period (in seconds) between synchronizing the state of
+# dnsmasq with the database. (integer value)
+# Note: This option can be changed without restarting.
+#sync_period = 45
+
+
 [redfish]
 
 #
@@ -5433,6 +6132,15 @@
 # Redfish (integer value)
 # Minimum value: 1
 #connection_retry_interval = 4
+
+# TCP connection timeout in seconds when connecting to the
+# Redfish BMC. This controls how long to wait for the initial
+# TCP connection to be established. A lower value allows
+# faster failure when a BMC is unreachable, while the default
+# read timeout (60 seconds) still applies for waiting on
+# response data from responsive BMCs. (integer value)
+# Minimum value: 1
+#connect_timeout = 30
 
 # Maximum Redfish client connection cache size. Redfish driver
 # would strive to reuse authenticated BMC connections
@@ -5495,6 +6203,66 @@
 # Minimum value: 0
 #firmware_update_fail_interval = 60
 
+# Number of seconds to wait before proceeding with the reboot
+# to finish the BMC firmware update step (integer value)
+# Minimum value: 0
+#firmware_update_wait_unresponsive_bmc = 0
+
+# Number of successful responses required to consider post-
+# upgrade BMC validation a success. Set to 0 to disable post-
+# upgrade validation entirely. (integer value)
+# Minimum value: 0
+#firmware_update_required_successes = 3
+
+# Timeout (in seconds) to wait between validation attempts.
+# Set to 0 for rapid succession retries with no delay.
+# (integer value)
+# Minimum value: 0
+#firmware_update_validation_interval = 30
+
+# Timeout (in seconds) to wait for BMC resources (System,
+# Manager, NetworkAdapters) to become stable and consistently
+# available after firmware update. Set to 0 to disable post-
+# upgrade validation entirely. (integer value)
+# Minimum value: 0
+#firmware_update_resource_validation_timeout = 480
+
+# Timeout (in seconds) for BMC firmware updates. BMC firmware
+# updates may need extended time to handle BMC transitional
+# states during the firmware update process. (integer value)
+# Minimum value: 0
+#firmware_update_bmc_timeout = 300
+
+# Default wait time (in seconds) for component-specific
+# firmware update operations. Used for: BIOS firmware update
+# wait before reboot, BMC firmware version check timeout, and
+# NIC firmware task completion timeout. (integer value)
+# Minimum value: 0
+#firmware_update_reboot_delay = 300
+
+# Interval (in seconds) for checking BMC firmware version
+# after BMC firmware update. Used to verify if BMC firmware
+# has been successfully applied. (integer value)
+# Minimum value: 0
+#firmware_update_bmc_version_check_interval = 30
+
+# Time (in seconds) to wait for a NIC firmware update task to
+# progress beyond the STARTING state before triggering a
+# reboot. Some NICs need a reboot to start applying firmware,
+# while others can begin immediately. This timeout helps
+# determine which behavior the hardware exhibits. (integer
+# value)
+# Minimum value: 0
+#firmware_update_nic_starting_wait = 30
+
+# Maximum time (in seconds) allowed for the entire firmware
+# update operation to complete. This provides a safety net for
+# firmware updates that get stuck. Set to 0 to disable this
+# timeout (not recommended). Default is 7200 seconds (2
+# hours). (integer value)
+# Minimum value: 0
+#firmware_update_overall_timeout = 7200
+
 # Specifies how firmware image should be served. Whether from
 # its original location using the firmware source URL
 # directly, or should serve it from ironic's Swift or HTTP
@@ -5525,6 +6293,65 @@
 # disable waiting. (integer value)
 # Minimum value: 0
 #boot_mode_config_timeout = 900
+
+# The default verify_ca path when redfish_verify_ca in
+# driver_info is missing or set to True. (string value)
+#verify_ca = <None>
+
+# Whether to enable the automated verify step that checks and
+# sets the BMC clock. When enabled, Ironic will automatically
+# attempt to set the BMC's clock during node registration (in
+# the verify phase) using Redfish's DateTime fields. This
+# helps avoid TLS certificate issues caused by incorrect BMC
+# time. (boolean value)
+#enable_verify_bmc_clock = false
+
+# A comma-separated lists of inspection hooks that are run by
+# default for the "agent" inspection interface. In most cases,
+# the operators will not modify this. The default (somewhat
+# conservative) hooks validate interfaces in the inventory,
+# create ports and set the node's cpu architecture property.
+# (string value)
+#default_inspection_hooks = validate-interfaces,ports,architecture
+
+# Comma-separated list of enabled hooks for processing
+# pipeline when using the "redfish" inspection interface. The
+# default for this is $default_inspection_hooks. Hooks can be
+# added before or after the defaults like this:
+# "prehook,$default_hooks,posthook". (string value)
+#inspection_hooks = $default_inspection_hooks
+
+# Maximum number of retry attempts when BMC rejects boot
+# device changes during POST (Power-On Self-Test). Some BMCs
+# (e.g. HPE iLO) reject boot device modifications while the
+# system is in POST after a firmware update or reboot.
+# (integer value)
+# Minimum value: 1
+#post_boot_retry_attempts = 6
+
+# Minimum delay in seconds between retry attempts for POST-
+# related boot device errors. Exponential backoff is applied,
+# starting from this value up to 6x this value. (integer
+# value)
+# Minimum value: 1
+#post_boot_retry_delay = 5
+
+# Maximum number of times to retry a power-on when the BMC
+# rejects it with an HTTP 409 "ActionParameterValueConflict".
+# Some BMCs (e.g. Dell iDRAC10) transiently reject the "On"
+# reset type for a short window (observed up to ~60 seconds)
+# after a power-off, until the BMC settles. This is a ceiling:
+# the power-on is retried only until the BMC accepts it, so a
+# node that settles sooner returns sooner. Set to 0 to disable
+# retrying. (integer value)
+# Minimum value: 0
+#power_on_conflict_retry_attempts = 6
+
+# Number of seconds to wait between power-on retries triggered
+# by an HTTP 409 "ActionParameterValueConflict" from the BMC.
+# (integer value)
+# Minimum value: 1
+#power_on_conflict_retry_interval = 10
 
 
 [sensor_data]
@@ -6018,7 +6845,7 @@
 # client browser page (for example,
 # "http://127.0.0.1:6090/vnc_auto.html"). If the API is
 # operating behind a proxy, you will want to change this to
-# represent the proxy's URL. Defaults to None.  (string value)
+# represent the proxy's URL. (string value)
 # Note: This option can be changed without restarting.
 #public_url = <None>
 
@@ -6065,12 +6892,15 @@
 # showing the actual BMC console. "systemd" manages containers
 # as systemd units via podman Quadlet support. The default is
 # "fake" which returns an unusable VNC host and port. This
-# needs to be changed if enabled is True (string value)
+# needs to be changed if enabled is True. "kubernetes" manages
+# containers as pods using template driven resource creation.
+# (string value)
 #container_provider = fake
 
-# Container image reference for the "systemd" console
-# container provider, and any other out-of-tree provider which
-# requires a configurable image reference. (string value)
+# Container image reference for the "systemd" and "kubernetes"
+# console container provider, and any other out-of-tree
+# provider which requires a configurable image reference.
+# (string value)
 # Note: This option can be changed without restarting.
 #console_image = <None>
 
@@ -6092,6 +6922,19 @@
 # value)
 #systemd_container_publish_port = $my_ip::5900
 
+# For the kubernetes provider, path to the template for
+# defining the console resources. The default template creates
+# one Secret to store the app info, and one Pod to run a
+# console container. A custom template must include namespace
+# metadata, and must define labels which can be used as a
+# delete-all selector. (string value)
+# Note: This option can be changed without restarting.
+#kubernetes_container_template = $pybasedir/console/container/ironic-console-pod.yaml.template
+
+# For the kubernetes provider, the time (in seconds) to wait
+# for the console pod to start. (integer value)
+#kubernetes_pod_timeout = 120
+
 # Certificate file to use when starting the server securely.
 # (string value)
 #ssl_cert_file = <None>
@@ -6106,3 +6949,9 @@
 # Sets the list of available ciphers. value should be a string
 # in the OpenSSL cipher list format. (string value)
 #ssl_ciphers = <None>
+
+# Maximum number of seconds to wait for a console container to
+# be ready to accept VNC connections after starting. (integer
+# value)
+# Minimum value: 1
+#wait_for_ready_timeout = 10
