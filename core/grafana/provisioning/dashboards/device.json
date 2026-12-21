@@ -39,7 +39,10 @@
       "bars": false,
       "dashLength": 10,
       "dashes": false,
-      "datasource": "influxdb-telegraf",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "P43CA22E17D0F9596"
+      },
       "fieldConfig": {
         "defaults": {
           "custom": {},
@@ -89,73 +92,13 @@
       "steppedLine": false,
       "targets": [
         {
-          "alias": "[[tag_name]]",
-          "groupBy": [
-            {
-              "params": [
-                "$__interval"
-              ],
-              "type": "time"
-            },
-            {
-              "params": [
-                "name"
-              ],
-              "type": "tag"
-            },
-            {
-              "params": [
-                "null"
-              ],
-              "type": "fill"
-            }
-          ],
-          "measurement": "ipmi_sensor",
-          "orderByTime": "ASC",
-          "policy": "def",
-          "query": "SELECT mean(\"value\") FROM \"def\".\"ipmi_sensor\" WHERE (\"role\" != 'cube' AND hostname=~ /^$HOST$/ AND \"name\" !~ /^*_usage$/ AND (\"unit\" = 'percent' OR \"unit\" = 'rpm')) AND $timeFilter GROUP BY time($__interval), \"name\" fill(null)",
-          "rawQuery": true,
-          "refId": "A",
-          "resultFormat": "time_series",
-          "select": [
-            [
-              {
-                "params": [
-                  "value"
-                ],
-                "type": "field"
-              },
-              {
-                "params": [],
-                "type": "mean"
-              }
-            ]
-          ],
-          "tags": [
-            {
-              "key": "role",
-              "operator": "!=",
-              "value": "cube"
-            },
-            {
-              "condition": "AND",
-              "key": "host",
-              "operator": "=~",
-              "value": "/^$HOST$/"
-            },
-            {
-              "condition": "AND",
-              "key": "name",
-              "operator": "!=",
-              "value": "*_usage"
-            },
-            {
-              "condition": "OR",
-              "key": "unit",
-              "operator": "=",
-              "value": "rpm"
-            }
-          ]
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
+          "expr": "avg by (name) (ipmi_sensor_value{role!=\"cube\",hostname=\"$HOST\",name!~\".*_usage\",unit=~\"percent|rpm\"})",
+          "legendFormat": "{{name}}",
+          "refId": "A"
         }
       ],
       "thresholds": [],
@@ -205,7 +148,10 @@
       "bars": false,
       "dashLength": 10,
       "dashes": false,
-      "datasource": "influxdb-telegraf",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "P43CA22E17D0F9596"
+      },
       "fieldConfig": {
         "defaults": {
           "custom": {},
@@ -255,67 +201,13 @@
       "steppedLine": false,
       "targets": [
         {
-          "alias": "[[tag_name]]",
-          "groupBy": [
-            {
-              "params": [
-                "$__interval"
-              ],
-              "type": "time"
-            },
-            {
-              "params": [
-                "name"
-              ],
-              "type": "tag"
-            },
-            {
-              "params": [
-                "null"
-              ],
-              "type": "fill"
-            }
-          ],
-          "measurement": "ipmi_sensor",
-          "orderByTime": "ASC",
-          "policy": "def",
-          "query": "SELECT mean(\"value\") FROM \"def\".\"ipmi_sensor\" WHERE (\"role\" != 'cube' AND \"host\" =~ /^$HOST$/ AND \"unit\" = 'degrees_c') AND $timeFilter GROUP BY time($__interval), \"name\" fill(null)",
-          "rawQuery": false,
-          "refId": "A",
-          "resultFormat": "time_series",
-          "select": [
-            [
-              {
-                "params": [
-                  "value"
-                ],
-                "type": "field"
-              },
-              {
-                "params": [],
-                "type": "mean"
-              }
-            ]
-          ],
-          "tags": [
-            {
-              "key": "role",
-              "operator": "!=",
-              "value": "cube"
-            },
-            {
-              "condition": "AND",
-              "key": "unit",
-              "operator": "=",
-              "value": "degrees_c"
-            },
-            {
-              "condition": "AND",
-              "key": "hostname",
-              "operator": "=~",
-              "value": "/^$HOST$/"
-            }
-          ]
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
+          "expr": "avg by (name) (ipmi_sensor_value{role!=\"cube\",hostname=\"$HOST\",unit=\"degrees_c\"})",
+          "legendFormat": "{{name}}",
+          "refId": "A"
         }
       ],
       "thresholds": [],
@@ -365,7 +257,10 @@
       "bars": false,
       "dashLength": 10,
       "dashes": false,
-      "datasource": "influxdb-telegraf",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "P43CA22E17D0F9596"
+      },
       "fieldConfig": {
         "defaults": {
           "custom": {},
@@ -415,67 +310,13 @@
       "steppedLine": false,
       "targets": [
         {
-          "alias": "[[tag_name]]",
-          "groupBy": [
-            {
-              "params": [
-                "$__interval"
-              ],
-              "type": "time"
-            },
-            {
-              "params": [
-                "name"
-              ],
-              "type": "tag"
-            },
-            {
-              "params": [
-                "null"
-              ],
-              "type": "fill"
-            }
-          ],
-          "measurement": "ipmi_sensor",
-          "orderByTime": "ASC",
-          "policy": "def",
-          "query": "SELECT mean(\"value\") FROM \"def\".\"ipmi_sensor\" WHERE (\"role\" != 'cube' AND \"host\" =~ /^$HOST$/ AND \"unit\" = 'degrees_c') AND $timeFilter GROUP BY time($__interval), \"name\" fill(null)",
-          "rawQuery": false,
-          "refId": "A",
-          "resultFormat": "time_series",
-          "select": [
-            [
-              {
-                "params": [
-                  "value"
-                ],
-                "type": "field"
-              },
-              {
-                "params": [],
-                "type": "mean"
-              }
-            ]
-          ],
-          "tags": [
-            {
-              "key": "role",
-              "operator": "!=",
-              "value": "cube"
-            },
-            {
-              "condition": "AND",
-              "key": "unit",
-              "operator": "=",
-              "value": "watts"
-            },
-            {
-              "condition": "AND",
-              "key": "hostname",
-              "operator": "=~",
-              "value": "/^$HOST$/"
-            }
-          ]
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
+          "expr": "avg by (name) (ipmi_sensor_value{role!=\"cube\",hostname=\"$HOST\",unit=\"watts\"})",
+          "legendFormat": "{{name}}",
+          "refId": "A"
         }
       ],
       "thresholds": [],
@@ -525,7 +366,10 @@
       "bars": false,
       "dashLength": 10,
       "dashes": false,
-      "datasource": "influxdb-telegraf",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "P43CA22E17D0F9596"
+      },
       "fieldConfig": {
         "defaults": {
           "custom": {},
@@ -575,67 +419,13 @@
       "steppedLine": false,
       "targets": [
         {
-          "alias": "[[tag_name]]",
-          "groupBy": [
-            {
-              "params": [
-                "$__interval"
-              ],
-              "type": "time"
-            },
-            {
-              "params": [
-                "name"
-              ],
-              "type": "tag"
-            },
-            {
-              "params": [
-                "null"
-              ],
-              "type": "fill"
-            }
-          ],
-          "measurement": "ipmi_sensor",
-          "orderByTime": "ASC",
-          "policy": "def",
-          "query": "SELECT mean(\"value\") FROM \"def\".\"ipmi_sensor\" WHERE (\"role\" != 'cube' AND \"host\" =~ /^$HOST$/ AND \"unit\" = 'degrees_c') AND $timeFilter GROUP BY time($__interval), \"name\" fill(null)",
-          "rawQuery": false,
-          "refId": "A",
-          "resultFormat": "time_series",
-          "select": [
-            [
-              {
-                "params": [
-                  "value"
-                ],
-                "type": "field"
-              },
-              {
-                "params": [],
-                "type": "mean"
-              }
-            ]
-          ],
-          "tags": [
-            {
-              "key": "role",
-              "operator": "!=",
-              "value": "cube"
-            },
-            {
-              "condition": "AND",
-              "key": "unit",
-              "operator": "=",
-              "value": "volts"
-            },
-            {
-              "condition": "AND",
-              "key": "hostname",
-              "operator": "=~",
-              "value": "/^$HOST$/"
-            }
-          ]
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
+          "expr": "avg by (name) (ipmi_sensor_value{role!=\"cube\",hostname=\"$HOST\",unit=\"volts\"})",
+          "legendFormat": "{{name}}",
+          "refId": "A"
         }
       ],
       "thresholds": [],
@@ -685,7 +475,10 @@
       "bars": false,
       "dashLength": 10,
       "dashes": false,
-      "datasource": "influxdb-telegraf",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "P43CA22E17D0F9596"
+      },
       "fieldConfig": {
         "defaults": {
           "custom": {},
@@ -735,67 +528,13 @@
       "steppedLine": false,
       "targets": [
         {
-          "alias": "[[tag_name]]",
-          "groupBy": [
-            {
-              "params": [
-                "$__interval"
-              ],
-              "type": "time"
-            },
-            {
-              "params": [
-                "name"
-              ],
-              "type": "tag"
-            },
-            {
-              "params": [
-                "null"
-              ],
-              "type": "fill"
-            }
-          ],
-          "measurement": "ipmi_sensor",
-          "orderByTime": "ASC",
-          "policy": "def",
-          "query": "SELECT mean(\"value\") FROM \"def\".\"ipmi_sensor\" WHERE (\"role\" != 'cube' AND \"host\" =~ /^$HOST$/ AND \"unit\" = 'degrees_c') AND $timeFilter GROUP BY time($__interval), \"name\" fill(null)",
-          "rawQuery": false,
-          "refId": "A",
-          "resultFormat": "time_series",
-          "select": [
-            [
-              {
-                "params": [
-                  "value"
-                ],
-                "type": "field"
-              },
-              {
-                "params": [],
-                "type": "mean"
-              }
-            ]
-          ],
-          "tags": [
-            {
-              "key": "role",
-              "operator": "!=",
-              "value": "cube"
-            },
-            {
-              "condition": "AND",
-              "key": "unit",
-              "operator": "=",
-              "value": "amps"
-            },
-            {
-              "condition": "AND",
-              "key": "hostname",
-              "operator": "=~",
-              "value": "/^$HOST$/"
-            }
-          ]
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
+          "expr": "avg by (name) (ipmi_sensor_value{role!=\"cube\",hostname=\"$HOST\",unit=\"amps\"})",
+          "legendFormat": "{{name}}",
+          "refId": "A"
         }
       ],
       "thresholds": [],
@@ -860,7 +599,10 @@
             "#FFB357",
             "#FF7383"
           ],
-          "datasource": "influxdb-telegraf",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
           "decimals": null,
           "editable": true,
           "error": false,
@@ -922,61 +664,13 @@
           "tableColumn": "",
           "targets": [
             {
-              "dsType": "influxdb",
-              "groupBy": [
-                {
-                  "params": [
-                    "$interval"
-                  ],
-                  "type": "time"
-                },
-                {
-                  "params": [
-                    "null"
-                  ],
-                  "type": "fill"
-                }
-              ],
-              "measurement": "cpu",
-              "orderByTime": "ASC",
-              "policy": "default",
-              "query": "SELECT last(\"usage_idle\") * -1 + 100 FROM \"cpu\" WHERE (\"host\" = '$HOST' AND \"cpu\" = 'cpu-total') AND $timeFilter",
-              "rawQuery": true,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "100 - cpu_usage_idle{job=\"devices\",host=\"$HOST\",cpu=\"cpu-total\"}",
               "refId": "A",
-              "resultFormat": "time_series",
-              "select": [
-                [
-                  {
-                    "params": [
-                      "usage_idle"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "mean"
-                  },
-                  {
-                    "params": [
-                      "* -1 + 100"
-                    ],
-                    "type": "math"
-                  }
-                ]
-              ],
-              "tags": [
-                {
-                  "key": "host",
-                  "operator": "=",
-                  "value": "$HOST"
-                },
-                {
-                  "condition": "AND",
-                  "key": "cpu",
-                  "operator": "=",
-                  "value": "cpu-total"
-                }
-              ]
+              "instant": true
             }
           ],
           "thresholds": "75,90",
@@ -1002,7 +696,10 @@
             "#FFB357",
             "#FF7383"
           ],
-          "datasource": "influxdb-telegraf",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
           "editable": true,
           "error": false,
           "fieldConfig": {
@@ -1062,57 +759,13 @@
           "tableColumn": "",
           "targets": [
             {
-              "dsType": "influxdb",
-              "expr": "",
-              "groupBy": [
-                {
-                  "params": [
-                    "$interval"
-                  ],
-                  "type": "time"
-                },
-                {
-                  "params": [
-                    "null"
-                  ],
-                  "type": "fill"
-                }
-              ],
-              "intervalFactor": 2,
-              "measurement": "mem",
-              "orderByTime": "ASC",
-              "policy": "default",
-              "query": "SELECT last(\"available_percent\") * -1 + 100 FROM \"mem\" WHERE (\"host\" = '$HOST') AND $timeFilter",
-              "rawQuery": true,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "100 - mem_available_percent{job=\"devices\",host=\"$HOST\"}",
               "refId": "A",
-              "resultFormat": "time_series",
-              "select": [
-                [
-                  {
-                    "params": [
-                      "available_percent"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "mean"
-                  },
-                  {
-                    "params": [
-                      "* -1 + 100"
-                    ],
-                    "type": "math"
-                  }
-                ]
-              ],
-              "tags": [
-                {
-                  "key": "host",
-                  "operator": "=",
-                  "value": "$HOST"
-                }
-              ]
+              "instant": true
             }
           ],
           "thresholds": "75,90",
@@ -1138,7 +791,10 @@
             "#FFB357",
             "#FF7383"
           ],
-          "datasource": "influxdb-telegraf",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
           "decimals": null,
           "editable": true,
           "error": false,
@@ -1202,55 +858,13 @@
           "tableColumn": "",
           "targets": [
             {
-              "dsType": "influxdb",
-              "groupBy": [
-                {
-                  "params": [
-                    "$interval"
-                  ],
-                  "type": "time"
-                },
-                {
-                  "params": [
-                    "null"
-                  ],
-                  "type": "fill"
-                }
-              ],
-              "measurement": "disk",
-              "orderByTime": "ASC",
-              "policy": "default",
-              "query": "SELECT last(\"used_percent\") FROM \"disk\" WHERE (\"host\" = '$HOST' AND (\"path\" = '/' OR \"path\" = '\\\\C:')) AND $timeFilter",
-              "rawQuery": true,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "disk_used_percent{job=\"devices\",host=\"$HOST\",path=~\"/|\\\\\\\\C:\"}",
               "refId": "A",
-              "resultFormat": "time_series",
-              "select": [
-                [
-                  {
-                    "params": [
-                      "used_percent"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "mean"
-                  }
-                ]
-              ],
-              "tags": [
-                {
-                  "key": "host",
-                  "operator": "=",
-                  "value": "$HOST"
-                },
-                {
-                  "condition": "AND",
-                  "key": "path",
-                  "operator": "=",
-                  "value": "/"
-                }
-              ]
+              "instant": true
             }
           ],
           "thresholds": "75,90",
@@ -1276,7 +890,10 @@
             "rgba(237, 129, 40, 0.89)",
             "rgba(50, 172, 45, 0.97)"
           ],
-          "datasource": "influxdb-telegraf",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
           "decimals": 1,
           "editable": true,
           "error": false,
@@ -1338,30 +955,13 @@
           "tableColumn": "",
           "targets": [
             {
-              "dsType": "influxdb",
-              "groupBy": [],
-              "measurement": "system",
-              "orderByTime": "ASC",
-              "policy": "default",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "system_uptime{job=\"devices\",host=\"$HOST\"}",
               "refId": "A",
-              "resultFormat": "time_series",
-              "select": [
-                [
-                  {
-                    "params": [
-                      "uptime"
-                    ],
-                    "type": "field"
-                  }
-                ]
-              ],
-              "tags": [
-                {
-                  "key": "host",
-                  "operator": "=",
-                  "value": "$HOST"
-                }
-              ]
+              "instant": true
             }
           ],
           "thresholds": "",
@@ -1386,7 +986,10 @@
             "rgba(237, 129, 40, 0.89)",
             "rgba(50, 172, 45, 0.97)"
           ],
-          "datasource": "influxdb-telegraf",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
           "editable": true,
           "error": false,
           "fieldConfig": {
@@ -1447,47 +1050,13 @@
           "tableColumn": "",
           "targets": [
             {
-              "dsType": "influxdb",
-              "groupBy": [
-                {
-                  "params": [
-                    "$interval"
-                  ],
-                  "type": "time"
-                },
-                {
-                  "params": [
-                    "null"
-                  ],
-                  "type": "fill"
-                }
-              ],
-              "measurement": "system",
-              "orderByTime": "ASC",
-              "policy": "default",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "system_n_cpus{job=\"devices\",host=\"$HOST\"}",
               "refId": "A",
-              "resultFormat": "time_series",
-              "select": [
-                [
-                  {
-                    "params": [
-                      "n_cpus"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "mean"
-                  }
-                ]
-              ],
-              "tags": [
-                {
-                  "key": "host",
-                  "operator": "=",
-                  "value": "$HOST"
-                }
-              ]
+              "instant": true
             }
           ],
           "thresholds": "",
@@ -1505,7 +1074,10 @@
         },
         {
           "columns": [],
-          "datasource": "influxdb-telegraf",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
           "fieldConfig": {
             "defaults": {
               "custom": {}
@@ -1578,7 +1150,7 @@
               "dateFormat": "YYYY-MM-DD HH:mm:ss",
               "decimals": 2,
               "mappingType": 1,
-              "pattern": "mean",
+              "pattern": "Value",
               "thresholds": [
                 "100",
                 "500"
@@ -1589,48 +1161,14 @@
           ],
           "targets": [
             {
-              "groupBy": [
-                {
-                  "params": [
-                    "ip"
-                  ],
-                  "type": "tag"
-                }
-              ],
-              "measurement": "ipmi_sensor",
-              "orderByTime": "ASC",
-              "policy": "def",
-              "query": "SELECT mean(\"resp\") FROM \"def\".\"ipmi_sensor\" WHERE (\"name\" = 'ping_checker' AND \"hostname\" =~ /^$HOST$/) AND $timeFilter GROUP BY \"ip\"",
-              "rawQuery": false,
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "avg by (ip) (avg_over_time(ipmi_sensor_resp{name=\"ping_checker\",hostname=\"$HOST\"}[$__range]))",
               "refId": "A",
-              "resultFormat": "table",
-              "select": [
-                [
-                  {
-                    "params": [
-                      "resp"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "mean"
-                  }
-                ]
-              ],
-              "tags": [
-                {
-                  "key": "name",
-                  "operator": "=",
-                  "value": "ping_checker"
-                },
-                {
-                  "condition": "AND",
-                  "key": "hostname",
-                  "operator": "=~",
-                  "value": "/^$HOST$/"
-                }
-              ]
+              "format": "table",
+              "instant": true
             }
           ],
           "timeFrom": null,
@@ -1648,7 +1186,10 @@
             "rgba(237, 129, 40, 0.89)",
             "rgba(50, 172, 45, 0.97)"
           ],
-          "datasource": "influxdb-telegraf",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
           "decimals": null,
           "editable": true,
           "error": false,
@@ -1710,47 +1251,12 @@
           "tableColumn": "",
           "targets": [
             {
-              "dsType": "influxdb",
-              "groupBy": [
-                {
-                  "params": [
-                    "$interval"
-                  ],
-                  "type": "time"
-                },
-                {
-                  "params": [
-                    "null"
-                  ],
-                  "type": "fill"
-                }
-              ],
-              "measurement": "processes",
-              "orderByTime": "ASC",
-              "policy": "default",
-              "refId": "A",
-              "resultFormat": "time_series",
-              "select": [
-                [
-                  {
-                    "params": [
-                      "total"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "mean"
-                  }
-                ]
-              ],
-              "tags": [
-                {
-                  "key": "host",
-                  "operator": "=",
-                  "value": "$HOST"
-                }
-              ]
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "processes_total{job=\"devices\",host=\"$HOST\"}",
+              "refId": "A"
             }
           ],
           "thresholds": "",
@@ -1775,7 +1281,10 @@
             "rgba(237, 129, 40, 0.89)",
             "rgba(50, 172, 45, 0.97)"
           ],
-          "datasource": "influxdb-telegraf",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
           "editable": true,
           "error": false,
           "fieldConfig": {
@@ -1835,50 +1344,12 @@
           "tableColumn": "",
           "targets": [
             {
-              "alias": "",
-              "dsType": "influxdb",
-              "expr": "",
-              "groupBy": [
-                {
-                  "params": [
-                    "$interval"
-                  ],
-                  "type": "time"
-                },
-                {
-                  "params": [
-                    "null"
-                  ],
-                  "type": "fill"
-                }
-              ],
-              "intervalFactor": 2,
-              "measurement": "mem",
-              "orderByTime": "ASC",
-              "policy": "default",
-              "refId": "A",
-              "resultFormat": "time_series",
-              "select": [
-                [
-                  {
-                    "params": [
-                      "available"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "mean"
-                  }
-                ]
-              ],
-              "tags": [
-                {
-                  "key": "host",
-                  "operator": "=",
-                  "value": "$HOST"
-                }
-              ]
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "mem_available{job=\"devices\",host=\"$HOST\"}",
+              "refId": "A"
             }
           ],
           "thresholds": "",
@@ -1904,7 +1375,10 @@
           "bars": false,
           "dashLength": 10,
           "dashes": false,
-          "datasource": "influxdb-telegraf",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
           "editable": true,
           "error": false,
           "fieldConfig": {
@@ -1955,92 +1429,31 @@
           "steppedLine": false,
           "targets": [
             {
-              "alias": "$col",
-              "dsType": "influxdb",
-              "groupBy": [
-                {
-                  "params": [
-                    "$interval"
-                  ],
-                  "type": "time"
-                },
-                {
-                  "params": [
-                    "null"
-                  ],
-                  "type": "fill"
-                }
-              ],
-              "measurement": "cpu",
-              "orderByTime": "ASC",
-              "policy": "default",
-              "query": "SELECT mean(\"usage_user\") AS \"user\", mean(\"usage_system\") AS \"system\", mean(\"usage_iowait\") AS \"iowait\" FROM \"cpu\" WHERE (\"host\" = '$HOST') AND $timeFilter GROUP BY time($interval) fill(null)",
-              "rawQuery": false,
-              "refId": "A",
-              "resultFormat": "time_series",
-              "select": [
-                [
-                  {
-                    "params": [
-                      "usage_user"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "mean"
-                  },
-                  {
-                    "params": [
-                      "user"
-                    ],
-                    "type": "alias"
-                  }
-                ],
-                [
-                  {
-                    "params": [
-                      "usage_system"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "mean"
-                  },
-                  {
-                    "params": [
-                      "system"
-                    ],
-                    "type": "alias"
-                  }
-                ],
-                [
-                  {
-                    "params": [
-                      "usage_iowait"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "mean"
-                  },
-                  {
-                    "params": [
-                      "iowait"
-                    ],
-                    "type": "alias"
-                  }
-                ]
-              ],
-              "tags": [
-                {
-                  "key": "host",
-                  "operator": "=",
-                  "value": "$HOST"
-                }
-              ]
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "cpu_usage_user{job=\"devices\",host=\"$HOST\",cpu=\"cpu-total\"}",
+              "legendFormat": "user",
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "cpu_usage_system{job=\"devices\",host=\"$HOST\",cpu=\"cpu-total\"}",
+              "legendFormat": "system",
+              "refId": "B"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "cpu_usage_iowait{job=\"devices\",host=\"$HOST\",cpu=\"cpu-total\"}",
+              "legendFormat": "iowait",
+              "refId": "C"
             }
           ],
           "thresholds": [],
@@ -2095,7 +1508,10 @@
           "bars": false,
           "dashLength": 10,
           "dashes": false,
-          "datasource": "influxdb-telegraf",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
           "decimals": 1,
           "editable": true,
           "error": false,
@@ -2147,90 +1563,31 @@
           "steppedLine": false,
           "targets": [
             {
-              "alias": "$col",
-              "dsType": "influxdb",
-              "groupBy": [
-                {
-                  "params": [
-                    "$interval"
-                  ],
-                  "type": "time"
-                },
-                {
-                  "params": [
-                    "null"
-                  ],
-                  "type": "fill"
-                }
-              ],
-              "measurement": "system",
-              "orderByTime": "ASC",
-              "policy": "default",
-              "refId": "A",
-              "resultFormat": "time_series",
-              "select": [
-                [
-                  {
-                    "params": [
-                      "load1"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "mean"
-                  },
-                  {
-                    "params": [
-                      "1 min"
-                    ],
-                    "type": "alias"
-                  }
-                ],
-                [
-                  {
-                    "params": [
-                      "load5"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "mean"
-                  },
-                  {
-                    "params": [
-                      "5 min"
-                    ],
-                    "type": "alias"
-                  }
-                ],
-                [
-                  {
-                    "params": [
-                      "load15"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "mean"
-                  },
-                  {
-                    "params": [
-                      "15 min"
-                    ],
-                    "type": "alias"
-                  }
-                ]
-              ],
-              "tags": [
-                {
-                  "key": "host",
-                  "operator": "=",
-                  "value": "$HOST"
-                }
-              ]
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "system_load1{job=\"devices\",host=\"$HOST\"}",
+              "legendFormat": "1 min",
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "system_load5{job=\"devices\",host=\"$HOST\"}",
+              "legendFormat": "5 min",
+              "refId": "B"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "system_load15{job=\"devices\",host=\"$HOST\"}",
+              "legendFormat": "15 min",
+              "refId": "C"
             }
           ],
           "thresholds": [],
@@ -2288,7 +1645,10 @@
           "bars": false,
           "dashLength": 10,
           "dashes": false,
-          "datasource": "influxdb-telegraf",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
           "decimals": 1,
           "editable": true,
           "error": false,
@@ -2340,72 +1700,22 @@
           "steppedLine": false,
           "targets": [
             {
-              "alias": "$col",
-              "dsType": "influxdb",
-              "groupBy": [
-                {
-                  "params": [
-                    "$interval"
-                  ],
-                  "type": "time"
-                },
-                {
-                  "params": [
-                    "null"
-                  ],
-                  "type": "fill"
-                }
-              ],
-              "measurement": "mem",
-              "orderByTime": "ASC",
-              "policy": "default",
-              "refId": "A",
-              "resultFormat": "time_series",
-              "select": [
-                [
-                  {
-                    "params": [
-                      "total"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "mean"
-                  },
-                  {
-                    "params": [
-                      "total"
-                    ],
-                    "type": "alias"
-                  }
-                ],
-                [
-                  {
-                    "params": [
-                      "used"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "mean"
-                  },
-                  {
-                    "params": [
-                      "used"
-                    ],
-                    "type": "alias"
-                  }
-                ]
-              ],
-              "tags": [
-                {
-                  "key": "host",
-                  "operator": "=",
-                  "value": "$HOST"
-                }
-              ]
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "mem_total{job=\"devices\",host=\"$HOST\"}",
+              "legendFormat": "total",
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "mem_used{job=\"devices\",host=\"$HOST\"}",
+              "legendFormat": "used",
+              "refId": "B"
             }
           ],
           "thresholds": [],
@@ -2463,7 +1773,10 @@
           "bars": false,
           "dashLength": 10,
           "dashes": false,
-          "datasource": "influxdb-telegraf",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
           "decimals": 1,
           "editable": true,
           "error": false,
@@ -2515,72 +1828,22 @@
           "steppedLine": false,
           "targets": [
             {
-              "alias": "$col",
-              "dsType": "influxdb",
-              "groupBy": [
-                {
-                  "params": [
-                    "$interval"
-                  ],
-                  "type": "time"
-                },
-                {
-                  "params": [
-                    "null"
-                  ],
-                  "type": "fill"
-                }
-              ],
-              "measurement": "swap",
-              "orderByTime": "ASC",
-              "policy": "default",
-              "refId": "A",
-              "resultFormat": "time_series",
-              "select": [
-                [
-                  {
-                    "params": [
-                      "total"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "mean"
-                  },
-                  {
-                    "params": [
-                      "total"
-                    ],
-                    "type": "alias"
-                  }
-                ],
-                [
-                  {
-                    "params": [
-                      "used"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "mean"
-                  },
-                  {
-                    "params": [
-                      "used"
-                    ],
-                    "type": "alias"
-                  }
-                ]
-              ],
-              "tags": [
-                {
-                  "key": "host",
-                  "operator": "=",
-                  "value": "$HOST"
-                }
-              ]
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "swap_total{job=\"devices\",host=\"$HOST\"}",
+              "legendFormat": "total",
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "swap_used{job=\"devices\",host=\"$HOST\"}",
+              "legendFormat": "used",
+              "refId": "B"
             }
           ],
           "thresholds": [],
@@ -2638,7 +1901,10 @@
           "bars": false,
           "dashLength": 10,
           "dashes": false,
-          "datasource": "influxdb-telegraf",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
           "decimals": 1,
           "editable": true,
           "error": false,
@@ -2693,80 +1959,22 @@
           "steppedLine": false,
           "targets": [
             {
-              "alias": "$col",
-              "dsType": "influxdb",
-              "groupBy": [
-                {
-                  "params": [
-                    "$interval"
-                  ],
-                  "type": "time"
-                },
-                {
-                  "params": [
-                    "null"
-                  ],
-                  "type": "fill"
-                }
-              ],
-              "measurement": "disk",
-              "orderByTime": "ASC",
-              "policy": "default",
-              "query": "SELECT mean(\"total\") AS \"total\", mean(\"used\") AS \"used\" FROM \"disk\" WHERE (\"host\" = '$HOST' AND (\"path\" = '/' OR \"path\" = '\\\\C:')) AND $timeFilter GROUP BY time($interval) fill(null)",
-              "rawQuery": true,
-              "refId": "A",
-              "resultFormat": "time_series",
-              "select": [
-                [
-                  {
-                    "params": [
-                      "total"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "mean"
-                  },
-                  {
-                    "params": [
-                      "total"
-                    ],
-                    "type": "alias"
-                  }
-                ],
-                [
-                  {
-                    "params": [
-                      "used"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "mean"
-                  },
-                  {
-                    "params": [
-                      "used"
-                    ],
-                    "type": "alias"
-                  }
-                ]
-              ],
-              "tags": [
-                {
-                  "key": "host",
-                  "operator": "=",
-                  "value": "$HOST"
-                },
-                {
-                  "condition": "AND",
-                  "key": "path",
-                  "operator": "=",
-                  "value": "/"
-                }
-              ]
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "disk_total{job=\"devices\",host=\"$HOST\",path=~\"/|\\\\\\\\C:\"}",
+              "legendFormat": "total",
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "disk_used{job=\"devices\",host=\"$HOST\",path=~\"/|\\\\\\\\C:\"}",
+              "legendFormat": "used",
+              "refId": "B"
             }
           ],
           "thresholds": [],
@@ -2820,7 +2028,10 @@
           "id": 50,
           "title": "GPU Utilization",
           "type": "timeseries",
-          "datasource": "influxdb-telegraf",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
           "description": "Physical GPU compute workload % per card. Grouped by PCI ID and GPU model name. Sampled every 5 minutes: a workload shorter than that may not appear.",
           "gridPos": { "h": 8, "w": 12, "x": 0, "y": 41 },
           "fieldConfig": {
@@ -2830,63 +2041,79 @@
               "custom": { "lineWidth": 2, "fillOpacity": 10 }
             }
           },
-          "targets": [{
-            "datasource": "influxdb-telegraf",
-            "measurement": "gpu.host",
-            "policy": "def",
-            "resultFormat": "time_series",
-            "select": [[{"params":["util_gpu"],"type":"field"},{"params":[],"type":"mean"}]],
-            "tags": [{"key":"host","operator":"=~","value":"/^$GPU_HOST$/"},{"condition":"AND","key":"pciid","operator":"=~","value":"/^$GPU_PCIID$/"}],
-            "groupBy": [
-              {"params":["$__interval"],"type":"time"},
-              {"params":["pciid"],"type":"tag"},
-              {"params":["name"],"type":"tag"},
-              {"params":["linear"],"type":"fill"}
-            ],
-            "alias": "$tag_name ($tag_pciid)"
-          }]
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "avg by (name, pciid) (gpu_host_util_gpu{host=~\"$GPU_HOST\",pciid=~\"$GPU_PCIID\"})",
+              "legendFormat": "{{name}} ({{pciid}})",
+              "refId": "A"
+            }
+          ]
         },
         {
           "id": 51,
           "title": "GPU VRAM Usage",
           "type": "timeseries",
-          "datasource": "influxdb-telegraf",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
           "description": "Physical GPU framebuffer (VRAM) used and total per card in MiB. On a card carved into vGPUs, 'used' is the framebuffer allocated to running vGPU VMs: it steps when a VM starts or stops, not when a workload inside a VM allocates memory. Sampled every 5 minutes.",
           "gridPos": { "h": 8, "w": 12, "x": 12, "y": 41 },
           "fieldConfig": {
-            "defaults": { "unit": "decmbytes", "custom": { "lineWidth": 2, "fillOpacity": 10 } },
-            "overrides": [{
-              "matcher": {"id":"byRegexp","options":"^Total.*"},
-              "properties": [
-                {"id":"custom.lineStyle","value":{"dash":[10,10],"fill":"dash"}},
-                {"id":"color","value":{"fixedColor":"gray","mode":"fixed"}}
-              ]
-            }]
+            "defaults": {
+              "unit": "decmbytes",
+              "custom": { "lineWidth": 2, "fillOpacity": 10 }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "^Total.*"
+                },
+                "properties": [
+                  {
+                    "id": "custom.lineStyle",
+                    "value": {
+                      "dash": [
+                        10,
+                        10
+                      ],
+                      "fill": "dash"
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "fixedColor": "gray",
+                      "mode": "fixed"
+                    }
+                  }
+                ]
+              }
+            ]
           },
           "targets": [
             {
-              "datasource": "influxdb-telegraf",
-              "measurement": "gpu.host", "policy": "def", "resultFormat": "time_series",
-              "select": [[{"params":["mem_used"],"type":"field"},{"params":[],"type":"mean"}]],
-              "tags": [{"key":"host","operator":"=~","value":"/^$GPU_HOST$/"},{"condition":"AND","key":"pciid","operator":"=~","value":"/^$GPU_PCIID$/"}],
-              "groupBy": [
-                {"params":["$__interval"],"type":"time"},
-                {"params":["pciid"],"type":"tag"},{"params":["name"],"type":"tag"},
-                {"params":["linear"],"type":"fill"}
-              ],
-              "alias": "Used — $tag_name ($tag_pciid)"
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "avg by (name, pciid) (gpu_host_mem_used{host=~\"$GPU_HOST\",pciid=~\"$GPU_PCIID\"})",
+              "legendFormat": "Used — {{name}} ({{pciid}})",
+              "refId": "A"
             },
             {
-              "datasource": "influxdb-telegraf",
-              "measurement": "gpu.host", "policy": "def", "resultFormat": "time_series",
-              "select": [[{"params":["mem_total"],"type":"field"},{"params":[],"type":"mean"}]],
-              "tags": [{"key":"host","operator":"=~","value":"/^$GPU_HOST$/"},{"condition":"AND","key":"pciid","operator":"=~","value":"/^$GPU_PCIID$/"}],
-              "groupBy": [
-                {"params":["$__interval"],"type":"time"},
-                {"params":["pciid"],"type":"tag"},{"params":["name"],"type":"tag"},
-                {"params":["linear"],"type":"fill"}
-              ],
-              "alias": "Total — $tag_name ($tag_pciid)"
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "avg by (name, pciid) (gpu_host_mem_total{host=~\"$GPU_HOST\",pciid=~\"$GPU_PCIID\"})",
+              "legendFormat": "Total — {{name}} ({{pciid}})",
+              "refId": "B"
             }
           ]
         }
@@ -2912,7 +2139,10 @@
           "bars": false,
           "dashLength": 10,
           "dashes": false,
-          "datasource": "influxdb-telegraf",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
           "decimals": 1,
           "editable": true,
           "error": false,
@@ -2972,93 +2202,22 @@
           "steppedLine": false,
           "targets": [
             {
-              "alias": "$tag_interface - $col",
-              "dsType": "influxdb",
-              "groupBy": [
-                {
-                  "params": [
-                    "$interval"
-                  ],
-                  "type": "time"
-                },
-                {
-                  "params": [
-                    "interface"
-                  ],
-                  "type": "tag"
-                },
-                {
-                  "params": [
-                    "null"
-                  ],
-                  "type": "fill"
-                }
-              ],
-              "hide": false,
-              "measurement": "net",
-              "orderByTime": "ASC",
-              "policy": "default",
-              "query": "SELECT non_negative_derivative(mean(\"bytes_recv\"), 1s) AS \"in\", non_negative_derivative(mean(\"bytes_sent\"), 1s) AS \"out\" FROM \"net\" WHERE (\"host\" = '$HOST' AND \"interface\" =~ /^$IFACES$/) AND $timeFilter GROUP BY time($interval), \"interface\" fill(null)",
-              "rawQuery": false,
-              "refId": "A",
-              "resultFormat": "time_series",
-              "select": [
-                [
-                  {
-                    "params": [
-                      "bytes_recv"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "mean"
-                  },
-                  {
-                    "params": [
-                      "1s"
-                    ],
-                    "type": "non_negative_derivative"
-                  },
-                  {
-                    "params": [
-                      "in"
-                    ],
-                    "type": "alias"
-                  }
-                ],
-                [
-                  {
-                    "params": [
-                      "bytes_sent"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "mean"
-                  },
-                  {
-                    "params": [
-                      "1s"
-                    ],
-                    "type": "non_negative_derivative"
-                  },
-                  {
-                    "params": [
-                      "out"
-                    ],
-                    "type": "alias"
-                  }
-                ]
-              ],
-              "tags": [
-                {
-                  "key": "host",
-                  "operator": "=",
-                  "value": "$HOST"
-                }
-              ]
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "rate(net_bytes_recv{job=\"devices\",host=\"$HOST\"}[$__rate_interval])",
+              "legendFormat": "{{interface}} - in",
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "rate(net_bytes_sent{job=\"devices\",host=\"$HOST\"}[$__rate_interval])",
+              "legendFormat": "{{interface}} - out",
+              "refId": "B"
             }
           ],
           "thresholds": [],
@@ -3118,7 +2277,10 @@
           "bars": false,
           "dashLength": 10,
           "dashes": false,
-          "datasource": "influxdb-telegraf",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
           "decimals": 1,
           "editable": true,
           "error": false,
@@ -3177,86 +2339,22 @@
           "steppedLine": false,
           "targets": [
             {
-              "alias": "$tag_interface - $col",
-              "dsType": "influxdb",
-              "groupBy": [
-                {
-                  "params": [
-                    "$interval"
-                  ],
-                  "type": "time"
-                },
-                {
-                  "params": [
-                    "interface"
-                  ],
-                  "type": "tag"
-                }
-              ],
-              "measurement": "net",
-              "orderByTime": "ASC",
-              "policy": "default",
-              "query": "SELECT non_negative_derivative(sum(\"bytes_recv\"), 1s) as \"in\"  FROM \"net\" WHERE \"host\" =~ /^$server$/ AND \"interface\" =~ /^$int$/ AND $timeFilter GROUP BY time($interval) fill(null)",
-              "rawQuery": false,
-              "refId": "A",
-              "resultFormat": "time_series",
-              "select": [
-                [
-                  {
-                    "params": [
-                      "packets_recv"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "mean"
-                  },
-                  {
-                    "params": [
-                      "1s"
-                    ],
-                    "type": "non_negative_derivative"
-                  },
-                  {
-                    "params": [
-                      "in"
-                    ],
-                    "type": "alias"
-                  }
-                ],
-                [
-                  {
-                    "params": [
-                      "packets_sent"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "mean"
-                  },
-                  {
-                    "params": [
-                      "1s"
-                    ],
-                    "type": "non_negative_derivative"
-                  },
-                  {
-                    "params": [
-                      "out"
-                    ],
-                    "type": "alias"
-                  }
-                ]
-              ],
-              "tags": [
-                {
-                  "key": "host",
-                  "operator": "=",
-                  "value": "$HOST"
-                }
-              ]
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "rate(net_packets_recv{job=\"devices\",host=\"$HOST\"}[$__rate_interval])",
+              "legendFormat": "{{interface}} - in",
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "rate(net_packets_sent{job=\"devices\",host=\"$HOST\"}[$__rate_interval])",
+              "legendFormat": "{{interface}} - out",
+              "refId": "B"
             }
           ],
           "thresholds": [],
@@ -3313,7 +2411,10 @@
           "bars": true,
           "dashLength": 10,
           "dashes": false,
-          "datasource": "influxdb-telegraf",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
           "decimals": 0,
           "editable": true,
           "error": false,
@@ -3371,83 +2472,22 @@
           "steppedLine": false,
           "targets": [
             {
-              "alias": "$tag_interface - $col",
-              "dsType": "influxdb",
-              "groupBy": [
-                {
-                  "params": [
-                    "$interval"
-                  ],
-                  "type": "time"
-                },
-                {
-                  "params": [
-                    "interface"
-                  ],
-                  "type": "tag"
-                }
-              ],
-              "hide": false,
-              "measurement": "net",
-              "orderByTime": "ASC",
-              "policy": "default",
-              "query": "SELECT non_negative_difference(mean(\"drop_in\")) AS \"in\", non_negative_difference(mean(\"drop_out\")) AS \"out\" FROM \"net\" WHERE (\"host\" = '$HOST' AND \"interface\" =~ /^$IFACES$/) AND $timeFilter GROUP BY time($interval), \"interface\"",
-              "rawQuery": false,
-              "refId": "A",
-              "resultFormat": "time_series",
-              "select": [
-                [
-                  {
-                    "params": [
-                      "drop_in"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "sum"
-                  },
-                  {
-                    "params": [],
-                    "type": "non_negative_difference"
-                  },
-                  {
-                    "params": [
-                      "in"
-                    ],
-                    "type": "alias"
-                  }
-                ],
-                [
-                  {
-                    "params": [
-                      "drop_out"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "sum"
-                  },
-                  {
-                    "params": [],
-                    "type": "non_negative_difference"
-                  },
-                  {
-                    "params": [
-                      "out"
-                    ],
-                    "type": "alias"
-                  }
-                ]
-              ],
-              "tags": [
-                {
-                  "key": "host",
-                  "operator": "=",
-                  "value": "$HOST"
-                }
-              ]
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "clamp_min(net_drop_in{job=\"devices\",host=\"$HOST\"} - net_drop_in{job=\"devices\",host=\"$HOST\"} offset $__interval, 0)",
+              "legendFormat": "{{interface}} - in",
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "clamp_min(net_drop_out{job=\"devices\",host=\"$HOST\"} - net_drop_out{job=\"devices\",host=\"$HOST\"} offset $__interval, 0)",
+              "legendFormat": "{{interface}} - out",
+              "refId": "B"
             }
           ],
           "thresholds": [],
@@ -3506,7 +2546,10 @@
           "bars": true,
           "dashLength": 10,
           "dashes": false,
-          "datasource": "influxdb-telegraf",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
           "decimals": 0,
           "editable": true,
           "error": false,
@@ -3564,83 +2607,22 @@
           "steppedLine": false,
           "targets": [
             {
-              "alias": "$tag_interface - $col",
-              "dsType": "influxdb",
-              "groupBy": [
-                {
-                  "params": [
-                    "$interval"
-                  ],
-                  "type": "time"
-                },
-                {
-                  "params": [
-                    "interface"
-                  ],
-                  "type": "tag"
-                }
-              ],
-              "hide": false,
-              "measurement": "net",
-              "orderByTime": "ASC",
-              "policy": "default",
-              "query": "SELECT non_negative_derivative(sum(\"bytes_recv\"), 1s) FROM \"net\" WHERE \"host\" =~ /^$server$/ AND \"interface\" =~ /^$int$/ AND $timeFilter GROUP BY time($interval) fill(none)",
-              "rawQuery": false,
-              "refId": "A",
-              "resultFormat": "time_series",
-              "select": [
-                [
-                  {
-                    "params": [
-                      "err_in"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "sum"
-                  },
-                  {
-                    "params": [],
-                    "type": "non_negative_difference"
-                  },
-                  {
-                    "params": [
-                      "in"
-                    ],
-                    "type": "alias"
-                  }
-                ],
-                [
-                  {
-                    "params": [
-                      "err_out"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "sum"
-                  },
-                  {
-                    "params": [],
-                    "type": "non_negative_difference"
-                  },
-                  {
-                    "params": [
-                      "out"
-                    ],
-                    "type": "alias"
-                  }
-                ]
-              ],
-              "tags": [
-                {
-                  "key": "host",
-                  "operator": "=",
-                  "value": "$HOST"
-                }
-              ]
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "clamp_min(net_err_in{job=\"devices\",host=\"$HOST\"} - net_err_in{job=\"devices\",host=\"$HOST\"} offset $__interval, 0)",
+              "legendFormat": "{{interface}} - in",
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "clamp_min(net_err_out{job=\"devices\",host=\"$HOST\"} - net_err_out{job=\"devices\",host=\"$HOST\"} offset $__interval, 0)",
+              "legendFormat": "{{interface}} - out",
+              "refId": "B"
             }
           ],
           "thresholds": [],
@@ -3714,7 +2696,10 @@
           "bars": false,
           "dashLength": 10,
           "dashes": false,
-          "datasource": "influxdb-telegraf",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
           "decimals": 1,
           "editable": true,
           "error": false,
@@ -3778,98 +2763,22 @@
           "steppedLine": false,
           "targets": [
             {
-              "alias": "[[tag_name]].$col",
-              "dsType": "influxdb",
-              "groupBy": [
-                {
-                  "params": [
-                    "$interval"
-                  ],
-                  "type": "time"
-                },
-                {
-                  "params": [
-                    "name"
-                  ],
-                  "type": "tag"
-                },
-                {
-                  "params": [
-                    "null"
-                  ],
-                  "type": "fill"
-                }
-              ],
-              "measurement": "diskio",
-              "orderByTime": "ASC",
-              "policy": "default",
-              "query": "SELECT non_negative_derivative(mean(\"write_bytes\"), 1s) AS \"write\", non_negative_derivative(mean(\"read_bytes\"), 1s) AS \"read\" FROM \"diskio\" WHERE (\"host\" = '$HOST') AND $timeFilter GROUP BY time($interval), \"name\" fill(null)",
-              "rawQuery": true,
-              "refId": "A",
-              "resultFormat": "time_series",
-              "select": [
-                [
-                  {
-                    "params": [
-                      "read_bytes"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "mean"
-                  },
-                  {
-                    "params": [
-                      "1s"
-                    ],
-                    "type": "non_negative_derivative"
-                  },
-                  {
-                    "params": [
-                      "read"
-                    ],
-                    "type": "alias"
-                  }
-                ],
-                [
-                  {
-                    "params": [
-                      "write_bytes"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "mean"
-                  },
-                  {
-                    "params": [
-                      "1s"
-                    ],
-                    "type": "non_negative_derivative"
-                  },
-                  {
-                    "params": [
-                      "write"
-                    ],
-                    "type": "alias"
-                  }
-                ]
-              ],
-              "tags": [
-                {
-                  "key": "host",
-                  "operator": "=",
-                  "value": "$HOST"
-                },
-                {
-                  "condition": "AND",
-                  "key": "name",
-                  "operator": "=~",
-                  "value": "/^$DISKS$/"
-                }
-              ]
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "rate(diskio_write_bytes{job=\"devices\",host=\"$HOST\"}[$__rate_interval])",
+              "legendFormat": "{{name}}.write",
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "rate(diskio_read_bytes{job=\"devices\",host=\"$HOST\"}[$__rate_interval])",
+              "legendFormat": "{{name}}.read",
+              "refId": "B"
             }
           ],
           "thresholds": [],
@@ -3928,7 +2837,10 @@
           "bars": false,
           "dashLength": 10,
           "dashes": false,
-          "datasource": "influxdb-telegraf",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
           "decimals": 1,
           "editable": true,
           "error": false,
@@ -3991,90 +2903,22 @@
           "steppedLine": false,
           "targets": [
             {
-              "alias": "[[tag_name]].$col",
-              "dsType": "influxdb",
-              "groupBy": [
-                {
-                  "params": [
-                    "$interval"
-                  ],
-                  "type": "time"
-                },
-                {
-                  "params": [
-                    "name"
-                  ],
-                  "type": "tag"
-                },
-                {
-                  "params": [
-                    "null"
-                  ],
-                  "type": "fill"
-                }
-              ],
-              "measurement": "diskio",
-              "orderByTime": "ASC",
-              "policy": "default",
-              "refId": "A",
-              "resultFormat": "time_series",
-              "select": [
-                [
-                  {
-                    "params": [
-                      "writes"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "mean"
-                  },
-                  {
-                    "params": [
-                      "1s"
-                    ],
-                    "type": "non_negative_derivative"
-                  },
-                  {
-                    "params": [
-                      "write"
-                    ],
-                    "type": "alias"
-                  }
-                ],
-                [
-                  {
-                    "params": [
-                      "reads"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "mean"
-                  },
-                  {
-                    "params": [
-                      "1s"
-                    ],
-                    "type": "non_negative_derivative"
-                  },
-                  {
-                    "params": [
-                      "read"
-                    ],
-                    "type": "alias"
-                  }
-                ]
-              ],
-              "tags": [
-                {
-                  "key": "host",
-                  "operator": "=",
-                  "value": "$HOST"
-                }
-              ]
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "rate(diskio_writes{job=\"devices\",host=\"$HOST\"}[$__rate_interval])",
+              "legendFormat": "{{name}}.write",
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "rate(diskio_reads{job=\"devices\",host=\"$HOST\"}[$__rate_interval])",
+              "legendFormat": "{{name}}.read",
+              "refId": "B"
             }
           ],
           "thresholds": [],
@@ -4133,7 +2977,10 @@
           "bars": false,
           "dashLength": 10,
           "dashes": false,
-          "datasource": "influxdb-telegraf",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
           "decimals": 1,
           "editable": true,
           "error": false,
@@ -4196,98 +3043,22 @@
           "steppedLine": false,
           "targets": [
             {
-              "alias": "[[tag_name]].$col",
-              "dsType": "influxdb",
-              "groupBy": [
-                {
-                  "params": [
-                    "$interval"
-                  ],
-                  "type": "time"
-                },
-                {
-                  "params": [
-                    "name"
-                  ],
-                  "type": "tag"
-                },
-                {
-                  "params": [
-                    "null"
-                  ],
-                  "type": "fill"
-                }
-              ],
-              "measurement": "diskio",
-              "orderByTime": "ASC",
-              "policy": "default",
-              "query": "SELECT non_negative_difference(mean(\"write_time\")) / non_negative_difference(mean(\"writes\")) AS \"write\", non_negative_difference(mean(\"read_time\")) / non_negative_difference(mean(\"reads\")) AS \"read\" FROM \"diskio\" WHERE (\"host\" = '$HOST') AND $timeFilter GROUP BY time($interval), \"name\" fill(null)",
-              "rawQuery": true,
-              "refId": "A",
-              "resultFormat": "time_series",
-              "select": [
-                [
-                  {
-                    "params": [
-                      "reads"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "mean"
-                  },
-                  {
-                    "params": [
-                      "1s"
-                    ],
-                    "type": "non_negative_derivative"
-                  },
-                  {
-                    "params": [
-                      "read"
-                    ],
-                    "type": "alias"
-                  }
-                ],
-                [
-                  {
-                    "params": [
-                      "writes"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "mean"
-                  },
-                  {
-                    "params": [
-                      "1s"
-                    ],
-                    "type": "non_negative_derivative"
-                  },
-                  {
-                    "params": [
-                      "write"
-                    ],
-                    "type": "alias"
-                  }
-                ]
-              ],
-              "tags": [
-                {
-                  "key": "host",
-                  "operator": "=",
-                  "value": "$HOST"
-                },
-                {
-                  "condition": "AND",
-                  "key": "name",
-                  "operator": "=~",
-                  "value": "/^$DISKS$/"
-                }
-              ]
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "rate(diskio_write_time{job=\"devices\",host=\"$HOST\"}[$__rate_interval]) / clamp_min(rate(diskio_writes{job=\"devices\",host=\"$HOST\"}[$__rate_interval]), 1e-9)",
+              "legendFormat": "{{name}}.write",
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "P43CA22E17D0F9596"
+              },
+              "expr": "rate(diskio_read_time{job=\"devices\",host=\"$HOST\"}[$__rate_interval]) / clamp_min(rate(diskio_reads{job=\"devices\",host=\"$HOST\"}[$__rate_interval]), 1e-9)",
+              "legendFormat": "{{name}}.read",
+              "refId": "B"
             }
           ],
           "thresholds": [],
@@ -4358,8 +3129,11 @@
           "text": "DESKTOP-ENMHMJG",
           "value": "DESKTOP-ENMHMJG"
         },
-        "datasource": "influxdb-telegraf",
-        "definition": "SHOW TAG VALUES FROM \"ipmi_sensor\" WITH KEY = \"host\"",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "P43CA22E17D0F9596"
+        },
+        "definition": "label_values(ipmi_sensor_value{role!=\"cube\"}, hostname)",
         "error": null,
         "hide": 0,
         "includeAll": false,
@@ -4367,7 +3141,7 @@
         "multi": false,
         "name": "HOST",
         "options": [],
-        "query": "SHOW TAG VALUES FROM \"ipmi_sensor\" WITH KEY = \"host\"",
+        "query": "label_values(ipmi_sensor_value{role!=\"cube\"}, hostname)",
         "refresh": 1,
         "regex": "",
         "skipUrlSync": false,
@@ -4381,8 +3155,11 @@
       {
         "allValue": null,
         "current": {},
-        "datasource": "influxdb-telegraf",
-        "definition": "SHOW TAG VALUES FROM \"gpu.host\" WITH KEY = \"host\"",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "P43CA22E17D0F9596"
+        },
+        "definition": "label_values(gpu_host_util_gpu, host)",
         "error": null,
         "hide": 2,
         "includeAll": false,
@@ -4390,7 +3167,7 @@
         "multi": false,
         "name": "GPU_HOST",
         "options": [],
-        "query": "SHOW TAG VALUES FROM \"gpu.host\" WITH KEY = \"host\"",
+        "query": "label_values(gpu_host_util_gpu, host)",
         "refresh": 1,
         "regex": "",
         "skipUrlSync": false,
@@ -4404,8 +3181,11 @@
       {
         "allValue": null,
         "current": {"selected": true, "text": "All", "value": "$__all"},
-        "datasource": "influxdb-telegraf",
-        "definition": "SHOW TAG VALUES FROM \"gpu.host\" WITH KEY = \"pciid\" WHERE host =~ /^$GPU_HOST$/",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "P43CA22E17D0F9596"
+        },
+        "definition": "label_values(gpu_host_util_gpu{host=~\"$GPU_HOST\"}, pciid)",
         "error": null,
         "hide": 2,
         "includeAll": true,
@@ -4413,7 +3193,7 @@
         "multi": false,
         "name": "GPU_PCIID",
         "options": [],
-        "query": "SHOW TAG VALUES FROM \"gpu.host\" WITH KEY = \"pciid\" WHERE host =~ /^$GPU_HOST$/",
+        "query": "label_values(gpu_host_util_gpu{host=~\"$GPU_HOST\"}, pciid)",
         "refresh": 1,
         "regex": "",
         "skipUrlSync": false,
