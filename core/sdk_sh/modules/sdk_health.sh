@@ -5027,9 +5027,9 @@ health_log_detail()
 
 _health_log_purge()
 {
-    local duration=$($INFLUX -format json -execute 'SHOW RETENTION POLICIES ON events' | jq -r .results[].series[].values[0][] | sed -n 2p)
-    local duration_days=$(echo "${duration%h*} / 24" | bc)
-    [ $duration_days -lt 365 ] || Error "duration_days: $duration_days"
+    # a log lives as long as the health record that names it
+    local duration_days=$($MONGODB --quiet --eval 'print(db.getSiblingDB("events").health.getIndexes().find(i => i.name == "time_ttl").expireAfterSeconds / 86400)' 2>/dev/null)
+    [[ "$duration_days" =~ ^[1-9][0-9]*$ ]] || Error "duration_days: $duration_days"
 
     $HEX_SDK os_s3_list admin log | while read -r line; do
         createDate=$(echo $line | awk {'print $1" "$2'})
