@@ -23,7 +23,10 @@
       "bars": false,
       "dashLength": 10,
       "dashes": false,
-      "datasource": "influxdb-telegraf",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "P43CA22E17D0F9596"
+      },
       "fill": 1,
       "gridPos": {
         "h": 8,
@@ -58,65 +61,13 @@
       "steppedLine": false,
       "targets": [
         {
-          "alias": "Session Count",
-          "groupBy": [
-            {
-              "params": [
-                "$__interval"
-              ],
-              "type": "time"
-            },
-            {
-              "params": [
-                "linear"
-              ],
-              "type": "fill"
-            }
-          ],
-          "measurement": "vrouter.top",
-          "orderByTime": "ASC",
-          "policy": "hc",
-          "refId": "A",
-          "resultFormat": "time_series",
-          "select": [
-            [
-              {
-                "params": [
-                  "count"
-                ],
-                "type": "field"
-              },
-              {
-                "params": [],
-                "type": "mean"
-              }
-            ]
-          ],
-          "tags": [
-            {
-              "key": "router",
-              "operator": "=~",
-              "value": "/^$ROUTER$/"
-            },
-            {
-              "condition": "AND",
-              "key": "dir",
-              "operator": "=~",
-              "value": "/^$DIR$/"
-            },
-            {
-              "condition": "AND",
-              "key": "proto",
-              "operator": "=~",
-              "value": "/^$PROTO$/"
-            },
-            {
-              "condition": "AND",
-              "key": "ip",
-              "operator": "=~",
-              "value": "/^$IP$/"
-            }
-          ]
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
+          "expr": "avg(vrouter_top_count{router=~\"$ROUTER\",dir=~\"$DIR\",proto=~\"$PROTO\",ip=~\"$IP\"})",
+          "legendFormat": "Session Count",
+          "refId": "A"
         }
       ],
       "thresholds": [],
