@@ -53,3 +53,24 @@ rootfs_install::
 	$(Q)cp -f $(COREDIR)/nvidia/$(NVIDIA_FABRIC_MANAGER_RPM) $(ROOTDIR)/tmp/
 	$(Q)chroot $(ROOTDIR) dnf install -y /tmp/$(NVIDIA_FABRIC_MANAGER_RPM)
 	$(Q)rm -rf /tmp/$(NVIDIA_FABRIC_MANAGER_RPM)
+
+# Kernel security fixpack userspace manifest (bigstack-oss/cube-cos-fixpacks#8).
+# The kernel fixpack ships this build's usr/lib/modules and usr/lib/firmware, so it already carries
+# nvidia.ko, nvidia-vgpu-vfio.ko and the GSP firmware. The NVIDIA userspace (nvidia-smi, the
+# libnvidia-* libraries, the vGPU and fabric-manager tools) lives in usr/bin, usr/lib64 and
+# usr/lib/systemd/system, outside those paths. Without this it would not travel in the fixpack, so a
+# client on an older release would get this build's nvidia.ko but keep its old userspace, which
+# nvidia rejects as a driver/library version mismatch. This manifest lists the userspace files the
+# fixpack must also carry, so module and userspace stay in lockstep. It sits next to the driver
+# version above, so a driver bump refreshes it in the same build. Only /usr paths that the node git
+# tracks are listed, so they propagate cluster-wide on 3.0.0-3.1.20 (the fixpack reads this file).
+NVIDIA_FIXPACK_MANIFEST := usr/share/cube/nvidia-fixpack.files
+
+rootfs_install::
+	$(Q)mkdir -p $(ROOTDIR)/usr/share/cube
+	$(Q)cd $(ROOTDIR) && { \
+		find usr/bin -maxdepth 1 \( -name 'nvidia-*' -o -name 'nv-fabricmanager' \) ; \
+		find usr/lib64 -maxdepth 1 -name 'libnvidia-*.so*' ; \
+		find usr/lib/systemd/system -maxdepth 1 -name 'nvidia-*.service' ; \
+	} | LC_ALL=C sort -u > $(NVIDIA_FIXPACK_MANIFEST)
+	$(Q)echo "  GEN     $(NVIDIA_FIXPACK_MANIFEST) ($$(wc -l < $(ROOTDIR)/$(NVIDIA_FIXPACK_MANIFEST)) files)"
