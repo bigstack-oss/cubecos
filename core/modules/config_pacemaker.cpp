@@ -23,6 +23,8 @@
 const static char NAME[] = "pacemaker";
 const static char PCSD[] = "pcsd";
 const static char PCSD_SYSCONFIG[] = "/etc/sysconfig/pcsd";
+const static char PCMK_REMOTE[] = "pacemaker_remote";
+const static char PCMK_SYSCONFIG[] = "/etc/sysconfig/pacemaker";
 // Units pacemaker manages or must not start early. Named here rather than
 // included from their own modules: this is the only place that masks them.
 static const char OVS_NAME[] = "openvswitch";
@@ -157,6 +159,38 @@ SetPcsdBindAddr(const std::string& myIp)
 
     HexUtilSystemF(0, 0, "sed -i -E \"s/^#?PCSD_BIND_ADDR=.*/%s/\" %s", line.c_str(), PCSD_SYSCONFIG);
     HexUtilSystemF(0, 0, "systemctl try-restart %s", PCSD);
+}
+
+// pacemaker_remoted listens on 3121 on every address, IPv6 first, unless PCMK_remote_address
+// names one. Its only callers are the controls: the one running this node's remote connection
+// resource dials the node's name, which /etc/hosts resolves to the management address. The rpm
+// documents the setting without an assignment line, and pacemaker_remoted reads it only when it
+// starts.
+//
+// Only the boot commit touches the running daemon. Stopping it on a live node is a remote
+// shutdown: the cluster stops the node's connection until its next recheck (up to
+// cluster-recheck-interval, 5 min), and masakari's hostmonitor on the other computes reports the
+// node as a failed host meanwhile. A boot is that same shutdown already, so this is where a
+// changed line takes effect -- the first boot with this code, since a fresh install writes the
+// line before pacemaker_remote_add starts the daemon and an upgrade boot re-adds it in
+// migrate_pacemaker_remote. The boot is also where it can die: systemd starts it before the
+// network commit has put the management address up, it fails to bind, and it stays down (exit
+// 100, which its unit counts as success, so no respawn). So an enabled one is started again here.
+static void
+SetRemoteAddr(const std::string& myIp)
+{
+    std::string line = "PCMK_remote_address='" + myIp + "'";
+    bool changed = HexSystemF(0, "grep -qx \"%s\" %s", line.c_str(), PCMK_SYSCONFIG) != 0;
+    if (changed)
+        HexUtilSystemF(0, 0, "sed -i '/^PCMK_remote_address=/d' %s && echo \"%s\" >> %s",
+                       PCMK_SYSCONFIG, line.c_str(), PCMK_SYSCONFIG);
+
+    if (!IsBootstrap())
+        return;
+
+    if (changed)
+        HexUtilSystemF(0, 0, "systemctl try-restart %s", PCMK_REMOTE);
+    HexUtilSystemF(0, 0, "! systemctl is-enabled -q %s || systemctl start %s", PCMK_REMOTE, PCMK_REMOTE);
 }
 
 static bool
@@ -302,6 +336,7 @@ Commit(bool modified, int dryLevel)
     if (IsCompute(s_eCubeRole)) {
         SystemdCommitService(s_enabled, PCSD);
         if (!IsConverged(s_eCubeRole) && !IsCore(s_eCubeRole)) {
+            SetRemoteAddr(myIp);
             HexUtilSystemF(0, 0, HEX_SDK " pacemaker_remote_cleanup");
         }
     }
