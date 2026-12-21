@@ -2,7 +2,6 @@
 # ironic installation
 
 IRONIC_CONF_DIR := /etc/ironic
-IRONIC_INSP_CONF_DIR := /etc/ironic-inspector
 
 # https://releases.openstack.org/epoxy/index.html#epoxy-ironic -- 29.1.0 is the newest
 # 2025.1 release. ironic is cycle-with-intermediary: 27.0.0 and 28.0.0 were the cycle's
@@ -14,19 +13,12 @@ IRONIC_INSP_CONF_DIR := /etc/ironic-inspector
 # (CVE-2026-43003).
 IRONIC_VER := 29.1.0
 
-# https://releases.openstack.org/epoxy/index.html#epoxy-ironic-inspector -- 12.4.0 is the
-# only 2025.1 release, and the project is in maintenance mode: upstream says to move
-# to ironic's built-in in-band inspection and to expect no further releases.
-#
-# It is still kept rather than replaced by that built-in inspection ("enabled_inspect
-# interfaces = agent", the ironic.inspection.hooks entry points and the
-# ironic-pxe-filter service), because the migration is the adoption of a new feature
-# and this issue's "ignore the new features introduced in the new version" criterion
-# says not to adopt it here. config_ironic.cpp pins enabled_inspect_interfaces to
-# "inspector" and rewrites it on every Commit(), so the built-in path stays
-# unreachable -- which is also what keeps the migrate_to_builtin_inspection online
-# data migration a no-op: it returns (0, 0) while "inspector" is still in that list.
-IRONIC_INSP_VER := 12.4.0
+# ironic-inspector is gone: it has no 2026.1 release, and ironic 2026.1 has no
+# "inspector" inspect interface. Inspection is ironic's built-in one -- the "agent"
+# inspect interface, its ironic.inspection.hooks and the ironic-pxe-filter service --
+# and config_ironic.cpp configures it. migrate_ironic_db moves the nodes enrolled
+# under the inspector to it, and migrate_ironic_inspector_retire removes what the
+# inspector left in keystone and mariadb.
 
 # ironic-ui follows horizon, not the ironic service: it installs next to horizon
 # because that is where collectstatic collects panels from. #662 moved horizon into
@@ -71,7 +63,7 @@ IRONIC_UI_VER := 6.5.0
 ROOTFS_DNF += tftp-server ipmitool qemu-img mtools dosfstools xorriso
 ROOTFS_DNF_NOARCH += syslinux-tftpboot
 
-# install ironic and ironic-inspector into the epoxy venv
+# install ironic into the epoxy venv
 #
 # ironic runs out of the epoxy venv, not the caracal one it shared with the 2024.1
 # services still there. It could not be bumped in place: 29.x and 12.4.0 both
@@ -81,23 +73,16 @@ ROOTFS_DNF_NOARCH += syslinux-tftpboot
 # after keystone, glance, cinder, nova/placement, neutron, barbican, cyborg, designate
 # and heat.
 #
-# Four packages have to be named because neither service's requirements.txt asks for
+# Three packages have to be named because ironic's requirements.txt does not ask for
 # them and pip will not pull them in transitively:
-# PyMySQL: config_ironic.cpp writes a mysql+pymysql:// connection for both services
-# oslo.messaging[kafka]: config_ironic.cpp points both notification transports at
+# PyMySQL: config_ironic.cpp writes a mysql+pymysql:// connection
+# oslo.messaging[kafka]: config_ironic.cpp points the notification transport at
 #   kafka://
-# python-memcached: config_ironic.cpp writes [keystone_authtoken] memcached_servers
-#   for both, which makes keystonemiddleware import memcache on its first token
-#   validation
-# tooz[memcached]: config_ironic.cpp writes the inspector's [coordination]
-#   backend_url as memcached://, and tooz's memcached driver imports pymemcache. The
-#   caracal venv only ever had it because horizon.mk installs it for django's cache,
-#   and nothing in this venv does. Without it the inspector does not fail: in
-#   standalone mode it logs "Coordination backend cannot be started, assuming no
-#   other instances are running" and carries on, so on a multi-control cluster each
-#   node's inspector would run as if it were the only one.
-# The first three happen to be in this venv already, but a dependency nothing asks
-# for is one that disappears silently.
+# python-memcached: config_ironic.cpp writes [keystone_authtoken] memcached_servers,
+#   which makes keystonemiddleware import memcache on its first token validation
+# They happen to be in this venv already, but a dependency nothing asks for is one
+# that disappears silently. tooz[memcached] went with ironic-inspector, the only
+# service here that wrote a memcached:// coordination backend.
 #
 # NOTE: networking-baremetal (the 'baremetal' ML2 driver plus the
 # ironic-neutron-agent binary) is pip installed by core/neutron/neutron.mk,
@@ -109,39 +94,46 @@ rootfs_install::
 	$(Q)chroot $(ROOTDIR) bash -c "source $(OPENSTACK_HOME_DIR)/bin/activate && \
 		$(OPENSTACK_PIP_INSTALL) -c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 		ironic==$(IRONIC_VER) \
-		ironic-inspector==$(IRONIC_INSP_VER) \
 		PyMySQL \
 		\"oslo.messaging[kafka]\" \
-		python-memcached \
-		\"tooz[memcached]\""
+		python-memcached"
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
-	$(Q)# Link binaries. Two console scripts are deliberately left unlinked, both new
-	$(Q)# features: ironic-pxe-filter (2024.1), the built-in dnsmasq PXE filter that
-	$(Q)# goes with the "agent" inspect interface -- we stay on ironic-inspector for
-	$(Q)# introspection (see IRONIC_INSP_VER), so nothing would start it -- and
-	$(Q)# ironic-novncproxy (2025.1), the graphical console proxy, which needs a [vnc]
-	$(Q)# section config_ironic.cpp does not write. The share/ironic/vnc-container
-	$(Q)# data_files that goes with it stays under the venv prefix, unused.
+	$(Q)# Link binaries. ironic-novncproxy (2025.1) is deliberately left unlinked: it
+	$(Q)# is the graphical console proxy, a new feature, and needs a [vnc] section
+	$(Q)# config_ironic.cpp does not write. The share/ironic/vnc-container data_files
+	$(Q)# that goes with it stays under the venv prefix, unused.
 	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/ironic /usr/bin/ironic
 	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/ironic-api /usr/bin/ironic-api
 	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/ironic-api-wsgi /usr/bin/ironic-api-wsgi
 	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/ironic-conductor /usr/bin/ironic-conductor
 	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/ironic-dbsync /usr/bin/ironic-dbsync
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/ironic-pxe-filter /usr/bin/ironic-pxe-filter
 	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/ironic-rootwrap /usr/bin/ironic-rootwrap
 	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/ironic-status /usr/bin/ironic-status
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/ironic-inspector /usr/bin/ironic-inspector
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/ironic-inspector-api-wsgi /usr/bin/ironic-inspector-api-wsgi
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/ironic-inspector-conductor /usr/bin/ironic-inspector-conductor
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/ironic-inspector-dbsync /usr/bin/ironic-inspector-dbsync
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/ironic-inspector-migrate-data /usr/bin/ironic-inspector-migrate-data
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/ironic-inspector-rootwrap /usr/bin/ironic-inspector-rootwrap
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/ironic-inspector-status /usr/bin/ironic-inspector-status
 	$(Q)# provided by networking-baremetal, installed with neutron -- so it follows
 	$(Q)# neutron's venv, not ironic's. neutron has moved to the gazpacho one while
 	$(Q)# ironic stays in epoxy, the split #1194 reasoned about: the agent reaches
 	$(Q)# ironic over its API through openstacksdk and imports nothing from it.
 	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/ironic-neutron-agent /usr/bin/ironic-neutron-agent
+
+IRONIC_SRCDIR := $(ROOTDIR)$(OPENSTACK_HOME_DIR)/lib/python$(PYTHON_VER)/site-packages/ironic
+IRONIC_PATCHDIR := $(COREDIR)/ironic/$(OPENSTACK_RELEASE)_patch
+
+# Apply reviewable unified diffs (<rel>.py.patch beside pristine <rel>.py.orig, same
+# convention as core/nova/nova.mk). A failed hunk aborts the build instead of shipping
+# drift silently.
+#
+# pxe_filter/service.py: upstream allows every unknown MAC while any node is under
+# inspection, with no option to stop it; see config_ironic.cpp's [pxe_filter] note for
+# why the deploy server's dnsmasq must not answer them.
+rootfs_install::
+	$(Q)set -e; for p in $$(find $(IRONIC_PATCHDIR) -name '*.py.patch' 2>/dev/null | sort); do \
+		rel=$${p#$(IRONIC_PATCHDIR)/}; tgt=$(IRONIC_SRCDIR)/$${rel%.patch}; \
+		echo "  PATCH $${rel%.patch}"; \
+		patch --forward --no-backup-if-mismatch -r - "$$tgt" < "$$p" \
+			|| { echo "ironic: failed to apply $$p to $$tgt" >&2; exit 1; }; \
+	done
 
 # install the osc plugin and the ironic web ui plugin
 #
@@ -176,42 +168,30 @@ rootfs_install::
 	$(Q)chroot $(ROOTDIR) mkdir -p /tmp/ironic
 
 # stage configuration templates from the core directory
-# NOTE: core/ironic/oslo-config-generator/ is not staged. Those two files are the
-# inputs that produced ironic.conf.sample and inspector.conf.sample and are kept in
-# the repo for the next release hop; the image has no use for them.
+# NOTE: core/ironic/oslo-config-generator/ is not staged. That file is the input that
+# produced ironic.conf.sample and is kept in the repo for the next release hop; the
+# image has no use for it.
 rootfs_install::
 	$(Q)cp -f $(COREDIR)/ironic/ironic.conf.sample $(ROOTDIR)/tmp/ironic/
-	$(Q)cp -f $(COREDIR)/ironic/inspector.conf.sample $(ROOTDIR)/tmp/ironic/
-	$(Q)cp -f $(COREDIR)/ironic/inspector-dist.conf $(ROOTDIR)/tmp/ironic/
-	$(Q)cp -f $(COREDIR)/ironic/inspector-rootwrap.conf $(ROOTDIR)/tmp/ironic/
-	$(Q)cp -f $(COREDIR)/ironic/ironic-inspector.filters $(ROOTDIR)/tmp/ironic/
 	$(Q)cp -f $(COREDIR)/ironic/ironic-sudoers $(ROOTDIR)/tmp/ironic/
-	$(Q)cp -f $(COREDIR)/ironic/ironic-inspector-sudoers $(ROOTDIR)/tmp/ironic/
 	$(Q)cp -f $(COREDIR)/ironic/openstack-ironic-api.service $(ROOTDIR)/tmp/ironic/
 	$(Q)cp -f $(COREDIR)/ironic/openstack-ironic-conductor.service $(ROOTDIR)/tmp/ironic/
-	$(Q)cp -f $(COREDIR)/ironic/openstack-ironic-inspector.service $(ROOTDIR)/tmp/ironic/
+	$(Q)cp -f $(COREDIR)/ironic/openstack-ironic-pxe-filter.service $(ROOTDIR)/tmp/ironic/
 	$(Q)cp -f $(COREDIR)/ironic/ironic-neutron-agent.service $(ROOTDIR)/tmp/ironic/
 	$(Q)cp -f $(COREDIR)/ironic/openstack-ironic-file-server.service $(ROOTDIR)/tmp/ironic/
-	$(Q)cp -f $(COREDIR)/ironic/openstack-ironic-inspector-dnsmasq.service $(ROOTDIR)/tmp/ironic/
+	$(Q)cp -f $(COREDIR)/ironic/openstack-ironic-dnsmasq.service $(ROOTDIR)/tmp/ironic/
 
 # install system directories and production files
 rootfs_install::
 	$(Q)# install base configurations
 	$(Q)chroot $(ROOTDIR) install -d -m 755 $(IRONIC_CONF_DIR)
 	$(Q)chroot $(ROOTDIR) install -d -m 755 $(IRONIC_CONF_DIR)/rootwrap.d
-	$(Q)chroot $(ROOTDIR) install -d -m 750 $(IRONIC_INSP_CONF_DIR)
-	$(Q)chroot $(ROOTDIR) install -d -m 755 $(IRONIC_INSP_CONF_DIR)/rootwrap.d
 	$(Q)chroot $(ROOTDIR) cp -f /tmp/ironic/ironic.conf.sample $(IRONIC_CONF_DIR)/ironic.conf
-	$(Q)chroot $(ROOTDIR) cp -f /tmp/ironic/inspector.conf.sample $(IRONIC_INSP_CONF_DIR)/inspector.conf
-	$(Q)# the inspector unit passes this file to --config-file explicitly
-	$(Q)chroot $(ROOTDIR) install -p -D -m 640 /tmp/ironic/inspector-dist.conf $(IRONIC_INSP_CONF_DIR)/inspector-dist.conf
 	$(Q)# install rootwrap configurations. ironic ships rootwrap.conf as a wheel
 	$(Q)# data_file ([files] data_files in its setup.cfg), so pip lands it under the
 	$(Q)# venv prefix and it is relocated from there rather than checked in, which
 	$(Q)# is how 24.1.5's "DEPRECATED for removal: Ironic no longer needs root."
 	$(Q)# notice arrived without a repo edit. 29.1.0's copy is byte-identical.
-	$(Q)# ironic-inspector carries no data_files at all, so its two rootwrap files
-	$(Q)# stay checked in.
 	$(Q)chroot $(ROOTDIR) install -p -D -m 640 $(OPENSTACK_HOME_DIR)/etc/ironic/rootwrap.conf $(IRONIC_CONF_DIR)/rootwrap.conf
 	$(Q)# rootwrap.d/ironic-utils.filters is the other data_file, and it is
 	$(Q)# deliberately NOT installed. 24.1.5 emptied it -- ironic's last two
@@ -224,31 +204,26 @@ rootfs_install::
 	$(Q)#
 	$(Q)# rootwrap.d/ironic-lib.filters, which #1194 relocated from the prefix for
 	$(Q)# ironic-lib's disk utilities, is gone with ironic-lib: 2025.1 retired the
-	$(Q)# library, and neither ironic 29.1.0 nor ironic-inspector 12.4.0 requires it,
-	$(Q)# so nothing installs the file any more. Nothing needs it either: ironic
+	$(Q)# library, and ironic 29.1.0 does not require it, so nothing installs the
+	$(Q)# file any more. Nothing needs it either: ironic
 	$(Q)# 29.1.0 has no run_as_root=True call site left, and
 	$(Q)# ironic.common.utils.execute() now drops the flag with a DeprecationWarning.
 	$(Q)# So rootwrap.d stays empty, and ironic-rootwrap authorises nothing.
-	$(Q)chroot $(ROOTDIR) install -p -D -m 640 /tmp/ironic/inspector-rootwrap.conf $(IRONIC_INSP_CONF_DIR)/rootwrap.conf
-	$(Q)chroot $(ROOTDIR) install -p -D -m 644 /tmp/ironic/ironic-inspector.filters $(IRONIC_INSP_CONF_DIR)/rootwrap.d/ironic-inspector.filters
 	$(Q)# install security configurations
 	$(Q)chroot $(ROOTDIR) install -p -D -m 440 /tmp/ironic/ironic-sudoers /etc/sudoers.d/ironic
-	$(Q)chroot $(ROOTDIR) install -p -D -m 440 /tmp/ironic/ironic-inspector-sudoers /etc/sudoers.d/ironic-inspector
 	$(Q)# install systemd unit files
 	$(Q)chroot $(ROOTDIR) install -p -D -m 644 /tmp/ironic/openstack-ironic-api.service /usr/lib/systemd/system/openstack-ironic-api.service
 	$(Q)chroot $(ROOTDIR) install -p -D -m 644 /tmp/ironic/openstack-ironic-conductor.service /usr/lib/systemd/system/openstack-ironic-conductor.service
-	$(Q)chroot $(ROOTDIR) install -p -D -m 644 /tmp/ironic/openstack-ironic-inspector.service /usr/lib/systemd/system/openstack-ironic-inspector.service
+	$(Q)chroot $(ROOTDIR) install -p -D -m 644 /tmp/ironic/openstack-ironic-pxe-filter.service /usr/lib/systemd/system/openstack-ironic-pxe-filter.service
 	$(Q)chroot $(ROOTDIR) install -p -D -m 644 /tmp/ironic/ironic-neutron-agent.service /usr/lib/systemd/system/ironic-neutron-agent.service
 	$(Q)chroot $(ROOTDIR) install -p -D -m 644 /tmp/ironic/openstack-ironic-file-server.service /usr/lib/systemd/system/openstack-ironic-file-server.service
-	$(Q)chroot $(ROOTDIR) install -p -D -m 644 /tmp/ironic/openstack-ironic-inspector-dnsmasq.service /usr/lib/systemd/system/openstack-ironic-inspector-dnsmasq.service
+	$(Q)chroot $(ROOTDIR) install -p -D -m 644 /tmp/ironic/openstack-ironic-dnsmasq.service /usr/lib/systemd/system/openstack-ironic-dnsmasq.service
 	$(Q)# setup directories
 	$(Q)chroot $(ROOTDIR) install -d -m 755 /var/lib/ironic
 	$(Q)chroot $(ROOTDIR) install -d -m 750 /var/log/ironic
-	$(Q)chroot $(ROOTDIR) install -d -m 755 /var/lib/ironic-inspector
-	$(Q)# consumed by the dnsmasq pxe filter; created to stay on par with the RPM layout
-	$(Q)chroot $(ROOTDIR) install -d -m 755 /var/lib/ironic-inspector/dhcp-hostsdir
-	$(Q)chroot $(ROOTDIR) install -d -m 750 /var/log/ironic-inspector
-	$(Q)chroot $(ROOTDIR) install -d -m 750 /var/log/ironic-inspector/ramdisk
+	$(Q)# [pxe_filter] dhcp_hostsdir: ironic-pxe-filter writes it, and dnsmasq, which
+	$(Q)# drops root, reads it
+	$(Q)chroot $(ROOTDIR) install -d -m 755 /var/lib/ironic/dhcp-hostsdir
 	$(Q)# tftp/pxe server root
 	$(Q)chroot $(ROOTDIR) install -d -m 755 /tftpboot/pxelinux.cfg
 	$(Q)chroot $(ROOTDIR) install -d -m 755 /tftpboot/images
@@ -259,18 +234,9 @@ rootfs_install::
 	$(Q)chroot $(ROOTDIR) chown root:ironic $(IRONIC_CONF_DIR)/ironic.conf
 	$(Q)chroot $(ROOTDIR) chmod 0640 $(IRONIC_CONF_DIR)/ironic.conf
 	$(Q)chroot $(ROOTDIR) chown root:ironic $(IRONIC_CONF_DIR)/rootwrap.conf
-	$(Q)chroot $(ROOTDIR) chown root:ironic-inspector $(IRONIC_INSP_CONF_DIR)
-	$(Q)chroot $(ROOTDIR) chown root:ironic-inspector $(IRONIC_INSP_CONF_DIR)/inspector.conf
-	$(Q)chroot $(ROOTDIR) chmod 0640 $(IRONIC_INSP_CONF_DIR)/inspector.conf
-	$(Q)chroot $(ROOTDIR) chown root:ironic-inspector $(IRONIC_INSP_CONF_DIR)/inspector-dist.conf
-	$(Q)chroot $(ROOTDIR) chown root:ironic-inspector $(IRONIC_INSP_CONF_DIR)/rootwrap.conf
-	$(Q)chroot $(ROOTDIR) chown root:root $(IRONIC_INSP_CONF_DIR)/rootwrap.d/ironic-inspector.filters
 	$(Q)chroot $(ROOTDIR) chown ironic:ironic /var/lib/ironic
 	$(Q)chroot $(ROOTDIR) chown ironic:ironic /var/log/ironic
-	$(Q)chroot $(ROOTDIR) chown ironic-inspector:ironic-inspector /var/lib/ironic-inspector
-	$(Q)chroot $(ROOTDIR) chown ironic-inspector:ironic-inspector /var/lib/ironic-inspector/dhcp-hostsdir
-	$(Q)chroot $(ROOTDIR) chown ironic-inspector:ironic-inspector /var/log/ironic-inspector
-	$(Q)chroot $(ROOTDIR) chown ironic-inspector:ironic-inspector /var/log/ironic-inspector/ramdisk
+	$(Q)chroot $(ROOTDIR) chown ironic:ironic /var/lib/ironic/dhcp-hostsdir
 	$(Q)chroot $(ROOTDIR) chown -R ironic /tftpboot
 
 # clean up the build directory
@@ -280,7 +246,6 @@ rootfs_install::
 # install custom files
 rootfs_install::
 	$(Q)cp -f $(ROOTDIR)/$(IRONIC_CONF_DIR)/ironic.conf $(ROOTDIR)/$(IRONIC_CONF_DIR)/ironic.conf.def
-	$(Q)cp -f $(ROOTDIR)/$(IRONIC_INSP_CONF_DIR)/inspector.conf $(ROOTDIR)/$(IRONIC_INSP_CONF_DIR)/inspector.conf.def
 
 rootfs_install::
 	$(Q)for ns in $$(find $(ROOTDIR)/usr/lib/systemd/system/*ironic*.service) ; do sed -i /^Timeout*/d $$ns ; done

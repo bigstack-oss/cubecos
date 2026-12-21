@@ -1,0 +1,15 @@
+--- a/pxe_filter/service.py
++++ b/pxe_filter/service.py
+@@ -96,8 +96,10 @@
+                  if port.node_id in nodes_on_inspection]
+         deny = [port.address for port in all_ports
+                 if port.node_id not in nodes_on_inspection]
+-        allow_unknown = (CONF.auto_discovery.enabled
+-                         or bool(nodes_on_inspection))
++        # CubeCOS: a MAC ironic does not know gets no answer unless auto-discovery
++        # is on, inspection or not. The deploy server's dnsmasq shares the flat
++        # network with neutron's OVN DHCP, and every VM there is such a MAC.
++        allow_unknown = CONF.auto_discovery.enabled
+ 
+         dnsmasq.sync(allow, deny, allow_unknown)
+         LOG.info('Finished periodic sync of the filter, took %.2f seconds',

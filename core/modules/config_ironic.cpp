@@ -21,51 +21,45 @@
 #include "include/role_cubesys.h"
 
 static LogRotateConf ironic_log_conf("ironic", "/var/log/ironic/*.log", DAILY, 128, 0, true);
-static LogRotateConf inspector_log_conf("ironic-inspector", "/var/log/ironic-inspector/*.log", DAILY, 128, 0, true);
 
 static const char USER[] = "ironic";
 static const char GROUP[] = "ironic";
 
-static const char INSP_USER[] = "ironic-inspector";
-static const char INSP_GROUP[] = "ironic-inspector";
-
 // ironic config files
 #define DEF_EXT     ".def"
 #define CONF        "/etc/ironic/ironic.conf"
-#define INSP_CONF   "/etc/ironic-inspector/inspector.conf"
 #define AGT_CONF    "/etc/neutron/plugins/ml2/ironic_neutron_agent.ini"
 
 // ironic common
 static const char RUNDIR[] = "/run/ironic";
-static const char INSP_RUNDIR[] = "/var/run/ironic-inspector";
 
 // ironic services
 static const char API_NAME[] = "openstack-ironic-api";
 static const char CDT_NAME[] = "openstack-ironic-conductor";
-static const char INSP_NAME[] = "openstack-ironic-inspector";
-static const char DNS_NAME[] = "openstack-ironic-inspector-dnsmasq";
+static const char PXE_NAME[] = "openstack-ironic-pxe-filter";
+static const char DNS_NAME[] = "openstack-ironic-dnsmasq";
 static const char IRONIC_NAME[] = "openstack-nova-ironic-compute";
 static const char AGT_NAME[] = "ironic-neutron-agent";
 static const char FILE_NAME[] = "openstack-ironic-file-server";
 
 // tftp/pxe server
 static const char TFTP_ROOT[] = "/tftpboot";
-static const char DHCP_TFTP_CFG[] = "/etc/ironic-inspector/dnsmasq.conf";
-// per-MAC allow/deny records ironic-inspector's dnsmasq PXE filter maintains, and dnsmasq
-// rereads through inotify; ironic.mk creates the directory
-static const char DHCP_HOSTSDIR[] = "/var/lib/ironic-inspector/dhcp-hostsdir";
+static const char DHCP_TFTP_CFG[] = "/etc/ironic/dnsmasq.conf";
+// per-MAC allow/deny records ironic-pxe-filter maintains, and dnsmasq rereads through
+// inotify; ironic.mk creates the directory, owned by ironic
+static const char DHCP_HOSTSDIR[] = "/var/lib/ironic/dhcp-hostsdir";
+// ironic-pxe-filter's wildcard record for every MAC it has no file for
+// (ironic/pxe_filter/dnsmasq.py _UNKNOWN_HOSTS_FILE)
+static const char DHCP_UNKNOWN_HOSTS[] = "/var/lib/ironic/dhcp-hostsdir/unknown_hosts_filter";
 static const char PXE_CFG[] = "/tftpboot/pxelinux.cfg/default";
 static const char IRONIC_CFG_SYNC[] = "/etc/cron.d/ironic_config_sync";
 
 static const char OPENRC[] = "/etc/admin-openrc.sh";
 
 static const char USERPASS[] = "Rf5jKHUrqRIRhw9Z";
-static const char INSPPASS[] = "zwV64adt04oqAuAO";
 static const char DBPASS[] = "bMkbMPKXwhBckKhY";
-static const char INSPDBPASS[] = "2XZyAEwkYLPWasWK";
 
 static Configs cfg;
-static Configs inspCfg;
 static Configs agtCfg;
 
 static bool s_bSetup = true;
@@ -87,9 +81,7 @@ CONFIG_GLOBAL_STR_REF(EXTERNAL);
 // private tunings
 CONFIG_TUNING_BOOL(IRONIC_ENABLED, "ironic.enabled", TUNING_UNPUB, "Set to true to enable ironic.", false);
 CONFIG_TUNING_STR(IRONIC_USERPASS, "ironic.user.password", TUNING_UNPUB, "Set ironic user password.", USERPASS, ValidateRegex, DFT_REGEX_STR);
-CONFIG_TUNING_STR(IRONIC_INSPPASS, "ironic.inspector.user.password", TUNING_UNPUB, "Set ironic user password.", INSPPASS, ValidateRegex, DFT_REGEX_STR);
 CONFIG_TUNING_STR(IRONIC_DBPASS, "ironic.db.password", TUNING_UNPUB, "Set ironic database password.", DBPASS, ValidateRegex, DFT_REGEX_STR);
-CONFIG_TUNING_STR(IRONIC_INSPDBPASS, "ironic.inspector.db.password", TUNING_UNPUB, "Set ironic inspector database password.", INSPDBPASS, ValidateRegex, DFT_REGEX_STR);
 
 // public tunings
 CONFIG_TUNING_BOOL(IRONIC_DEBUG, "ironic.debug.enabled", TUNING_PUB, "Set to true to enable ironic verbose log.", false);
@@ -111,9 +103,7 @@ PARSE_TUNING_BOOL(s_enabled, IRONIC_ENABLED);
 PARSE_TUNING_BOOL(s_deployEnabled, IRONIC_DEPLOY_SERVER);
 PARSE_TUNING_BOOL(s_debug, IRONIC_DEBUG);
 PARSE_TUNING_STR(s_ironicPass, IRONIC_USERPASS);
-PARSE_TUNING_STR(s_inspPass, IRONIC_INSPPASS);
 PARSE_TUNING_STR(s_dbPass, IRONIC_DBPASS);
-PARSE_TUNING_STR(s_inspDbPass, IRONIC_INSPDBPASS);
 PARSE_TUNING_X_STR(s_mqPass, RABBITMQ_OPENSTACK_PASSWD, 1);
 PARSE_TUNING_X_BOOL(s_mqSsl, RABBITMQ_SSL_ENABLED, 1);
 PARSE_TUNING_X_STR(s_cubeRole, CUBESYS_ROLE, 2);
@@ -182,12 +172,31 @@ WriteDhcpTftpConfig()
     // enable pxe
     fprintf(fout, "dhcp-boot=pxelinux.0\n");
 
-    // let ironic-inspector decide which MACs get an answer -- see the [pxe_filter]
+    // let ironic-pxe-filter decide which MACs get an answer -- see the [pxe_filter]
     // settings in UpdateCfg()
     fprintf(fout, "dhcp-hostsdir=%s\n", DHCP_HOSTSDIR);
 
     fputs(subnetCfg.c_str(), fout);
     fclose(fout);
+
+    // With no record for a MAC dnsmasq answers it from the range, and the filter writes
+    // its first records a second after it starts. Starting from an ignore-all wildcard
+    // keeps dnsmasq quiet until then. Only written when absent: afterwards the file is
+    // the filter's.
+    if (access(DHCP_UNKNOWN_HOSTS, F_OK) != 0) {
+        FILE *fhost = fopen(DHCP_UNKNOWN_HOSTS, "w");
+        if (!fhost) {
+            HexLogError("Unable to write %s", DHCP_UNKNOWN_HOSTS);
+            return false;
+        }
+        fprintf(fhost, "*:*:*:*:*:*,ignore\n");
+        fclose(fhost);
+
+        if (HexSetFileMode(DHCP_UNKNOWN_HOSTS, USER, GROUP, 0644) != 0) {
+            HexLogError("Unable to set file %s mode/permission", DHCP_UNKNOWN_HOSTS);
+            return false;
+        }
+    }
 
     return true;
 }
@@ -208,7 +217,7 @@ WritePxeConfig(const std::string& sharedId)
     fprintf(fout, "\n");
     fprintf(fout, "label introspect\n");
     fprintf(fout, "kernel deploy.kernel\n");
-    fprintf(fout, "append initrd=deploy.initrd ipa-inspection-callback-url=http://%s:5050/v1/continue "
+    fprintf(fout, "append initrd=deploy.initrd ipa-inspection-callback-url=http://%s:6385/v1/continue_inspection "
                   "ipa-inspection-collectors=default,logs systemd.journald.forward_to_console=yes\n", sharedId.c_str());
     fprintf(fout, "\n");
     fprintf(fout, "ipappend 3\n");
@@ -235,22 +244,12 @@ SetupCheck()
         s_bSetup = false;
     }
 
-    if(!MysqlUtilIsDbExist("ironic_inspector")) {
-        if (!MysqlUtilRunSQL("CREATE DATABASE ironic_inspector") ||
-            !MysqlUtilRunSQL("GRANT ALL PRIVILEGES ON ironic_inspector.* TO 'ironic-inspector'@'localhost' IDENTIFIED BY 'ironic_insp_dbpass'") ||
-            !MysqlUtilRunSQL("GRANT ALL PRIVILEGES ON ironic_inspector.* TO 'ironic-inspector'@'%' IDENTIFIED BY 'ironic_insp_dbpass'")) {
-            return false;
-        }
-
-        s_bSetup = false;
-    }
-
     return true;
 }
 
 // should run after keystone & mysql services are running.
 static bool
-SetupIronic(std::string domain, std::string ironicPass, std::string inspPass)
+SetupIronic(std::string domain, std::string ironicPass)
 {
     if (!IsControl(s_eCubeRole))
         return true;
@@ -259,7 +258,6 @@ SetupIronic(std::string domain, std::string ironicPass, std::string inspPass)
 
     // Populate the ironic services database
     HexUtilSystemF(0, 0, DB_MIGRATE_LOCK "su -s /bin/sh -c \"/usr/bin/ironic-dbsync --config-file " CONF " create_schema\" %s", USER);
-    HexUtilSystemF(0, 0, DB_MIGRATE_LOCK "su -s /bin/sh -c \"/usr/bin/ironic-inspector-dbsync --config-file " INSP_CONF " upgrade\" %s", INSP_USER);
 
     // prepare env settings
     std::string env = ". " + std::string(OPENRC) + " &&";
@@ -279,16 +277,6 @@ SetupIronic(std::string domain, std::string ironicPass, std::string inspPass)
                          "--description \"Ironic baremetal provisioning service\" baremetal",
                          env.c_str(), OPENSTACK_CLI);
 
-    // Create the ironic-inspector service credentials
-    HexUtilSystemF(0, 0, "%s %s user create --domain %s --password %s ironic-inspector",
-                         env.c_str(), OPENSTACK_CLI, domain.c_str(), inspPass.c_str());
-    HexUtilSystemF(0, 0, "%s %s role add --project service --user ironic-inspector admin", env.c_str(), OPENSTACK_CLI);
-    HexUtilSystemF(0, 0, "%s %s role add --project service --user ironic-inspector service", env.c_str(), OPENSTACK_CLI);
-
-    // Create the ironic-inspector service entity
-    HexUtilSystemF(0, 0, "%s %s service create --name ironic-inspector "
-                         "--description \"Ironic Inspector baremetal introspection service\" baremetal-introspection",
-                         env.c_str(), OPENSTACK_CLI);
     return true;
 }
 
@@ -307,18 +295,11 @@ UpdateEndpoint(std::string endpoint, std::string external, std::string region)
     HexUtilSystemF(0, 0, HEX_SDK " os_endpoint_update %s %s %s %s %s",
                          "baremetal", region.c_str(), pub.c_str(), adm.c_str(), intr.c_str());
 
-    pub = "http://" + external + ":5050";
-    adm = "http://" + endpoint + ":5050";
-    intr = "http://" + endpoint + ":5050";
-
-    HexUtilSystemF(0, 0, HEX_SDK " os_endpoint_update %s %s %s %s %s",
-                         "baremetal-introspection", region.c_str(), pub.c_str(), adm.c_str(), intr.c_str());
-
     return true;
 }
 
 static bool
-UpdateDbConn(std::string sharedId, std::string password, std::string inspPass)
+UpdateDbConn(std::string sharedId, std::string password)
 {
     if(IsControl(s_eCubeRole)) {
         std::string dbconn = "mysql+pymysql://ironic:";
@@ -329,15 +310,6 @@ UpdateDbConn(std::string sharedId, std::string password, std::string inspPass)
 
         cfg["database"]["connection"] = dbconn;
         cfg["database"]["mysql_wsrep_sync_wait"] = "1";
-
-        dbconn = "mysql+pymysql://ironic-inspector:";
-        dbconn += inspPass;
-        dbconn += "@";
-        dbconn += sharedId;
-        dbconn += "/ironic_inspector";
-
-        inspCfg["database"]["connection"] = dbconn;
-        inspCfg["database"]["mysql_wsrep_sync_wait"] = "1";
     }
 
     return true;
@@ -348,7 +320,6 @@ UpdateMyIp(std::string myip)
 {
     if(IsControl(s_eCubeRole)) {
         cfg["api"]["host_ip"] = myip;
-        inspCfg["DEFAULT"]["listen_address"] = myip;
     }
 
     return true;
@@ -364,13 +335,6 @@ UpdateSharedId(std::string sharedId)
         cfg["keystone_authtoken"]["http_connect_timeout"] = "15";
         cfg["deploy"]["http_url"] = "http://" + sharedId + ":8484";
         cfg["oslo_messaging_notifications"]["transport_url"] = "kafka://" + sharedId + ":9095";
-
-        inspCfg["keystone_authtoken"]["memcached_servers"] = sharedId + ":11211";
-        inspCfg["keystone_authtoken"]["www_authenticate_uri"] = "http://" + sharedId + ":5000";
-        inspCfg["keystone_authtoken"]["auth_url"] = "http://" + sharedId + ":5000";
-        inspCfg["keystone_authtoken"]["http_connect_timeout"] = "15";
-        inspCfg["coordination"]["backend_url"] = "memcached://" + sharedId + ":11211";
-        inspCfg["oslo_messaging_notifications"]["transport_url"] = "kafka://" + sharedId + ":9095";
 
         agtCfg["ironic"]["memcached_servers"] = sharedId + ":11211";
         agtCfg["ironic"]["www_authenticate_uri"] = "http://" + sharedId + ":5000";
@@ -389,7 +353,6 @@ UpdateMqConn(const bool ha, std::string sharedId, std::string password, std::str
         // BMC for boot-device, NMI and validate calls, and ipmitool alone retries for up
         // to [ipmi] command_retry_timeout (60) before it gives up on a slow BMC.
         cfg["DEFAULT"]["rpc_response_timeout"] = "120";
-        SetMqClientConfig(inspCfg, ha, sharedId, password, ctrlAddrs, s_mqSsl.newValue());
     }
 
     return true;
@@ -400,13 +363,12 @@ UpdateDebug(bool enabled)
 {
     std::string value = enabled ? "true" : "false";
     cfg["DEFAULT"]["debug"] = value;
-    inspCfg["DEFAULT"]["debug"] = value;
 
     return true;
 }
 
 static bool
-UpdateCfg(std::string domain, std::string ironicPass, std::string inspPass)
+UpdateCfg(std::string domain, std::string ironicPass)
 {
     if(IsControl(s_eCubeRole)) {
         cfg["DEFAULT"]["auth_strategy"] = "keystone";
@@ -415,7 +377,7 @@ UpdateCfg(std::string domain, std::string ironicPass, std::string inspPass)
         cfg["DEFAULT"]["enabled_hardware_types"] = "ipmi";
         cfg["DEFAULT"]["enabled_boot_interfaces"] = "pxe";
         cfg["DEFAULT"]["enabled_deploy_interfaces"] = "direct";
-        cfg["DEFAULT"]["enabled_inspect_interfaces"] = "inspector";
+        cfg["DEFAULT"]["enabled_inspect_interfaces"] = "agent";
         cfg["DEFAULT"]["enabled_management_interfaces"] = "ipmitool";
         cfg["DEFAULT"]["enabled_network_interfaces"] = "flat,noop";
 
@@ -432,7 +394,6 @@ UpdateCfg(std::string domain, std::string ironicPass, std::string inspPass)
         cfg["neutron"]["auth_section"] = "keystone_authtoken";
         cfg["swift"]["auth_section"] = "keystone_authtoken";
         cfg["cinder"]["auth_section"] = "keystone_authtoken";
-        cfg["inspector"]["auth_section"] = "keystone_authtoken";
         cfg["service_catalog"]["auth_section"] = "keystone_authtoken";
 
         // NOTE: no [inspector] enabled here. That option was ironic's pre-Wallaby
@@ -491,8 +452,20 @@ UpdateCfg(std::string domain, std::string ironicPass, std::string inspPass)
         // enforce_* flags stay at whatever the release decides.
         cfg["DEFAULT"]["rbac_service_role_elevated_access"] = "true";
 
-        inspCfg["DEFAULT"]["log_dir"] = "/var/log/ironic-inspector";
-        inspCfg["DEFAULT"]["standalone"] = "true";
+        // In-band inspection is ironic's own: the "agent" inspect interface, with the
+        // ramdisk posting its inventory to the API's /v1/continue_inspection. Ironic does
+        // not manage the boot: the flat network interface has no inspection network to
+        // put the node on, so the deploy server's dnsmasq boots it with pxelinux.cfg/default
+        // (WritePxeConfig()). The agent interface demands a managed boot unless told not
+        // to, whatever the release's default for this option.
+        cfg["inspector"]["require_managed_boot"] = "false";
+        // The properties ironic-inspector's default processing hooks set, by their
+        // built-in names: memory_mb (scheduler), local_gb (root_disk_selection), the
+        // boot_mode and cpu capabilities (capabilities), pci devices (pci_devices).
+        // cpu_arch comes with the default architecture hook. ironic 29.1.0 has no hook
+        // for the scheduler's cpus.
+        cfg["inspector"]["hooks"] = "$default_hooks,memory,root-device,boot-mode,cpu-capabilities,pci-devices";
+        cfg["inventory"]["data_backend"] = "database";
 
         // The deploy server's dnsmasq serves DHCP on the flat external network, where
         // neutron's OVN DHCP already answers every port, bare metal included: ironic's
@@ -503,43 +476,16 @@ UpdateCfg(std::string domain, std::string ironicPass, std::string inspPass)
         // address from its own range: a deployed node or an ordinary VM that takes
         // dnsmasq's offer comes up on an address neutron did not give it.
         //
-        // The dnsmasq PXE filter is the inspector's mechanism for exactly that. It
-        // writes "<mac>,ignore" into dhcp_hostsdir for every ironic port not under
-        // introspection and an allow record for those that are, when an introspection
-        // starts and ends and every sync_period (15 s), and dnsmasq rereads the
-        // directory through inotify. deny_unknown_macs keeps the wildcard record at
-        // "ignore" during an introspection too, so a MAC ironic does not know -- every
-        // VM -- never gets an answer. A node now needs an enrolled port before it is
-        // inspected; [processing] node_not_found_hook stays unset, so a machine ironic
-        // does not know could not be enrolled by booting it anyway. The iptables
-        // driver this replaces was inert here: it filters on [iptables]
-        // dnsmasq_interface, whose default br-ctlplane does not exist on CubeCOS.
-        inspCfg["pxe_filter"]["driver"] = "dnsmasq";
-        inspCfg["pxe_filter"]["deny_unknown_macs"] = "true";
-        inspCfg["dnsmasq_pxe_filter"]["dhcp_hostsdir"] = DHCP_HOSTSDIR;
-
-        inspCfg["keystone_authtoken"].clear();
-        inspCfg["keystone_authtoken"]["auth_type"] = "password";
-        inspCfg["keystone_authtoken"]["project_domain_name"] = domain.c_str();
-        inspCfg["keystone_authtoken"]["user_domain_name"] = domain.c_str();
-        inspCfg["keystone_authtoken"]["project_name"] = "service";
-        inspCfg["keystone_authtoken"]["username"] = "ironic-inspector";
-        inspCfg["keystone_authtoken"]["password"] = inspPass.c_str();
-
-        // ramdisk_logs_dir and store_data are [processing] options, in 12.1.1 and
-        // 12.4.0 alike, and nothing registers them under [ironic], where they were
-        // written until now. oslo.config drops an unknown key in a registered group
-        // without a word, so neither ever took effect: the ramdisk logs ironic.mk
-        // creates /var/log/ironic-inspector/ramdisk for were never kept, and
-        // introspection data stayed at store_data's default of "none", so
-        // `openstack baremetal introspection data save` had nothing to return.
-        inspCfg["processing"]["ramdisk_logs_dir"] = "/var/log/ironic-inspector/ramdisk";
-        inspCfg["processing"]["store_data"] = "swift";
-
-        inspCfg["ironic"]["auth_section"] = "keystone_authtoken";
-        inspCfg["swift"]["auth_section"] = "keystone_authtoken";
-
-        inspCfg["oslo_messaging_notifications"]["driver"] = "messagingv2";
+        // ironic-pxe-filter writes "<mac>,ignore" into dhcp_hostsdir for every ironic
+        // port not under inspection and an allow record for those that are, every
+        // sync_period, and dnsmasq rereads the directory through inotify. Upstream also
+        // lets every unknown MAC through while any node is inspected; the downstream
+        // patch to ironic/pxe_filter/service.py keeps the wildcard record at "ignore"
+        // unless [auto_discovery] is on, which it is not, so a MAC ironic does not know
+        // -- every VM -- never gets an answer. 15 s is the period ironic-inspector synced
+        // at.
+        cfg["pxe_filter"]["dhcp_hostsdir"] = DHCP_HOSTSDIR;
+        cfg["pxe_filter"]["sync_period"] = "15";
 
         agtCfg["ironic"].clear();
         agtCfg["ironic"]["auth_type"] = "password";
@@ -589,7 +535,8 @@ IronicService(const bool enabled, const bool deploy)
         SystemdCommitService(enabled, API_NAME);
         SystemdCommitService(enabled, CDT_NAME);
         SystemdCommitService(enabled, AGT_NAME);
-        SystemdCommitService(enabled, INSP_NAME);
+        // the filter first, so dnsmasq starts on records it keeps up to date
+        SystemdCommitService(deploy && enabled, PXE_NAME);
         SystemdCommitService(deploy && enabled, DNS_NAME);
         SystemdCommitService(deploy && enabled, FILE_NAME);
     }
@@ -607,20 +554,12 @@ Init()
     if (HexMakeDir(RUNDIR, USER, GROUP, 0755) != 0)
         return false;
 
-    if (HexMakeDir(INSP_RUNDIR, INSP_USER, INSP_GROUP, 0755) != 0)
-        return false;
-
     if (HexMakeDir(TFTP_ROOT, USER, GROUP, 0755) != 0)
         return false;
 
     // load ironic configurations
     if (!LoadConfig(CONF DEF_EXT, SB_SEC_RFMT, '=', cfg)) {
         HexLogError("failed to load ironic config file %s", CONF);
-        return false;
-    }
-
-    if (!LoadConfig(INSP_CONF DEF_EXT, SB_SEC_RFMT, '=', inspCfg)) {
-        HexLogError("failed to load ironic-inspector config file %s", CONF);
         return false;
     }
 
@@ -678,7 +617,7 @@ CommitCheck(bool modified, int dryLevel)
         return true;
     }
 
-    s_bDbPassChanged = s_dbPass.modified() | s_inspDbPass.modified() | s_bCubeModified;
+    s_bDbPassChanged = s_dbPass.modified() | s_bCubeModified;
 
     s_bConfigChanged = modified | s_bMqModified |
                 s_bCubeModified | G_MOD(MGMT_ADDR) | G_MOD(SHARED_ID);
@@ -702,9 +641,7 @@ Commit(bool modified, int dryLevel)
     std::string external = G(EXTERNAL);
 
     std::string ironicPass = GetSaltKey(s_saltkey, s_ironicPass.newValue(), s_seed.newValue());
-    std::string inspPass = GetSaltKey(s_saltkey, s_inspPass.newValue(), s_seed.newValue());
     std::string dbPass = GetSaltKey(s_saltkey, s_dbPass.newValue(), s_seed.newValue());
-    std::string inspDbPass = GetSaltKey(s_saltkey, s_inspDbPass.newValue(), s_seed.newValue());
     std::string mqPass = GetSaltKey(s_saltkey, s_mqPass.newValue(), s_seed.newValue());
 
     SetupCheck();
@@ -716,7 +653,6 @@ Commit(bool modified, int dryLevel)
     // update mysql db user password
     if (s_bDbPassChanged && IsControl(s_eCubeRole)) {
         MysqlUtilUpdateDbPass(USER, dbPass.c_str());
-        MysqlUtilUpdateDbPass(INSP_USER, inspDbPass.c_str());
     }
 
     // see ClusterAddrsResolved(): every value below is derived from the cluster
@@ -730,26 +666,26 @@ Commit(bool modified, int dryLevel)
 
     // update config file
     if (s_bConfigChanged && addrsResolved) {
-        UpdateCfg(s_cubeDomain.newValue(), ironicPass, inspPass);
+        UpdateCfg(s_cubeDomain.newValue(), ironicPass);
         UpdateSharedId(sharedId);
         UpdateMyIp(myip);
-        UpdateDbConn(sharedId, dbPass, inspDbPass);
+        UpdateDbConn(sharedId, dbPass);
         UpdateMqConn(s_ha, sharedId, mqPass, s_ctrlAddrs.newValue());
         UpdateDebug(s_debug.newValue());
 
         WritePxeConfig(sharedId);
         WriteDhcpTftpConfig();
         WriteConfig(CONF, SB_SEC_WFMT, '=', cfg);
-        WriteConfig(INSP_CONF, SB_SEC_WFMT, '=', inspCfg);
         WriteConfig(AGT_CONF, SB_SEC_WFMT, '=', agtCfg);
     }
 
     // configuring openstack sevice
     if (!s_bSetup)
-        SetupIronic(s_cubeDomain.newValue(), ironicPass, inspPass);
+        SetupIronic(s_cubeDomain.newValue(), ironicPass);
 
     // check for db migration
     HexUtilSystemF(0, 0, HEX_SDK " migrate_ironic_db");
+    HexUtilSystemF(0, 0, HEX_SDK " migrate_ironic_inspector_retire");
 
     // configuring openstack end point
     if (s_bEndpointChanged && addrsResolved)
@@ -761,7 +697,6 @@ Commit(bool modified, int dryLevel)
     IronicService(s_enabled, s_deployEnabled);
 
     WriteLogRotateConf(ironic_log_conf);
-    WriteLogRotateConf(inspector_log_conf);
 
     return true;
 }
