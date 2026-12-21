@@ -41,7 +41,10 @@
         "rgba(237, 129, 40, 0.89)",
         "#d44a3a"
       ],
-      "datasource": "influxdb-telegraf",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "P43CA22E17D0F9596"
+      },
       "format": "none",
       "gauge": {
         "maxValue": 224000,
@@ -96,46 +99,12 @@
       "tableColumn": "",
       "targets": [
         {
-          "groupBy": [
-            {
-              "params": [
-                "$__interval"
-              ],
-              "type": "time"
-            },
-            {
-              "params": [
-                "null"
-              ],
-              "type": "fill"
-            }
-          ],
-          "measurement": "vrouter.stats",
-          "orderByTime": "ASC",
-          "policy": "def",
-          "refId": "A",
-          "resultFormat": "time_series",
-          "select": [
-            [
-              {
-                "params": [
-                  "sess_count"
-                ],
-                "type": "field"
-              },
-              {
-                "params": [],
-                "type": "mean"
-              }
-            ]
-          ],
-          "tags": [
-            {
-              "key": "router",
-              "operator": "=~",
-              "value": "/^$ROUTER$/"
-            }
-          ]
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
+          "expr": "avg(vrouter_stats_sess_count{router=~\"$ROUTER\"})",
+          "refId": "A"
         }
       ],
       "thresholds": "",
@@ -162,7 +131,10 @@
         "rgba(237, 129, 40, 0.89)",
         "#d44a3a"
       ],
-      "datasource": "influxdb-telegraf",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "P43CA22E17D0F9596"
+      },
       "format": "percent",
       "gauge": {
         "maxValue": 100,
@@ -217,46 +189,12 @@
       "tableColumn": "",
       "targets": [
         {
-          "groupBy": [
-            {
-              "params": [
-                "$__interval"
-              ],
-              "type": "time"
-            },
-            {
-              "params": [
-                "null"
-              ],
-              "type": "fill"
-            }
-          ],
-          "measurement": "vrouter.stats",
-          "orderByTime": "ASC",
-          "policy": "def",
-          "refId": "A",
-          "resultFormat": "time_series",
-          "select": [
-            [
-              {
-                "params": [
-                  "sess_pcnt"
-                ],
-                "type": "field"
-              },
-              {
-                "params": [],
-                "type": "mean"
-              }
-            ]
-          ],
-          "tags": [
-            {
-              "key": "router",
-              "operator": "=~",
-              "value": "/^$ROUTER$/"
-            }
-          ]
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
+          "expr": "avg(vrouter_stats_sess_pcnt{router=~\"$ROUTER\"})",
+          "refId": "A"
         }
       ],
       "thresholds": "75,90",
@@ -276,7 +214,10 @@
     },
     {
       "columns": [],
-      "datasource": "influxdb-telegraf",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "P43CA22E17D0F9596"
+      },
       "fontSize": "100%",
       "gridPos": {
         "h": 6,
@@ -332,7 +273,7 @@
           "dateFormat": "YYYY-MM-DD HH:mm:ss",
           "decimals": 0,
           "mappingType": 1,
-          "pattern": "top",
+          "pattern": "Value",
           "thresholds": [],
           "type": "number",
           "unit": "short"
@@ -356,67 +297,14 @@
       ],
       "targets": [
         {
-          "groupBy": [
-            {
-              "params": [
-                "$__interval"
-              ],
-              "type": "time"
-            },
-            {
-              "params": [
-                "ip"
-              ],
-              "type": "tag"
-            },
-            {
-              "params": [
-                "null"
-              ],
-              "type": "fill"
-            }
-          ],
-          "hide": false,
-          "measurement": "vrouter.top",
-          "orderByTime": "ASC",
-          "policy": "hc",
-          "query": "SELECT ip, top(mean, 5), router FROM (SELECT mean(\"count\") FROM \"hc\".\"vrouter.top\" WHERE (\"proto\" = 'tcp' AND \"dir\" = 'src' AND \"router\" =~ /^$ROUTER$/) AND $timeFilter GROUP BY ip, router)",
-          "rawQuery": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
+          "expr": "topk(5, avg by (ip, router) (avg_over_time(vrouter_top_count{router=~\"$ROUTER\",proto=\"tcp\",dir=\"src\"}[$__range])))",
           "refId": "A",
-          "resultFormat": "table",
-          "select": [
-            [
-              {
-                "params": [
-                  "count"
-                ],
-                "type": "field"
-              },
-              {
-                "params": [],
-                "type": "mean"
-              }
-            ]
-          ],
-          "tags": [
-            {
-              "key": "proto",
-              "operator": "=",
-              "value": "tcp"
-            },
-            {
-              "condition": "AND",
-              "key": "dir",
-              "operator": "=",
-              "value": "src"
-            },
-            {
-              "condition": "AND",
-              "key": "router",
-              "operator": "=~",
-              "value": "/^$ROUTER$/"
-            }
-          ]
+          "format": "table",
+          "instant": true
         }
       ],
       "timeFrom": null,
@@ -427,7 +315,10 @@
     },
     {
       "columns": [],
-      "datasource": "influxdb-telegraf",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "P43CA22E17D0F9596"
+      },
       "fontSize": "100%",
       "gridPos": {
         "h": 6,
@@ -482,7 +373,7 @@
           "dateFormat": "YYYY-MM-DD HH:mm:ss",
           "decimals": 0,
           "mappingType": 1,
-          "pattern": "top",
+          "pattern": "Value",
           "thresholds": [],
           "type": "number",
           "unit": "short"
@@ -506,67 +397,14 @@
       ],
       "targets": [
         {
-          "groupBy": [
-            {
-              "params": [
-                "$__interval"
-              ],
-              "type": "time"
-            },
-            {
-              "params": [
-                "ip"
-              ],
-              "type": "tag"
-            },
-            {
-              "params": [
-                "null"
-              ],
-              "type": "fill"
-            }
-          ],
-          "hide": false,
-          "measurement": "vrouter.top",
-          "orderByTime": "ASC",
-          "policy": "hc",
-          "query": "SELECT ip, top(mean, 5), router FROM (SELECT mean(\"count\") FROM \"hc\".\"vrouter.top\" WHERE (\"proto\" = 'tcp' AND \"dir\" = 'dst' AND \"router\" =~ /^$ROUTER$/) AND $timeFilter GROUP BY ip, router)",
-          "rawQuery": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
+          "expr": "topk(5, avg by (ip, router) (avg_over_time(vrouter_top_count{router=~\"$ROUTER\",proto=\"tcp\",dir=\"dst\"}[$__range])))",
           "refId": "A",
-          "resultFormat": "table",
-          "select": [
-            [
-              {
-                "params": [
-                  "count"
-                ],
-                "type": "field"
-              },
-              {
-                "params": [],
-                "type": "mean"
-              }
-            ]
-          ],
-          "tags": [
-            {
-              "key": "proto",
-              "operator": "=",
-              "value": "tcp"
-            },
-            {
-              "condition": "AND",
-              "key": "dir",
-              "operator": "=",
-              "value": "src"
-            },
-            {
-              "condition": "AND",
-              "key": "router",
-              "operator": "=~",
-              "value": "/^$ROUTER$/"
-            }
-          ]
+          "format": "table",
+          "instant": true
         }
       ],
       "timeFrom": null,
@@ -577,7 +415,10 @@
     },
     {
       "columns": [],
-      "datasource": "influxdb-telegraf",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "P43CA22E17D0F9596"
+      },
       "fontSize": "100%",
       "gridPos": {
         "h": 6,
@@ -632,7 +473,7 @@
           "dateFormat": "YYYY-MM-DD HH:mm:ss",
           "decimals": 0,
           "mappingType": 1,
-          "pattern": "top",
+          "pattern": "Value",
           "thresholds": [],
           "type": "number",
           "unit": "short"
@@ -656,67 +497,14 @@
       ],
       "targets": [
         {
-          "groupBy": [
-            {
-              "params": [
-                "$__interval"
-              ],
-              "type": "time"
-            },
-            {
-              "params": [
-                "ip"
-              ],
-              "type": "tag"
-            },
-            {
-              "params": [
-                "null"
-              ],
-              "type": "fill"
-            }
-          ],
-          "hide": false,
-          "measurement": "vrouter.top",
-          "orderByTime": "ASC",
-          "policy": "hc",
-          "query": "SELECT ip, top(mean, 5), router FROM (SELECT mean(\"count\") FROM \"hc\".\"vrouter.top\" WHERE (\"proto\" = 'udp' AND \"dir\" = 'src' AND \"router\" =~ /^$ROUTER$/) AND $timeFilter GROUP BY ip, router)",
-          "rawQuery": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
+          "expr": "topk(5, avg by (ip, router) (avg_over_time(vrouter_top_count{router=~\"$ROUTER\",proto=\"udp\",dir=\"src\"}[$__range])))",
           "refId": "A",
-          "resultFormat": "table",
-          "select": [
-            [
-              {
-                "params": [
-                  "count"
-                ],
-                "type": "field"
-              },
-              {
-                "params": [],
-                "type": "mean"
-              }
-            ]
-          ],
-          "tags": [
-            {
-              "key": "proto",
-              "operator": "=",
-              "value": "tcp"
-            },
-            {
-              "condition": "AND",
-              "key": "dir",
-              "operator": "=",
-              "value": "src"
-            },
-            {
-              "condition": "AND",
-              "key": "router",
-              "operator": "=~",
-              "value": "/^$ROUTER$/"
-            }
-          ]
+          "format": "table",
+          "instant": true
         }
       ],
       "timeFrom": null,
@@ -727,7 +515,10 @@
     },
     {
       "columns": [],
-      "datasource": "influxdb-telegraf",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "P43CA22E17D0F9596"
+      },
       "fontSize": "100%",
       "gridPos": {
         "h": 6,
@@ -782,7 +573,7 @@
           "dateFormat": "YYYY-MM-DD HH:mm:ss",
           "decimals": 0,
           "mappingType": 1,
-          "pattern": "top",
+          "pattern": "Value",
           "thresholds": [],
           "type": "number",
           "unit": "short"
@@ -806,67 +597,14 @@
       ],
       "targets": [
         {
-          "groupBy": [
-            {
-              "params": [
-                "$__interval"
-              ],
-              "type": "time"
-            },
-            {
-              "params": [
-                "ip"
-              ],
-              "type": "tag"
-            },
-            {
-              "params": [
-                "null"
-              ],
-              "type": "fill"
-            }
-          ],
-          "hide": false,
-          "measurement": "vrouter.top",
-          "orderByTime": "ASC",
-          "policy": "hc",
-          "query": "SELECT ip, top(mean, 5), router FROM (SELECT mean(\"count\") FROM \"hc\".\"vrouter.top\" WHERE (\"proto\" = 'udp' AND \"dir\" = 'dst' AND \"router\" =~ /^$ROUTER$/) AND $timeFilter GROUP BY ip, router)",
-          "rawQuery": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
+          "expr": "topk(5, avg by (ip, router) (avg_over_time(vrouter_top_count{router=~\"$ROUTER\",proto=\"udp\",dir=\"dst\"}[$__range])))",
           "refId": "A",
-          "resultFormat": "table",
-          "select": [
-            [
-              {
-                "params": [
-                  "count"
-                ],
-                "type": "field"
-              },
-              {
-                "params": [],
-                "type": "mean"
-              }
-            ]
-          ],
-          "tags": [
-            {
-              "key": "proto",
-              "operator": "=",
-              "value": "tcp"
-            },
-            {
-              "condition": "AND",
-              "key": "dir",
-              "operator": "=",
-              "value": "src"
-            },
-            {
-              "condition": "AND",
-              "key": "router",
-              "operator": "=~",
-              "value": "/^$ROUTER$/"
-            }
-          ]
+          "format": "table",
+          "instant": true
         }
       ],
       "timeFrom": null,
@@ -877,7 +615,10 @@
     },
     {
       "columns": [],
-      "datasource": "influxdb-telegraf",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "P43CA22E17D0F9596"
+      },
       "fontSize": "100%",
       "gridPos": {
         "h": 6,
@@ -932,7 +673,7 @@
           "dateFormat": "YYYY-MM-DD HH:mm:ss",
           "decimals": 0,
           "mappingType": 1,
-          "pattern": "top",
+          "pattern": "Value",
           "thresholds": [],
           "type": "number",
           "unit": "short"
@@ -956,67 +697,14 @@
       ],
       "targets": [
         {
-          "groupBy": [
-            {
-              "params": [
-                "$__interval"
-              ],
-              "type": "time"
-            },
-            {
-              "params": [
-                "ip"
-              ],
-              "type": "tag"
-            },
-            {
-              "params": [
-                "null"
-              ],
-              "type": "fill"
-            }
-          ],
-          "hide": false,
-          "measurement": "vrouter.top",
-          "orderByTime": "ASC",
-          "policy": "hc",
-          "query": "SELECT ip, top(mean, 5), router FROM (SELECT mean(\"count\") FROM \"hc\".\"vrouter.top\" WHERE (\"proto\" = 'unknown' AND \"dir\" = 'src' AND \"router\" =~ /^$ROUTER$/) AND $timeFilter GROUP BY ip, router)",
-          "rawQuery": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
+          "expr": "topk(5, avg by (ip, router) (avg_over_time(vrouter_top_count{router=~\"$ROUTER\",proto=\"unknown\",dir=\"src\"}[$__range])))",
           "refId": "A",
-          "resultFormat": "table",
-          "select": [
-            [
-              {
-                "params": [
-                  "count"
-                ],
-                "type": "field"
-              },
-              {
-                "params": [],
-                "type": "mean"
-              }
-            ]
-          ],
-          "tags": [
-            {
-              "key": "proto",
-              "operator": "=",
-              "value": "tcp"
-            },
-            {
-              "condition": "AND",
-              "key": "dir",
-              "operator": "=",
-              "value": "src"
-            },
-            {
-              "condition": "AND",
-              "key": "router",
-              "operator": "=~",
-              "value": "/^$ROUTER$/"
-            }
-          ]
+          "format": "table",
+          "instant": true
         }
       ],
       "timeFrom": null,
@@ -1027,7 +715,10 @@
     },
     {
       "columns": [],
-      "datasource": "influxdb-telegraf",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "P43CA22E17D0F9596"
+      },
       "fontSize": "100%",
       "gridPos": {
         "h": 6,
@@ -1082,7 +773,7 @@
           "dateFormat": "YYYY-MM-DD HH:mm:ss",
           "decimals": 0,
           "mappingType": 1,
-          "pattern": "top",
+          "pattern": "Value",
           "thresholds": [],
           "type": "number",
           "unit": "short"
@@ -1106,67 +797,14 @@
       ],
       "targets": [
         {
-          "groupBy": [
-            {
-              "params": [
-                "$__interval"
-              ],
-              "type": "time"
-            },
-            {
-              "params": [
-                "ip"
-              ],
-              "type": "tag"
-            },
-            {
-              "params": [
-                "null"
-              ],
-              "type": "fill"
-            }
-          ],
-          "hide": false,
-          "measurement": "vrouter.top",
-          "orderByTime": "ASC",
-          "policy": "hc",
-          "query": "SELECT ip, top(mean, 5), router FROM (SELECT mean(\"count\") FROM \"hc\".\"vrouter.top\" WHERE (\"proto\" = 'unknown' AND \"dir\" = 'dst' AND \"router\" =~ /^$ROUTER$/) AND $timeFilter GROUP BY ip, router)",
-          "rawQuery": true,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
+          },
+          "expr": "topk(5, avg by (ip, router) (avg_over_time(vrouter_top_count{router=~\"$ROUTER\",proto=\"unknown\",dir=\"dst\"}[$__range])))",
           "refId": "A",
-          "resultFormat": "table",
-          "select": [
-            [
-              {
-                "params": [
-                  "count"
-                ],
-                "type": "field"
-              },
-              {
-                "params": [],
-                "type": "mean"
-              }
-            ]
-          ],
-          "tags": [
-            {
-              "key": "proto",
-              "operator": "=",
-              "value": "tcp"
-            },
-            {
-              "condition": "AND",
-              "key": "dir",
-              "operator": "=",
-              "value": "src"
-            },
-            {
-              "condition": "AND",
-              "key": "router",
-              "operator": "=~",
-              "value": "/^$ROUTER$/"
-            }
-          ]
+          "format": "table",
+          "instant": true
         }
       ],
       "timeFrom": null,
@@ -2205,15 +1843,18 @@
           "text": "All",
           "value": "$__all"
         },
-        "datasource": "influxdb-telegraf",
-        "definition": "SHOW TAG VALUES FROM \"vrouter.stats\" WITH KEY = \"router\" WHERE router != ''",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "P43CA22E17D0F9596"
+        },
+        "definition": "label_values(vrouter_stats_sess_count, router)",
         "hide": 2,
         "includeAll": true,
         "label": "Router",
         "multi": false,
         "name": "ROUTER",
         "options": [],
-        "query": "SHOW TAG VALUES FROM \"vrouter.stats\" WITH KEY = \"router\" WHERE router != ''",
+        "query": "label_values(vrouter_stats_sess_count, router)",
         "refresh": 1,
         "regex": "",
         "skipUrlSync": false,
