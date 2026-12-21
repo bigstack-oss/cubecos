@@ -185,7 +185,7 @@ eval "ERR_DESC_$SRV[1]='api timeout'"
 eval "ERR_DESC_$SRV[2]='not all online'"
 eval "ERR_DESC_$SRV[3]='api down'"
 eval "ERR_DESC_$SRV[4]='conductor down'"
-eval "ERR_DESC_$SRV[5]='inspector down'"
+eval "ERR_DESC_$SRV[5]='pxe filter down'"
 eval for idx in \"\${!ERR_DESC_${SRV}[@]}\" \; do ERR_CODE[${SRV},\$idx]=\"\${ERR_DESC_${SRV}[\$idx]}\" \; done
 
 SRV="cyborg"

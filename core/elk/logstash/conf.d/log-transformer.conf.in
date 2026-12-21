@@ -44,7 +44,7 @@ filter {
       remove_field => [ "syslog_facility", "syslog_facility_code", "syslog_severity", "syslog_severity_code" ]
     }
   }
-  else if [path] =~ /\/var\/log\/(keystone|nova|glance|cinder|neutron|manila|heat|octavia|ironic|ironic-inspector|masakari)\/\S+\.log/ {
+  else if [path] =~ /\/var\/log\/(keystone|nova|glance|cinder|neutron|manila|heat|octavia|ironic|masakari)\/\S+\.log/ {
     # openstack log format (oslofmt)
     grok {
       patterns_dir => ["/etc/logstash/patterns.txt"]

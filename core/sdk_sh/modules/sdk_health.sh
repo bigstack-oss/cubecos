@@ -2748,9 +2748,9 @@ health_ironic_report()
 health_ironic_check()
 {
     source $HEX_TUN $SETTINGS_TXT ironic.enabled
+    source $HEX_TUN $SETTINGS_TXT ironic.deploy.server
     if [ "x$T_ironic_enabled" = "xtrue" ] ; then
         stale_api_check_repair openstack-ironic-api 6385 ironic-api python3
-        stale_api_check_repair openstack-ironic-inspector 5050 ironic-inspecto python3
 
         local service_stats="$($OPENSTACK compute service list -f value -c Binary -c Host -c Status -c State 2>/dev/null)"
         local ironic_up=$(echo "$service_stats" | grep compute | grep ironic | grep -i enabled | grep -i up | wc -l )
@@ -2769,9 +2769,9 @@ health_ironic_check()
                 elif ! is_remote_running $node openstack-ironic-conductor ; then
                     ERR_CODE=4
                     ERR_LOG="journalctl -n $ERR_LOGSIZE -u openstack-ironic-conductor"
-                elif ! is_remote_running $node openstack-ironic-inspector ; then
+                elif [ "x$T_ironic_deploy_server" = "xtrue" ] && ! is_remote_running $node openstack-ironic-pxe-filter ; then
                     ERR_CODE=5
-                    ERR_LOG="journalctl -n $ERR_LOGSIZE -u openstack-ironic-inspector"
+                    ERR_LOG="journalctl -n $ERR_LOGSIZE -u openstack-ironic-pxe-filter"
                 fi
             done
         fi
@@ -2790,8 +2790,8 @@ _health_ironic_auto_repair()
                 remote_systemd_restart $node openstack-ironic-api
             elif ! is_remote_running $node openstack-ironic-conductor ; then
                 remote_systemd_restart $node openstack-ironic-conductor
-            elif ! is_remote_running $node openstack-ironic-inspector ; then
-                remote_systemd_restart $node openstack-ironic-inspector
+            elif [ "x$T_ironic_deploy_server" = "xtrue" ] && ! is_remote_running $node openstack-ironic-pxe-filter ; then
+                remote_systemd_restart $node openstack-ironic-pxe-filter
             fi
         done
 

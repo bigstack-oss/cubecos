@@ -1,0 +1,12 @@
+[Unit]
+Description=PXE boot dnsmasq service for Ironic
+After=openvswitch.service network.target openstack-ironic-pxe-filter.service
+
+[Service]
+Type=forking
+ExecStart=/sbin/dnsmasq --conf-file=/etc/ironic/dnsmasq.conf
+ExecReload=/usr/bin/kill -HUP $MAINPID
+
+[Install]
+WantedBy=multi-user.target
+Alias=openstack-ironic-dnsmasq.service
