@@ -204,6 +204,32 @@ _fqdn_cert_json()
         '{subject: $subject, issuer: $issuer, dnsNames: $dnsNames, notBefore: $notBefore, notAfter: $notAfter, fingerprint: $fingerprint}'
 }
 
+# fqdn_cert_files <dir> certificate|key
+#
+# The files in <dir> the CLI offers for a certificate or a private key, one name per line: text
+# files with a PEM certificate, or with an unencrypted PEM private key, as _fqdn_cert_check reads
+# them. <dir> also holds snapshots, support files and the map files of running hex programs, so
+# only the head of each file is read, and a file with a NUL byte there is left out: a zip or tar
+# can carry PEM text inside (#2572).
+fqdn_cert_files()
+{
+    local dir=$1 kind=$2
+    local header="" f=""
+
+    case "$kind" in
+        certificate) header='^-----BEGIN CERTIFICATE-----' ;;
+        key) header='^-----BEGIN (RSA |EC )?PRIVATE KEY-----' ;;
+        *) _fqdn_err "list a certificate or a key, not '$kind'" ; return 1 ;;
+    esac
+
+    for f in "$dir"/* ; do
+        [ -f "$f" ] || continue
+        head -c 65536 "$f" | od -An -tx1 -v | grep -q ' 00' && continue
+        head -c 65536 "$f" | grep -qE -- "$header" && printf "%s\n" "${f##*/}"
+    done
+    return 0
+}
+
 # fqdn_cert_verify <dir> [fqdn]
 #
 # Checks the certificate set in <dir> (see _fqdn_cert_check) without installing it, and prints

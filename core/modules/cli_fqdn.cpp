@@ -31,14 +31,41 @@ FqdnShowMain(int argc, const char** argv)
     return CLI_SUCCESS;
 }
 
+// A prompt lists only the files the install can read: the PEM certificates for a certificate,
+// the unencrypted PEM keys for the key (hex_sdk fqdn_cert_files). STORE_DIR also holds snapshots,
+// reports and the map files hex programs keep there while they run, which used to fill the list
+// and shift its numbers between the prompts (#2572).
 static bool
-PickStoreFile(int argc, const char** argv, int argidx, const char* what, std::string* file)
+PickStoreFile(int argc, const char** argv, int argidx, const char* what, const char* kind,
+              const char* pem, std::string* file)
 {
     int index;
-    const std::string cmd = "/usr/bin/find " STORE_DIR "/ -maxdepth 1 -type f -printf '%f\\n' | sort";
-    const std::string prompt = std::string("Select the ") + what + " file: ";
 
-    if (CliMatchCmdHelper(argc, argv, argidx, cmd, &index, file, prompt.c_str()) != CLI_SUCCESS) {
+    // a name given on the command line can be any file there: the install says what is wrong with it
+    if (argc > argidx) {
+        const std::string cmd = "/usr/bin/find " STORE_DIR "/ -maxdepth 1 -type f -printf '%f\\n' | sort";
+        if (CliMatchCmdHelper(argc, argv, argidx, cmd, &index, file) != CLI_SUCCESS) {
+            CliPrintf("No such %s file under %s", what, STORE_DIR);
+            return false;
+        }
+        return true;
+    }
+
+    CliList files;
+    const std::string cmd = std::string(HEX_SDK " fqdn_cert_files " STORE_DIR " ") + kind;
+    if (CliPopulateList(files, cmd.c_str()) != 0) {
+        CliPrintf("Cannot list the files under %s", STORE_DIR);
+        return false;
+    }
+    if (files.empty()) {
+        CliPrintf("No file with %s under %s.", pem, STORE_DIR);
+        CliPrintf("Upload the certificate, its private key and the CA certificate there in PEM format. "
+                  "Convert a .pfx, .p12 or DER file with openssl first.");
+        return false;
+    }
+
+    const std::string prompt = std::string("Select the ") + what + " file: ";
+    if (CliMatchListHelper(argc, argv, argidx, files, &index, file, prompt.c_str()) != CLI_SUCCESS) {
         CliPrintf("No such %s file under %s", what, STORE_DIR);
         return false;
     }
@@ -54,9 +81,9 @@ FqdnCertificateMain(int argc, const char** argv)
         return CLI_INVALID_ARGS;
 
     std::string cert, key, ca;
-    if (!PickStoreFile(argc, argv, 1, "certificate", &cert) ||
-        !PickStoreFile(argc, argv, 2, "private key", &key) ||
-        !PickStoreFile(argc, argv, 3, "CA certificate", &ca))
+    if (!PickStoreFile(argc, argv, 1, "certificate", "certificate", "a PEM certificate", &cert) ||
+        !PickStoreFile(argc, argv, 2, "private key", "key", "an unencrypted PEM private key", &key) ||
+        !PickStoreFile(argc, argv, 3, "CA certificate", "certificate", "a PEM certificate", &ca))
         return CLI_INVALID_ARGS;
 
     const std::string dir = STORE_DIR "/";
@@ -111,7 +138,7 @@ FqdnResetMain(int argc, const char** argv)
 }
 
 CLI_MODE("cluster", "fqdn",
-    "Work with the FQDN the web UIs are served on. Upload the certificate files to " STORE_DIR ".",
+    "Work with the FQDN the web UIs are served on. Upload the certificate files, in PEM format, to " STORE_DIR ".",
     !HexStrictIsErrorState() && !FirstTimeSetupRequired());
 
 CLI_MODE_COMMAND("fqdn", "show", FqdnShowMain, NULL,
