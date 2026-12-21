@@ -138,6 +138,9 @@ for (const [name, days] of Object.entries({$ttl})) {
         events.runCommand({collMod: name, index: {name: 'time_ttl', expireAfterSeconds: seconds}});
     }
 }
+// cube-cos-api asks for each component's last checks every minute. The build commits on a majority, so a
+// stopped control does not hold it.
+events.health.createIndex({component: 1, time: -1}, {name: 'component_time'}, 'majority');
 print('EVENTS_READY');
 " | grep -qx EVENTS_READY
 }
