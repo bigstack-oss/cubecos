@@ -3,19 +3,19 @@
 
 ROOTFS_DNF += logrotate
 
-# rabbitmq-server 3.12 declares "erlang >= 25.0" and "erlang < 27.0" itself, so
-# 25 would still run it; 26 is taken now because 3.13, the next rung, runs on
-# nothing older. 3.11 declares "erlang < 26.0", so erlang 26 cannot be rolled
-# out ahead of the broker the way 25 was for 3.11 - the two move together.
-# modern-erlang keeps two 26.x builds next to the 27s 3.12 refuses, so pin the
+# rabbitmq-server 3.13 declares "erlang >= 26.0" and "erlang < 27.0" itself, and
+# 3.12 declares "erlang >= 25.0" and "erlang < 27.0", so 26 runs on both sides of
+# the 3.12 -> 3.13 roll and stays where it is. 27 needs RabbitMQ 4.x.
+# modern-erlang keeps two 26.x builds next to the 27s 3.13 refuses, so pin the
 # later one
 ERLANG_VER := 26.2.5.15-1.el9
 LOCKED_DNF += erlang-$(ERLANG_VER)
 
-# rabbitmq refuses to skip minor versions on upgrade, so 3.12 is the only step
-# reachable from 3.11 - pin it against the 3.13/4.x the repo also serves.
-# 3.12.14 is the last release of the 3.12 series
-RABBITMQ_VER := 3.12.14-1.el8
+# rabbitmq refuses to skip minor versions on upgrade, so 3.13 is the only step
+# reachable from 3.12, and the only version a roll to 4.0 can start from - pin it
+# against the 4.x the repo also serves. 3.13.7 is the last open-source release of
+# the 3.13 series; later 3.13 patches go to commercial customers only
+RABBITMQ_VER := 3.13.7-1.el8
 LOCKED_DNF += rabbitmq-server-$(RABBITMQ_VER)
 
 # RabbitMQ's release key and the keys Cloudsmith signs the erlang and rabbitmq-server repositories
@@ -46,9 +46,9 @@ rootfs_install::
 	$(Q)chroot $(ROOTDIR) rm -f /etc/logrotate.d/rabbitmq-server
 
 # cowboy and cowlib, the HTTP server behind the management, prometheus, web-stomp and web-mqtt
-# plugins, are swapped for the releases RabbitMQ 4.2 pins. 3.12.14 bundles cowboy 2.12.0 and cowlib
-# 2.13.0, which have known vulnerabilities fixed in cowboy 2.15.0 and cowlib 2.16.1, and no 3.x
-# release moves them (3.13 bundles the same). They are compiled from their hex.pm packages, pinned
+# plugins, are swapped for the releases RabbitMQ 4.2 pins. 3.13.7 bundles cowboy 2.12.0 and cowlib
+# 2.13.0, as 3.12.14 did, which have known vulnerabilities fixed in cowboy 2.15.0 and cowlib 2.16.1,
+# and no 3.x release moves them. They are compiled from their hex.pm packages, pinned
 # by hex's own sha256, with the image's erlc, so the beams match the OTP that loads them; the
 # packages carry their finished .app files, and HTTP/3 (quicer) stays compiled out, as hex builds
 # them. cowboy 2.17 takes the bundled ranch 2.1.0 (it asks for >= 1.8.0 and < 3.0.0). Each entry is
