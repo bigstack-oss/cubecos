@@ -2779,7 +2779,7 @@ os_ironic_flat_network()
 # allocation pool as the range, its gateway, and its dns servers when it has any.
 # config_ironic.cpp's WriteDhcpTftpConfig() appends them to dnsmasq.conf. There are no
 # dhcp-host pins: neutron's OVN DHCP serves a deployed node's port its own address, and
-# ironic-inspector's dnsmasq PXE filter keeps dnsmasq away from every other MAC.
+# ironic-pxe-filter keeps dnsmasq away from every other MAC.
 os_ironic_flat_dhcp_config()
 {
     local subnet=$($OPENSTACK network list --provider-network-type flat --external -f json | jq -r '.[0].Subnets[0] // empty')
@@ -2802,7 +2802,7 @@ os_ironic_flat_dhcp_config()
 os_ironic_config_sync()
 {
     local ironic=/etc/ironic/ironic.conf
-    local dhcp=/etc/ironic-inspector/dnsmasq.conf
+    local dhcp=/etc/ironic/dnsmasq.conf
 
     local name=$(os_ironic_flat_network)
     [ -n "$name" ] || return 0
@@ -2816,7 +2816,7 @@ os_ironic_config_sync()
     $HEX_CFG init_ironic_dhcp_config
     if ! cmp -s $dhcp $dhcp.prev ; then
         rm -f /var/lib/dnsmasq/dnsmasq.leases
-        systemctl restart openstack-ironic-inspector-dnsmasq
+        systemctl restart openstack-ironic-dnsmasq
     fi
 }
 

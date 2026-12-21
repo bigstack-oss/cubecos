@@ -100,7 +100,7 @@ migrate_keystone_service_role()
     $OPENSTACK role show service >/dev/null 2>&1 || $OPENSTACK role create service
 
     local u
-    for u in barbican cinder cyborg designate glance heat ironic ironic-inspector \
+    for u in barbican cinder cyborg designate glance heat ironic \
              masakari neutron nova octavia placement skyline watcher ; do
         $OPENSTACK user show $u >/dev/null 2>&1 || continue
         $OPENSTACK role add --project service --user $u service >/dev/null 2>&1
@@ -229,6 +229,45 @@ migrate_senlin_retire()
     $MYSQL -e "FLUSH PRIVILEGES"
 
     touch $STATE_DIR/senlin_retired
+}
+
+# ironic-inspector, replaced by ironic's built-in inspection. config_ironic.cpp created its
+# keystone user, its baremetal-introspection service and endpoints, and an ironic_inspector
+# database with grants to 'ironic-inspector'@'localhost' and @'%', on every control
+# whether ironic was enabled or not.
+#
+# What is deliberately NOT done here: the inspection data the inspector kept in swift
+# (container "ironic-inspector"), for the reason migrate_monasca_retire keeps influxdb's.
+# ironic does not read it; a node inspected again stores its inventory in ironic's own
+# database.
+migrate_ironic_inspector_retire()
+{
+    if [ -f $STATE_DIR/ironic_inspector_retired ] ; then
+        return 0
+    fi
+
+    is_control_node || return 0
+
+    _migrate_os_retire_keystone baremetal-introspection ironic-inspector
+
+    $MYSQL -e "DROP DATABASE IF EXISTS ironic_inspector"
+    $MYSQL -e "DROP USER IF EXISTS 'ironic-inspector'@'%'"
+    $MYSQL -e "DROP USER IF EXISTS 'ironic-inspector'@'localhost'"
+    $MYSQL -e "FLUSH PRIVILEGES"
+
+    # _migrate_os_retire_keystone ignores its failures. A bootstrap commits apache2 alongside
+    # ironic, and its restart of httpd takes keystone down for a few seconds; when that lands
+    # here, the user delete fails after the endpoints and the service are gone.
+    # Write the marker only when keystone lists neither the service nor the user; if
+    # keystone does not answer, leave it unwritten too, so the next Commit() retries.
+    local services users
+    services="$($OPENSTACK service list -f value -c Type)" || return 0
+    echo "$services" | grep -qx baremetal-introspection && return 0
+    source hex_tuning /etc/settings.txt cubesys.domain
+    users="$($OPENSTACK user list --domain ${T_cubesys_domain:-default} -f value -c Name)" || return 0
+    echo "$users" | grep -qx ironic-inspector && return 0
+
+    touch $STATE_DIR/ironic_inspector_retired
 }
 
 migrate_barbican_db()
@@ -633,8 +672,21 @@ migrate_ironic_db()
     fi
 
     if is_control_node ; then
-        su -s /bin/sh -c "/usr/bin/ironic-dbsync --config-file /etc/ironic/ironic.conf upgrade" ironic
-        su -s /bin/sh -c "/usr/bin/ironic-inspector-dbsync --config-file /etc/ironic-inspector/inspector.conf upgrade" ironic-inspector
+        # The marker follows the commands, the way migrate_nova_db_post() does: a
+        # failure leaves it unwritten, so the next Commit() retries.
+        su -s /bin/sh -c "/usr/bin/ironic-dbsync --config-file /etc/ironic/ironic.conf upgrade" ironic || return 0
+        # migrate_to_builtin_inspection moves every node whose inspect_interface is
+        # "inspector" to "agent", now that config_ironic.cpp enables only "agent" --
+        # except those inspecting, waiting for the ramdisk or failed inspection, which
+        # it leaves alone. With ironic-inspector gone those cannot finish, and with
+        # "inspector" no longer enabled they cannot be inspected again either, so they
+        # are moved here: one caught mid-inspection is failed, so that it can be
+        # managed and inspected again.
+        su -s /bin/sh -c "/usr/bin/ironic-dbsync --config-file /etc/ironic/ironic.conf online_data_migrations" ironic || return 0
+        $MYSQL -e "UPDATE ironic.nodes SET provision_state = 'inspect failed', \
+                   last_error = 'Inspection interrupted by the move from ironic-inspector to built-in inspection; inspect the node again' \
+                   WHERE inspect_interface = 'inspector' AND provision_state IN ('inspecting', 'inspect wait')" || return 0
+        $MYSQL -e "UPDATE ironic.nodes SET inspect_interface = 'agent' WHERE inspect_interface = 'inspector'" || return 0
     fi
 
     touch $STATE_DIR/ironic_db_migrated

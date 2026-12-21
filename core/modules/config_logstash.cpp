@@ -130,7 +130,6 @@ WriteConfigs(const std::string &kafkaHosts)
     fprintf(fout, "    - /var/log/heat/*.log\n");
     fprintf(fout, "    - /var/log/octavia/*.log\n");
     fprintf(fout, "    - /var/log/ironic/*.log\n");
-    fprintf(fout, "    - /var/log/ironic-inspector/*.log\n");
     fprintf(fout, "    - /var/log/masakari/*.log\n");
     fprintf(fout, "    - /var/log/httpd/*.log\n");
     fprintf(fout, "    - /var/log/ceph/ceph.log\n");
