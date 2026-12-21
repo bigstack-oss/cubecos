@@ -932,69 +932,79 @@ storage_usage_thresholds()
     mv -f $now $STORAGE_USAGE_STATE
 }
 
-# Usage: _storage_usage_query <db> <influxql>
-# Reads over HTTP so the same path serves both the CLI and any other consumer;
-# the influx CLI's tabular output is not machine-parseable.
-_storage_usage_query()
+# Usage: _storage_usage_series <selector>
+# What the collector last wrote, as Prometheus holds it: an array of the selected series, each with
+# its labels, its value and the time of its textfile. For a collector run after the VIP moves, the old
+# owner's textfile is served too, so only the newest one counts. The + 0 makes jq print 1e+12 in full.
+_storage_usage_series()
 {
-    local db=$1 q=$2
-    timeout -k 5 $SRVTO curl -s -G "http://localhost:8086/query" \
-        --data-urlencode "db=$db" --data-urlencode "q=$q" 2>/dev/null
+    local files series
+    files=$(_storage_usage_promql 'node_textfile_mtime_seconds{file=~".*/cube_storage_usage.prom"}')
+    series=$(_storage_usage_promql "$1")
+    jq -c -n --argjson files "${files:-[]}" --argjson series "${series:-[]}" '
+      ($files | max_by(.value[1] | tonumber)) as $file |
+      [ $series[] | select(.metric.instance == $file.metric.instance) |
+        .metric + { value: (.value[1] | tonumber + 0), sampled: ($file.value[1] | tonumber | floor | todate) } ]'
 }
 
 # Usage: $PROG storage_usage_get [<instance_id>]
-# Reads stored samples, never collects live, so the CLI and the GUI cannot
-# disagree. Always reports sample age: a 15-minute sampler with no timestamp
-# reads as a broken feature. Honours -f json.
+# Reads Prometheus, as the dashboards do, so the CLI and the GUI cannot disagree. Always reports
+# sample age: a 15-minute sampler with no timestamp reads as a broken feature. Honours -f json.
 storage_usage_get()
 {
-    local vm=${1:-} pools disks guest
+    local vm=${1:-} ceph sampled series usage
 
     if [ -z "$vm" ] ; then
-        pools=$(_storage_usage_query "$TELEGRAF_DB" \
-          'select last(raw_used_bytes), stored_bytes, capacity_bytes, provisioned_bytes, replication_factor, reduction_ratio from storage_pool_usage group by backend, pool')
+        ceph=$(storage_usage_ceph_pools | jq -s -c .)
+        sampled=$(_storage_usage_promql 'max(timestamp(ceph_pool_stored))')
+        series=$(_storage_usage_series '{__name__=~"cube_storage_pool_.+|cube_storage_disk_provisioned_bytes"}')
+        usage=$(jq -c -n --argjson ceph "$ceph" --argjson sampled "${sampled:-[]}" --argjson series "$series" '
+          def figure($name): map(select(.__name__ == "cube_storage_pool_" + $name) | .value)[0];
+          [ ( $ceph[] | .pool as $pool |
+              .provisioned_bytes = ([ $series[] | select(.__name__ == "cube_storage_disk_provisioned_bytes" and .pool == $pool) | .value ] | add // 0) |
+              .sampled = ($sampled[0].value[1] // now | tonumber | floor | todate) ),
+            ( [ $series[] | select(.__name__ | startswith("cube_storage_pool_")) ] | group_by([.backend, .pool])[] |
+              { backend: .[0].backend, pool: .[0].pool, raw_used_bytes: figure("raw_used_bytes"),
+                stored_bytes: figure("stored_bytes"), capacity_bytes: figure("capacity_bytes"),
+                provisioned_bytes: figure("provisioned_bytes"), replication_factor: figure("replication_factor"),
+                reduction_ratio: figure("reduction_ratio"), sampled: .[0].sampled } |
+              select(.raw_used_bytes != null) )
+          ] | sort_by([.backend, .pool]) |
+          map({ backend, pool, rawUsedBytes: .raw_used_bytes, storedBytes: .stored_bytes,
+                capacityBytes: .capacity_bytes, provisionedBytes: .provisioned_bytes,
+                replicationFactor: .replication_factor, reductionRatio: .reduction_ratio,
+                thinRatio: (if (.stored_bytes // 0) > 0 and (.provisioned_bytes // 0) > 0
+                            then ((.provisioned_bytes / .stored_bytes) * 100 | round / 100) else null end),
+                sampledAt: .sampled })')
         if [ "x$FORMAT" = "xjson" ] ; then
-            echo "$pools" | jq -c '[ (.results[0].series // [])[] | . as $s |
-              ([$s.columns, $s.values[0]] | transpose | map({(.[0]): .[1]}) | add) as $r |
-              { backend: $s.tags.backend, pool: $s.tags.pool,
-                rawUsedBytes: $r.last, storedBytes: $r.stored_bytes,
-                capacityBytes: $r.capacity_bytes, provisionedBytes: $r.provisioned_bytes,
-                replicationFactor: $r.replication_factor, reductionRatio: $r.reduction_ratio,
-                thinRatio: (if ($r.stored_bytes // 0) > 0 and ($r.provisioned_bytes // 0) > 0
-                            then (($r.provisioned_bytes / $r.stored_bytes) * 100 | round / 100) else null end),
-                sampledAt: $r.time } ]'
+            echo "$usage"
         else
-            echo "$pools" | jq -r '(.results[0].series // [])[] | . as $s |
-              ([$s.columns, $s.values[0]] | transpose | map({(.[0]): .[1]}) | add) as $r |
-              "\($s.tags.backend)/\($s.tags.pool)  stored=\($r.stored_bytes)  raw=\($r.last)  capacity=\($r.capacity_bytes)  provisioned=\($r.provisioned_bytes)  repl=\($r.replication_factor // "-")  reduction=\($r.reduction_ratio // "n/a")  sampled=\($r.time)"'
+            echo "$usage" | jq -r '.[] |
+              "\(.backend)/\(.pool)  stored=\(.storedBytes)  raw=\(.rawUsedBytes)  capacity=\(.capacityBytes)  provisioned=\(.provisionedBytes)  repl=\(.replicationFactor // "-")  reduction=\(.reductionRatio // "n/a")  sampled=\(.sampledAt)"'
         fi
         return 0
     fi
 
-    disks=$(_storage_usage_query "$TELEGRAF_DB" \
-      "select last(allocated_bytes), provisioned_bytes, snapshot_bytes from storage_usage where resource_id = '$vm' group by pool, kind")
-    guest=$(_storage_usage_query "$TELEGRAF_DB" \
-      "select last(guest_used_bytes), guest_total_bytes, fs_count from storage_usage_guest where resource_id = '$vm'")
-
+    series=$(_storage_usage_series "{__name__=~\"cube_storage_disk_.+|cube_instance_guest_.+|cube_instance_fs_used_bytes\",resource=\"$vm\"}")
+    usage=$(jq -c -n --argjson series "$series" --arg vm "$vm" '
+      def figure($name): map(select(.__name__ == $name) | .value)[0];
+      { instanceId: $vm,
+        disks: [ [ $series[] | select(.disk_id) ] | group_by([.pool, .kind, .disk_id])[] |
+                 { pool: .[0].pool, kind: .[0].kind,
+                   allocatedBytes: figure("cube_storage_disk_allocated_bytes"),
+                   provisionedBytes: figure("cube_storage_disk_provisioned_bytes"),
+                   snapshotBytes: figure("cube_storage_disk_snapshot_bytes"), sampledAt: .[0].sampled } ],
+        guest: ($series | if figure("cube_instance_guest_used_bytes") == null then null else
+                 { usedBytes: figure("cube_instance_guest_used_bytes"),
+                   totalBytes: figure("cube_instance_guest_total_bytes"),
+                   fsCount: (map(select(.__name__ == "cube_instance_fs_used_bytes")) | length),
+                   sampledAt: .[0].sampled } end) }')
     if [ "x$FORMAT" = "xjson" ] ; then
-        jq -c -n --argjson d "$disks" --argjson g "$guest" --arg vm "$vm" '
-          { instanceId: $vm,
-            disks: [ ($d.results[0].series // [])[] | . as $s |
-                     ([$s.columns, $s.values[0]] | transpose | map({(.[0]): .[1]}) | add) as $r |
-                     { pool: $s.tags.pool, kind: $s.tags.kind, allocatedBytes: $r.last,
-                       provisionedBytes: $r.provisioned_bytes, snapshotBytes: $r.snapshot_bytes,
-                       sampledAt: $r.time } ],
-            guest: ( ($g.results[0].series // [])[0] | if . then . as $s |
-                     ([$s.columns, $s.values[0]] | transpose | map({(.[0]): .[1]}) | add) as $r |
-                     { usedBytes: $r.last, totalBytes: $r.guest_total_bytes,
-                       fsCount: $r.fs_count, sampledAt: $r.time } else null end ) }'
+        echo "$usage"
     else
-        echo "$disks" | jq -r '(.results[0].series // [])[] | . as $s |
-          ([$s.columns, $s.values[0]] | transpose | map({(.[0]): .[1]}) | add) as $r |
-          "\($s.tags.pool)/\($s.tags.kind)  provisioned=\($r.provisioned_bytes)  allocated=\($r.last)  snapshots=\($r.snapshot_bytes)  sampled=\($r.time)"'
-        echo "$guest" | jq -r '(.results[0].series // [])[0] | if . then . as $s |
-          ([$s.columns, $s.values[0]] | transpose | map({(.[0]): .[1]}) | add) as $r |
-          "guest-fs  used=\($r.last)  total=\($r.guest_total_bytes)  filesystems=\($r.fs_count)  sampled=\($r.time)"
-          else "guest-fs  no agent data" end'
+        echo "$usage" | jq -r '(.disks[] |
+          "\(.pool)/\(.kind)  provisioned=\(.provisionedBytes)  allocated=\(.allocatedBytes)  snapshots=\(.snapshotBytes)  sampled=\(.sampledAt)"),
+          (.guest | if . then "guest-fs  used=\(.usedBytes)  total=\(.totalBytes)  filesystems=\(.fsCount)  sampled=\(.sampledAt)"
+           else "guest-fs  no agent data" end)'
     fi
 }
