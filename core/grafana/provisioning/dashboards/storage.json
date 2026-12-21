@@ -29,8 +29,8 @@
   "panels": [
     {
       "datasource": {
-        "type": "influxdb",
-        "uid": "P6503C19D0597EBE4"
+        "type": "prometheus",
+        "uid": "P43CA22E17D0F9596"
       },
       "fieldConfig": {
         "defaults": {
@@ -40,20 +40,20 @@
           "mappings": [
             {
               "options": {
-                "HEALTH_ERR": {
-                  "color": "red",
-                  "index": 2,
-                  "text": "HEALTH_ERR"
-                },
-                "HEALTH_OK": {
+                "0": {
                   "color": "green",
                   "index": 0,
                   "text": "HEALTH_OK"
                 },
-                "HEALTH_WARN": {
+                "1": {
                   "color": "yellow",
                   "index": 1,
                   "text": "HEALTH_WARN"
+                },
+                "2": {
+                  "color": "red",
+                  "index": 2,
+                  "text": "HEALTH_ERR"
                 }
               },
               "type": "value"
@@ -81,7 +81,7 @@
           "calcs": [
             "lastNotNull"
           ],
-          "fields": "/^ceph_health\\.last$/",
+          "fields": "",
           "values": false
         },
         "textMode": "auto"
@@ -90,30 +90,11 @@
       "targets": [
         {
           "datasource": {
-            "type": "influxdb",
-            "uid": "P6503C19D0597EBE4"
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
           },
-          "groupBy": [],
-          "measurement": "ceph_health",
-          "orderByTime": "ASC",
-          "policy": "default",
-          "refId": "A",
-          "resultFormat": "time_series",
-          "select": [
-            [
-              {
-                "params": [
-                  "status"
-                ],
-                "type": "field"
-              },
-              {
-                "params": [],
-                "type": "last"
-              }
-            ]
-          ],
-          "tags": []
+          "expr": "max(ceph_health_status)",
+          "refId": "A"
         }
       ],
       "title": "Status",
@@ -121,8 +102,8 @@
     },
     {
       "datasource": {
-        "type": "influxdb",
-        "uid": "P6503C19D0597EBE4"
+        "type": "prometheus",
+        "uid": "P43CA22E17D0F9596"
       },
       "fieldConfig": {
         "defaults": {
@@ -165,7 +146,7 @@
         "orientation": "auto",
         "reduceOptions": {
           "calcs": [
-            "mean"
+            "lastNotNull"
           ],
           "fields": "",
           "values": false
@@ -178,44 +159,11 @@
       "targets": [
         {
           "datasource": {
-            "type": "influxdb",
-            "uid": "P6503C19D0597EBE4"
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
           },
-          "groupBy": [
-            {
-              "params": [
-                "$__interval"
-              ],
-              "type": "time"
-            },
-            {
-              "params": [
-                "null"
-              ],
-              "type": "fill"
-            }
-          ],
-          "orderByTime": "ASC",
-          "policy": "default",
-          "query": "SELECT (100 * \"total_used_bytes\" / \"total_bytes\") as util  FROM \"ceph_usage\" order by desc limit 1",
-          "rawQuery": true,
-          "refId": "A",
-          "resultFormat": "time_series",
-          "select": [
-            [
-              {
-                "params": [
-                  "value"
-                ],
-                "type": "field"
-              },
-              {
-                "params": [],
-                "type": "mean"
-              }
-            ]
-          ],
-          "tags": []
+          "expr": "100 * max(ceph_cluster_total_used_bytes) / max(ceph_cluster_total_bytes)",
+          "refId": "A"
         }
       ],
       "title": "Usage",
@@ -223,8 +171,8 @@
     },
     {
       "datasource": {
-        "type": "influxdb",
-        "uid": "P6503C19D0597EBE4"
+        "type": "prometheus",
+        "uid": "P43CA22E17D0F9596"
       },
       "fieldConfig": {
         "defaults": {
@@ -286,46 +234,11 @@
       "targets": [
         {
           "datasource": {
-            "type": "influxdb",
-            "uid": "P6503C19D0597EBE4"
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
           },
-          "groupBy": [
-            {
-              "params": [
-                "$__interval"
-              ],
-              "type": "time"
-            },
-            {
-              "params": [
-                "null"
-              ],
-              "type": "fill"
-            }
-          ],
-          "hide": false,
-          "measurement": "ceph_osdmap",
-          "orderByTime": "ASC",
-          "policy": "default",
-          "query": "SELECT last(\"num_osds\") FROM \"ceph_osdmap_cmd\"",
-          "rawQuery": true,
-          "refId": "A",
-          "resultFormat": "time_series",
-          "select": [
-            [
-              {
-                "params": [
-                  "num_in_osds"
-                ],
-                "type": "field"
-              },
-              {
-                "params": [],
-                "type": "mean"
-              }
-            ]
-          ],
-          "tags": []
+          "expr": "count(ceph_osd_metadata)",
+          "refId": "A"
         }
       ],
       "title": "OSDs Total",
@@ -333,8 +246,8 @@
     },
     {
       "datasource": {
-        "type": "influxdb",
-        "uid": "P6503C19D0597EBE4"
+        "type": "prometheus",
+        "uid": "P43CA22E17D0F9596"
       },
       "fieldConfig": {
         "defaults": {
@@ -397,45 +310,11 @@
       "targets": [
         {
           "datasource": {
-            "type": "influxdb",
-            "uid": "P6503C19D0597EBE4"
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
           },
-          "groupBy": [
-            {
-              "params": [
-                "$__interval"
-              ],
-              "type": "time"
-            },
-            {
-              "params": [
-                "null"
-              ],
-              "type": "fill"
-            }
-          ],
-          "measurement": "ceph_usage",
-          "orderByTime": "ASC",
-          "policy": "default",
-          "query": "select last(total_used_bytes) from ceph_usage",
-          "rawQuery": false,
-          "refId": "A",
-          "resultFormat": "time_series",
-          "select": [
-            [
-              {
-                "params": [
-                  "total_bytes"
-                ],
-                "type": "field"
-              },
-              {
-                "params": [],
-                "type": "mean"
-              }
-            ]
-          ],
-          "tags": []
+          "expr": "max(ceph_cluster_total_bytes)",
+          "refId": "A"
         }
       ],
       "title": "Cluster Capacity",
@@ -443,8 +322,8 @@
     },
     {
       "datasource": {
-        "type": "influxdb",
-        "uid": "P6503C19D0597EBE4"
+        "type": "prometheus",
+        "uid": "P43CA22E17D0F9596"
       },
       "fieldConfig": {
         "defaults": {
@@ -507,45 +386,11 @@
       "targets": [
         {
           "datasource": {
-            "type": "influxdb",
-            "uid": "P6503C19D0597EBE4"
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
           },
-          "groupBy": [
-            {
-              "params": [
-                "$__interval"
-              ],
-              "type": "time"
-            },
-            {
-              "params": [
-                "null"
-              ],
-              "type": "fill"
-            }
-          ],
-          "measurement": "ceph_usage",
-          "orderByTime": "ASC",
-          "policy": "default",
-          "query": "select last(total_used_bytes) from ceph_usage",
-          "rawQuery": false,
-          "refId": "A",
-          "resultFormat": "time_series",
-          "select": [
-            [
-              {
-                "params": [
-                  "total_used_bytes"
-                ],
-                "type": "field"
-              },
-              {
-                "params": [],
-                "type": "mean"
-              }
-            ]
-          ],
-          "tags": []
+          "expr": "max(ceph_cluster_total_used_bytes)",
+          "refId": "A"
         }
       ],
       "title": "Used Capacity",
@@ -553,8 +398,8 @@
     },
     {
       "datasource": {
-        "type": "influxdb",
-        "uid": "P6503C19D0597EBE4"
+        "type": "prometheus",
+        "uid": "P43CA22E17D0F9596"
       },
       "fieldConfig": {
         "defaults": {
@@ -617,45 +462,11 @@
       "targets": [
         {
           "datasource": {
-            "type": "influxdb",
-            "uid": "P6503C19D0597EBE4"
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
           },
-          "groupBy": [
-            {
-              "params": [
-                "$__interval"
-              ],
-              "type": "time"
-            },
-            {
-              "params": [
-                "null"
-              ],
-              "type": "fill"
-            }
-          ],
-          "measurement": "ceph_usage",
-          "orderByTime": "ASC",
-          "policy": "default",
-          "query": "select last(total_used_bytes) from ceph_usage",
-          "rawQuery": false,
-          "refId": "A",
-          "resultFormat": "time_series",
-          "select": [
-            [
-              {
-                "params": [
-                  "total_avail_bytes"
-                ],
-                "type": "field"
-              },
-              {
-                "params": [],
-                "type": "mean"
-              }
-            ]
-          ],
-          "tags": []
+          "expr": "max(ceph_cluster_total_bytes) - max(ceph_cluster_total_used_raw_bytes)",
+          "refId": "A"
         }
       ],
       "title": "Available Capacity",
@@ -663,8 +474,8 @@
     },
     {
       "datasource": {
-        "type": "influxdb",
-        "uid": "P6503C19D0597EBE4"
+        "type": "prometheus",
+        "uid": "P43CA22E17D0F9596"
       },
       "fieldConfig": {
         "defaults": {
@@ -726,46 +537,11 @@
       "targets": [
         {
           "datasource": {
-            "type": "influxdb",
-            "uid": "P6503C19D0597EBE4"
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
           },
-          "groupBy": [
-            {
-              "params": [
-                "$__interval"
-              ],
-              "type": "time"
-            },
-            {
-              "params": [
-                "null"
-              ],
-              "type": "fill"
-            }
-          ],
-          "hide": false,
-          "measurement": "ceph_osdmap",
-          "orderByTime": "ASC",
-          "policy": "default",
-          "query": "SELECT last(\"num_in_osds\") FROM \"ceph_osdmap_cmd\"",
-          "rawQuery": true,
-          "refId": "A",
-          "resultFormat": "time_series",
-          "select": [
-            [
-              {
-                "params": [
-                  "num_in_osds"
-                ],
-                "type": "field"
-              },
-              {
-                "params": [],
-                "type": "mean"
-              }
-            ]
-          ],
-          "tags": []
+          "expr": "sum(ceph_osd_in)",
+          "refId": "A"
         }
       ],
       "title": "OSDs IN",
@@ -773,8 +549,8 @@
     },
     {
       "datasource": {
-        "type": "influxdb",
-        "uid": "P6503C19D0597EBE4"
+        "type": "prometheus",
+        "uid": "P43CA22E17D0F9596"
       },
       "fieldConfig": {
         "defaults": {
@@ -836,46 +612,11 @@
       "targets": [
         {
           "datasource": {
-            "type": "influxdb",
-            "uid": "P6503C19D0597EBE4"
+            "type": "prometheus",
+            "uid": "P43CA22E17D0F9596"
           },
-          "groupBy": [
-            {
-              "params": [
-                "$__interval"
-              ],
-              "type": "time"
-            },
-            {
-              "params": [
-                "null"
-              ],
-              "type": "fill"
-            }
-          ],
-          "hide": false,
-          "measurement": "ceph_osdmap",
-          "orderByTime": "ASC",
-          "policy": "default",
-          "query": "SELECT last(\"num_up_osds\") FROM \"ceph_osdmap_cmd\"",
-          "rawQuery": true,
-          "refId": "A",
-          "resultFormat": "time_series",
-          "select": [
-            [
-              {
-                "params": [
-                  "num_in_osds"
-                ],
-                "type": "field"
-              },
-              {
-                "params": [],
-                "type": "mean"
-              }
-            ]
-          ],
-          "tags": []
+          "expr": "sum(ceph_osd_up)",
+          "refId": "A"
         }
       ],
       "title": "OSDs UP",
