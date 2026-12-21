@@ -4,7 +4,8 @@
 # (../modules/sdk_network.sh): the OVS/OVN databases, RabbitMQ's epmd and prometheus endpoint,
 # the exporters prometheus scrapes, haproxy's stats page, pcsd, zookeeper and kafka, lachesis's
 # metrics, named's rndc and designate-mdns, which only the controls use, the ceph dashboard,
-# influxdb, the swift frontend and the kapacitor write proxy behind haproxy, and cube-cos-api's mDNS.
+# influxdb, the swift frontend and the kapacitor write proxy behind haproxy, cube-cos-api's mDNS,
+# and Galera's replication and state transfers.
 #
 # Each is used only from the cluster's own nodes, so SERVICE-INT drops it for every source but
 # the allowlist (lo, controller.ip, control.vip, the `cubectl node list` addresses) and the
@@ -72,7 +73,8 @@ RULES=('-p tcp --match multiport --dports 9273,9274 -j DROP'
        '-p tcp --match multiport --dports 953,5354 -j DROP'
        '-p tcp --match multiport --dports 7442,7443 -j DROP'
        '-p tcp --match multiport --dports 8086,8890,9092 -j DROP'
-       '-p udp --dport 5353 -j DROP')
+       '-p udp --dport 5353 -j DROP'
+       '-p tcp --match multiport --dports 4444,4567,4568 -j DROP')
 
 run "${BASE[@]}" 'cubesys.management=eth0' 'net.if.addr.eth0=10.32.150.1' 'net.if.mask.eth0=255.255.0.0'
 for DROP in "${RULES[@]}" ; do
@@ -85,13 +87,13 @@ for DROP in "${RULES[@]}" ; do
     done
     # 3. after the operator's rules, and with the other port drops, before etcd's
     chk "3 [$DROP] after operator rules"     "$(before '-p tcp --dport 22 -j ACCEPT' "$DROP")" "y"
-    chk "3 [$DROP] after the 9101 drop"      "$(before '-p tcp --dport 9101 -j DROP' "$DROP")" "y"
+    chk "3 [$DROP] after the vnc drop"       "$(before '-p tcp --match multiport --dports 5900:5999 -j DROP' "$DROP")" "y"
     chk "3 [$DROP] before the etcd drop"     "$(before "$DROP" "$ETCD")" "y"
 done
 
 # 4. nothing opens these ports, and k3s (6443, 10250, its etcd on 2379/2380), DNS (53) and
 #    OpenSearch Dashboards (5601, on loopback) are not dropped
-for p in 9273 9274 6640 6641 6642 4369 15692 9117 9150 9283 9290 9587 9100 2224 2181 9095 9090 953 5354 7442 7443 8086 8890 9092 5353 ; do
+for p in 9273 9274 6640 6641 6642 4369 15692 9117 9150 9283 9290 9587 9100 2224 2181 9095 9090 953 5354 7442 7443 8086 8890 9092 5353 4444 4567 4568 ; do
     chk "4 no accept for $p"                 "$(grep -cE -- "--dports? ([0-9]+[,:])*$p\b.*-j ACCEPT" "$T/rules")" "0"
 done
 for p in 6443 10250 2379 2380 53 5601 ; do
