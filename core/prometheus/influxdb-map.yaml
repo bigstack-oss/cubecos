@@ -49,9 +49,9 @@ measurements:
     fields:
       available: {metric: node_memory_MemAvailable_bytes}
       total: {metric: node_memory_MemTotal_bytes}
-      # telegraf's used is total - free - buffers - cached, cached counting SReclaimable
-      used: {promql: 'node_memory_MemTotal_bytes - node_memory_MemFree_bytes - node_memory_Buffers_bytes - node_memory_Cached_bytes - node_memory_SReclaimable_bytes'}
-      used_percent: {promql: '100 * (node_memory_MemTotal_bytes - node_memory_MemFree_bytes - node_memory_Buffers_bytes - node_memory_Cached_bytes - node_memory_SReclaimable_bytes) / node_memory_MemTotal_bytes'}
+      # telegraf's used is total - available, so used_percent and available_percent add up to 100
+      used: {promql: 'node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes'}
+      used_percent: {promql: '100 * (node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes) / node_memory_MemTotal_bytes'}
       available_percent: {promql: '100 * node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes'}
 
   - measurement: disk
