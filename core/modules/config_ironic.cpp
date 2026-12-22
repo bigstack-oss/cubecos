@@ -498,6 +498,17 @@ UpdateCfg(std::string domain, std::string ironicPass)
         agtCfg["ironic"]["username"] = "ironic";
         agtCfg["ironic"]["password"] = ironicPass.c_str();
 
+        // networking-baremetal 7.x turns on L2VNI trunk reconciliation and OVN HA
+        // chassis/router alignment by default. Any one of them makes the agent open
+        // the OVN NB DB. The agent does not read ml2_conf.ini, where [ovn]
+        // ovn_nb_connection is set, so it falls back to tcp:127.0.0.1:6641 and logs an
+        // error every cycle. CubeCOS uses none of them.
+        agtCfg["l2vni"]["enable_l2vni_trunk_reconciliation"] = "false";
+        agtCfg["l2vni"]["enable_l2vni_trunk_reconciliation_events"] = "false";
+        agtCfg["baremetal_agent"]["enable_ha_chassis_group_alignment"] = "false";
+        agtCfg["baremetal_agent"]["enable_router_ha_binding"] = "false";
+        agtCfg["baremetal_agent"]["enable_router_ha_binding_events"] = "false";
+
         if (IsControl(s_eCubeRole)) {
             std::string workers = std::to_string(GetControlWorkers(IsConverged(s_eCubeRole), IsEdge(s_eCubeRole)));
             cfg["api"]["api_workers"] = workers;
