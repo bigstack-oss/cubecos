@@ -231,6 +231,9 @@ UpdateCfg(bool ha, const std::string hostname, const std::string sharedId,
         kafkaCfg[GLOBAL_SEC]["log.retention.bytes"] = "67108864";  // 64MB
         kafkaCfg[GLOBAL_SEC]["log.retention.ms"] = "300000";        // 5mins
         kafkaCfg[GLOBAL_SEC]["log.retention.hours"] = "0";
+        // Retention only deletes closed segments; the default roll is 7 days.
+        kafkaCfg[GLOBAL_SEC]["log.roll.ms"] = "300000";             // 5mins
+        kafkaCfg[GLOBAL_SEC]["log.segment.bytes"] = "67108864";     // 64MB
         kafkaCfg[GLOBAL_SEC]["log.retention.check.interval.ms"] = "1000";
         kafkaCfg[GLOBAL_SEC]["log.cleaner.delete.retention.ms"] = "1000";
     }
