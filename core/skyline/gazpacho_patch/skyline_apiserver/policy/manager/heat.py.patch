@@ -1,6 +1,6 @@
 --- skyline_apiserver/policy/manager/heat.py
 +++ skyline_apiserver/policy/manager/heat.py
-@@ -220,7 +220,7 @@
+@@ -222,7 +222,7 @@
      ),
      base.Rule(
          name="service:index",

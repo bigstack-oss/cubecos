@@ -860,8 +860,8 @@ migrate_skyline_db()
     # migrations. Root runs it there and runs skyline, so root runs it here. Mark only an
     # upgrade that succeeded, so a failed one is retried on the next Commit().
     if is_control_node ; then
-        ( /opt/openstack-epoxy/bin/alembic \
-              -c /opt/openstack-epoxy/lib/python3.12/site-packages/skyline_apiserver/db/alembic/alembic.ini \
+        ( /opt/openstack-gazpacho/bin/alembic \
+              -c /opt/openstack-gazpacho/lib/python3.13/site-packages/skyline_apiserver/db/alembic/alembic.ini \
               upgrade head && \
               touch $STATE_DIR/skyline_db_migrated ) || true
     else
