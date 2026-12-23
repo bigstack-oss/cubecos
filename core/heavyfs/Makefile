@@ -647,9 +647,10 @@ rootfs_install::
 	$(Q)echo "install usb_storage /bin/true" >> $(ROOTDIR)/etc/modprobe.d/usb.conf
 
 # note: skyline went first when it did not follow the constraints the rest of the rootfs
-# did. It follows the epoxy ones like every service now (#668), and the packages it caps
-# -- fastapi, pydantic, starlette, uvicorn, loguru -- are ones nothing else in that venv
-# installs, so its place in this list no longer matters.
+# did. It follows the gazpacho ones like every service now (#668). Of the packages its
+# requirements pin or bound, pydantic is the only one anything else in that venv installs
+# (cinder's py-pure-client), and the constraints pin it to a version both accept, so its
+# place in this list no longer matters.
 HEAVY_COMPONENTS += nvidia
 HEAVY_COMPONENTS += yq api ui skyline nginx
 HEAVY_COMPONENTS += mysql mongodb ntp rabbitmq memcache etcd ceph pacemaker haproxy grafana

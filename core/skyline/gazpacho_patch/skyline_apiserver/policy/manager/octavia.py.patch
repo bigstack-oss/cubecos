@@ -1,6 +1,6 @@
 --- skyline_apiserver/policy/manager/octavia.py
 +++ skyline_apiserver/policy/manager/octavia.py
-@@ -50,7 +50,7 @@
+@@ -52,7 +52,7 @@
      ),
      base.Rule(
          name="load-balancer:observer_and_owner",
@@ -9,7 +9,7 @@
          description="No description",
      ),
      base.Rule(
-@@ -60,7 +60,7 @@
+@@ -62,7 +62,7 @@
      ),
      base.Rule(
          name="load-balancer:member_and_owner",

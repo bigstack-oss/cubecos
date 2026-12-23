@@ -28,7 +28,7 @@ chmod +x $T/venv/bin/alembic
 
 body="$(awk '/^migrate_skyline_db\(\)/{p=1} p{print} p&&/^}/{exit}' "$SRC")"
 [ -n "$body" ] || { echo "FAIL: migrate_skyline_db not extracted"; exit 1; }
-eval "${body//\/opt\/openstack-epoxy/$T/venv}"
+eval "${body//\/opt\/openstack-gazpacho/$T/venv}"
 
 pass=0 fail=0
 chk(){ if [ "$2" = "$3" ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL: $1: got [$2] want [$3]"; fi; }
@@ -47,7 +47,7 @@ migrate_skyline_db ; rc=$?
 chk "1 rc"                 "$rc"          "0"
 chk "1 upgraded once"      "$(upgrades)"  "1"
 chk "1 marked"             "$(marked)"    "y"
-chk "1 skyline's alembic.ini" "$(grep -c -- "-c $T/venv/lib/python3.12/site-packages/skyline_apiserver/db/alembic/alembic.ini upgrade head" "$LOG")" "1"
+chk "1 skyline's alembic.ini" "$(grep -c -- "-c $T/venv/lib/python3.13/site-packages/skyline_apiserver/db/alembic/alembic.ini upgrade head" "$LOG")" "1"
 migrate_skyline_db
 chk "1 no re-upgrade"      "$(upgrades)"  "1"
 
