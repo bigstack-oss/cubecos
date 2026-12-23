@@ -102,12 +102,11 @@ CEPH_REPO = $(shell cp $(COREDIR)/ceph/ceph.repo $(ROOTDIR)/etc/yum.repos.d/ ; e
 # importutils, and cinder, nova and glance_store, the other importers there, had
 # already left. With manila in the epoxy venv (#664) the caracal one holds none, so
 # the cpython-311 build went the way the antelope venv's cpython-310 one did, and only
-# 3.12 was built until the gazpacho venv (python 3.13, #2366) took the second entry in
-# each list. Its Cython and its cephfs binding below are keyed on the NEXT_* names, so
-# promoting them has to move both over: left behind, 3.13 would get Cython<3 and fail,
-# and cephfs would drop out.
-CEPH_PYTHON_VERS := $(PYTHON_VER) $(NEXT_PYTHON_VER)
-CEPH_OPENSTACK_VENVS := $(OPENSTACK_HOME_DIR) $(NEXT_OPENSTACK_HOME_DIR)
+# 3.12 was built until the gazpacho venv (python 3.13, #2366) took a second entry in
+# each list. #2392 retired the epoxy venv and python 3.12 with it, so the lists are
+# down to the gazpacho venv again.
+CEPH_PYTHON_VERS := $(NEXT_PYTHON_VER)
+CEPH_OPENSTACK_VENVS := $(NEXT_OPENSTACK_HOME_DIR)
 CEPH_HOME_DIR := /opt/ceph
 
 # setuptools is pinned rather than left to float. Unpinned, the version is whatever
@@ -118,19 +117,15 @@ CEPH_HOME_DIR := /opt/ceph
 # below 82, which deleted pkg_resources.
 CEPH_VENV_SETUPTOOLS := 75.6.0
 
-# Cython<3 because that is what tentacle itself builds against: ceph.spec.in's
-# BuildRequires is still the unversioned el9s python3-Cython (0.29.x), as it was
-# for reef and squid. rbd/setup.py does carry a
-# Cython 3 branch (it sets legacy_implicit_noexcept when it sees one), so 3.x would
-# also compile, but 0.29.x is the combination upstream ships and tests.
-#
-# The 3.13 venv is the exception: it gets Cython 3.0.12, the newest 3.0 release.
-# 0.29.37, the last 0.29, predates python 3.13 and generates C that does not compile
-# against its headers (_PyLong_AsByteArray gained an argument, and private APIs it
-# calls are gone); 3.0.11 is the first Cython with cp313 wheels, and Fedora 41 builds
-# ceph 19.2 with it on python 3.13. Under Cython 3, 20.2.5's rbd/setup.py sets
-# legacy_implicit_noexcept itself, cephfs.pyx carries that directive in its header,
-# and rados.pyx casts its one callback explicitly.
+# Cython 3.0.12, the newest 3.0 release. Tentacle itself builds against Cython<3 --
+# ceph.spec.in's BuildRequires is still the unversioned el9s python3-Cython (0.29.x),
+# as it was for reef and squid -- and the 3.12 build used that, but 0.29.37, the last
+# 0.29, predates python 3.13 and generates C that does not compile against its headers
+# (_PyLong_AsByteArray gained an argument, and private APIs it calls are gone); 3.0.11
+# is the first Cython with cp313 wheels, and Fedora 41 builds ceph 19.2 with it on
+# python 3.13. Under Cython 3, 20.2.5's rbd/setup.py sets legacy_implicit_noexcept
+# itself, cephfs.pyx carries that directive in its header, and rados.pyx casts its one
+# callback explicitly.
 #
 # `packaging` is a reef-only requirement and is easy to miss: reef's
 # src/pybind/rbd/setup.py gained a top-level `from packaging import version` that
@@ -142,8 +137,7 @@ CEPH_VENV_SETUPTOOLS := 75.6.0
 # Tentacle's setup.py files only swap pkgutil.find_loader for importlib.util.find_spec
 # and pass an optional LDFLAGS through; rbd's still imports packaging.
 # The bindings follow CEPH_VERSION and compile against that release's librbd headers.
-CEPH_VENV_CYTHON := Cython<3
-CEPH_NEXT_VENV_CYTHON := Cython==3.0.12
+CEPH_VENV_CYTHON := Cython==3.0.12
 CEPH_VENV_BUILD_REQS := packaging wheel
 
 CEPH_PYBIND_VERSION := 20.2.5
@@ -164,17 +158,15 @@ rootfs_install::
 	$(Q)chroot $(ROOTDIR) mkdir -p $(CEPH_HOME_DIR)
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
 	$(Q)for v in $(CEPH_PYTHON_VERS) ; do \
-		cython='$(CEPH_VENV_CYTHON)' ; \
-		[ "$$v" != "$(NEXT_PYTHON_VER)" ] || cython='$(CEPH_NEXT_VENV_CYTHON)' ; \
 		chroot $(ROOTDIR) python$$v -m venv $(CEPH_HOME_DIR)/$$v && \
 		chroot $(ROOTDIR) $(CEPH_HOME_DIR)/$$v/bin/pip install --upgrade pip && \
 		chroot $(ROOTDIR) $(CEPH_HOME_DIR)/$$v/bin/pip install --upgrade setuptools==$(CEPH_VENV_SETUPTOOLS) && \
-		chroot $(ROOTDIR) $(CEPH_HOME_DIR)/$$v/bin/pip install "$$cython" $(CEPH_VENV_BUILD_REQS) || exit 1 ; \
+		chroot $(ROOTDIR) $(CEPH_HOME_DIR)/$$v/bin/pip install "$(CEPH_VENV_CYTHON)" $(CEPH_VENV_BUILD_REQS) || exit 1 ; \
 	done
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
 
-# build the rados/rbd bindings once per interpreter (and cephfs for gazpacho), here,
-# then install each pair into the openstack venv that runs that interpreter
+# build the rados, rbd and cephfs bindings once per interpreter, here, then install
+# them into the openstack venv that runs that interpreter
 #
 # `pip wheel`, not `pip install .`: the artifact has to be installable into another
 # venv, and a wheel is the only output that carries over. --no-build-isolation keeps
@@ -183,13 +175,13 @@ rootfs_install::
 # a Cython 3 at that). --no-deps because neither binding declares a dependency, so
 # nothing should be resolved against the index at this point.
 #
-# Every interpreter's wheels land in the one directory -- cp312 and cp313 rados/rbd
-# pairs side by side (rados-2.0.0-cp312-* and rados-2.0.0-cp313-*) -- so each venv
-# installs by name from it with --no-index --find-links rather than by glob, and pip
-# picks the one wheel whose tag that interpreter accepts.
+# Every interpreter's wheels land in the one directory, so each venv installs by name
+# from it with --no-index --find-links rather than by glob, and pip picks the one wheel
+# whose tag that interpreter accepts -- which mattered while cp312 and cp313 pairs sat
+# side by side, and keeps the recipe the same with one.
 #
-# cephfs is built for, installed into and checked in the gazpacho venv only: #2366
-# asks for all three bindings there, and nothing in the epoxy venv imports cephfs.
+# cephfs was built for the gazpacho venv only while the epoxy one existed: #2366 asked
+# for all three bindings there, and nothing in the epoxy venv imported cephfs.
 rootfs_install::
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
 	$(Q)chroot $(ROOTDIR) mkdir -p /usr/src/ceph $(CEPH_WHEEL_DIR)
@@ -197,20 +189,18 @@ rootfs_install::
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
 	$(Q)chroot $(ROOTDIR) tar -xzf /usr/src/ceph/ceph-v$(CEPH_PYBIND_VERSION).tar.gz -C /usr/src/ceph
 	$(Q)for v in $(CEPH_PYTHON_VERS) ; do \
-		for b in rados rbd ; do \
-			chroot $(ROOTDIR) bash -c "cd $(CEPH_PYBIND_SRCDIR)/src/pybind/$$b && CFLAGS='$(CEPH_PYBIND_CFLAGS)' $(CEPH_HOME_DIR)/$$v/bin/pip wheel --no-build-isolation --no-deps -w $(CEPH_WHEEL_DIR) ." || exit 1 ; \
+		for b in rados rbd cephfs ; do \
+			cflags='$(CEPH_PYBIND_CFLAGS)' ; [ $$b != cephfs ] || cflags='$(CEPH_CEPHFS_CFLAGS)' ; \
+			chroot $(ROOTDIR) bash -c "cd $(CEPH_PYBIND_SRCDIR)/src/pybind/$$b && CFLAGS='$$cflags' $(CEPH_HOME_DIR)/$$v/bin/pip wheel --no-build-isolation --no-deps -w $(CEPH_WHEEL_DIR) ." || exit 1 ; \
 		done ; \
 	done
-	$(Q)$(if $(NEXT_PYTHON_VER),chroot $(ROOTDIR) bash -c "cd $(CEPH_PYBIND_SRCDIR)/src/pybind/cephfs && CFLAGS='$(CEPH_CEPHFS_CFLAGS)' $(CEPH_HOME_DIR)/$(NEXT_PYTHON_VER)/bin/pip wheel --no-build-isolation --no-deps -w $(CEPH_WHEEL_DIR) .")
 	$(Q)for venv in $(CEPH_OPENSTACK_VENVS) ; do \
-		chroot $(ROOTDIR) $$venv/bin/pip install --no-deps --no-index --find-links $(CEPH_WHEEL_DIR) rados rbd || exit 1 ; \
+		chroot $(ROOTDIR) $$venv/bin/pip install --no-deps --no-index --find-links $(CEPH_WHEEL_DIR) rados rbd cephfs || exit 1 ; \
 	done
-	$(Q)$(if $(NEXT_OPENSTACK_HOME_DIR),chroot $(ROOTDIR) $(NEXT_OPENSTACK_HOME_DIR)/bin/pip install --no-deps --no-index --find-links $(CEPH_WHEEL_DIR) cephfs)
 	$(Q)# fail the build here rather than at first RBD I/O if a binding did not land
 	$(Q)for venv in $(CEPH_OPENSTACK_VENVS) ; do \
-		chroot $(ROOTDIR) $$venv/bin/python -c "import rados, rbd" || exit 1 ; \
+		chroot $(ROOTDIR) $$venv/bin/python -c "import rados, rbd, cephfs" || exit 1 ; \
 	done
-	$(Q)$(if $(NEXT_OPENSTACK_HOME_DIR),chroot $(ROOTDIR) $(NEXT_OPENSTACK_HOME_DIR)/bin/python -c "import cephfs")
 	$(Q)# tear the scaffolding down: the venvs, their Cython, the wheels and the source
 	$(Q)# tree are all build-time only, and none of them belong in the shipped image
 	$(Q)chroot $(ROOTDIR) rm -rf $(CEPH_HOME_DIR) /usr/src/ceph
