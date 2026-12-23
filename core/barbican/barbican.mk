@@ -57,20 +57,19 @@ rootfs_install::
 #
 # #632 was the first caracal hop to hit that, and #636 ended that split by moving the cli.
 # The epoxy hop opened it again (#658), and #662 ended it the same way. The gazpacho hop
-# opens it once more: /usr/bin/openstack is still the epoxy venv's, so the client stays
-# in $(OPENSTACK_HOME_DIR) while the service runs from $(NEXT_OPENSTACK_HOME_DIR), until
-# the cli moves too. keystone, glance, cinder, nova and neutron never met it because
+# opened it once more -- the service went to $(NEXT_OPENSTACK_HOME_DIR) while the client
+# stayed with the cli in $(OPENSTACK_HOME_DIR) -- and #2390 ended it by moving the cli
+# and the client to $(NEXT_OPENSTACK_HOME_DIR) as well. keystone, glance, cinder, nova and neutron never met it because
 # `openstack identity|image|volume|server|network ...` are osc built-ins -- their clients
 # contribute no [openstack.cli.extension] at all. castellan and cinder both require
 # python-barbicanclient as well, so this line is a re-declaration in a fresh build; it is
 # named anyway, for the cli, because a client nothing names for the cli is one that
-# disappears the day its other declarers move. The gazpacho venv gets a
-# python-barbicanclient of its own through castellan, which barbican requires.
+# disappears the day its other declarers move.
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)chroot $(ROOTDIR) bash -c "source $(OPENSTACK_HOME_DIR)/bin/activate && \
-		$(OPENSTACK_PIP_INSTALL) -c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+	$(Q)chroot $(ROOTDIR) bash -c "source $(NEXT_OPENSTACK_HOME_DIR)/bin/activate && \
+		$(NEXT_OPENSTACK_PIP_INSTALL) -c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 		python-barbicanclient"
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf

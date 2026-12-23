@@ -13,8 +13,9 @@ ROOTFS_DNF += qemu-img
 #
 # The /usr/bin/glance-* symlinks are the only thing outside this venv that has to
 # follow: the service units, config_glance.cpp and hex_sdk all reach glance through
-# them. /usr/bin/glance is the python-glanceclient cli, not the service, and stays on
-# the epoxy venv with /usr/bin/openstack; nova.mk names python-glanceclient there.
+# them. /usr/bin/glance is the python-glanceclient cli, not the service; it follows
+# /usr/bin/openstack, in the gazpacho venv since #2390, and nova.mk names
+# python-glanceclient there.
 # The glance-3 and glance-rootwrap-3 links are gone -- they were RDO console script
 # names that no pip-installed glance has ever provided, so they have been dangling
 # since the yoga-to-antelope hop moved this component off the rpm.
@@ -44,7 +45,7 @@ rootfs_install::
 			python-memcached"
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/glance /usr/bin/glance
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/glance /usr/bin/glance
 	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/glance-api /usr/bin/glance-api
 	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/glance-cache-cleaner /usr/bin/glance-cache-cleaner
 	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/glance-cache-manage /usr/bin/glance-cache-manage
@@ -59,8 +60,8 @@ rootfs_install::
 	$(Q)# 32.0.0 no longer declares glance-wsgi-api, so its link goes; nothing ran it.
 	$(Q)# openstack-glance-api.service starts the glance-api console script.
 	$(Q)# Tab completion for the glance cli: tools/glance.bash_completion from
-	$(Q)# python-glanceclient 4.8.0, unchanged. The python3-glanceclient rpm installed it;
-	$(Q)# the wheel does not carry it (#1611).
+	$(Q)# python-glanceclient 4.8.0, unchanged and identical in 4.11.0. The
+	$(Q)# python3-glanceclient rpm installed it; the wheel does not carry it (#1611).
 	$(Q)cp -f $(COREDIR)/glance/glance.bash_completion $(ROOTDIR)/usr/share/bash-completion/completions/glance
 
 # Carried glance and glance_store fixes, as reviewable unified diffs (<rel>.py.patch

@@ -173,26 +173,27 @@ rootfs_install::
 # The clients, next to the openstack cli
 #
 # /usr/bin/nova is python-novaclient's console script, which hex_sdk drives for live
-# migration, evacuation and reset-state, and it stays on the epoxy venv with
-# /usr/bin/openstack until the clients move together (#2390). The other three stay
-# with it: this list is where the epoxy venv has always got them, and /usr/bin/cinder
-# (core/cinder/cinder.mk) links the python-cinderclient it installs.
+# migration, evacuation and reset-state. It sits in the gazpacho venv with
+# /usr/bin/openstack since the clients moved together (#2390), and the other three
+# with it: this list is where the cli's venv has always got them, and /usr/bin/cinder
+# and /usr/bin/glance (core/cinder, core/glance) link the clients it installs.
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)chroot $(ROOTDIR) bash -c "source $(OPENSTACK_HOME_DIR)/bin/activate && \
-		$(OPENSTACK_PIP_INSTALL) -c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+	$(Q)chroot $(ROOTDIR) bash -c "source $(NEXT_OPENSTACK_HOME_DIR)/bin/activate && \
+		$(NEXT_OPENSTACK_PIP_INSTALL) -c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 			python-novaclient \
 			python-cinderclient \
 			python-glanceclient \
 			python-neutronclient"
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/nova /usr/bin/nova
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/nova /usr/bin/nova
 	$(Q)# Tab completion for the nova cli. The python3-novaclient rpm installed
 	$(Q)# tools/nova.bash_completion, which the wheel does not carry (#1611). This is
 	$(Q)# 18.9.0's copy with one change, the 2>/dev/null cinder's copy already has, so
 	$(Q)# the first TAB does not print the client's deprecation warning into the line.
+	$(Q)# 18.12.0's copy differs from 18.9.0's only in indentation.
 	$(Q)cp -f $(COREDIR)/nova/nova.bash_completion $(ROOTDIR)/usr/share/bash-completion/completions/nova
 
 # osc-placement, next to the openstack cli
@@ -204,15 +205,15 @@ rootfs_install::
 # providers, and gpu instance migration (sdk_os.sh) walks allocation candidates and
 # moves PGPU allocations. Nothing requires it, so it has always needed a line of its
 # own: #653 kept it in the caracal venv when nova left for epoxy, because the cli was
-# still there, and #662 moved it to epoxy with the cli, where it stays now that nova
-# has left for gazpacho. Without it all three would be
+# still there, #662 moved it to epoxy with the cli, and #2390 to gazpacho with the cli,
+# where nova already was. Without it all three would be
 # "unknown command". The same rule has held osc plugins next to the cli since #609; see
 # core/masakari/masakari.mk for another.
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)chroot $(ROOTDIR) $(OPENSTACK_PIP_INSTALL) \
-		-c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+	$(Q)chroot $(ROOTDIR) $(NEXT_OPENSTACK_PIP_INSTALL) \
+		-c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 		osc-placement
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf

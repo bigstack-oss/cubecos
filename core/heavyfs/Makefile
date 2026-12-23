@@ -586,7 +586,8 @@ rootfs_install::
 # had to be held in 3.9 as well -- as an rpm (designate, heat, manila, octavia) or as
 # a second pip install (cyborg and watcher). #609 moved the cli into the
 # antelope venv and every plugin followed it there; #636 moved it into the caracal
-# venv and #662 into the epoxy one, and the plugins followed it each time.
+# venv, #662 into the epoxy one and #2390 into the gazpacho one, and the plugins
+# followed it each time.
 #
 # Every move is the same mechanism, so the same rule decides where each plugin goes:
 # next to whichever interpreter runs /usr/bin/openstack. Each component installs its
@@ -598,21 +599,21 @@ rootfs_install::
 # among them, which used to fall through to osc's did-you-mean list.
 #
 # No version is pinned. python-openstackclient is a client, so
-# os-epoxy-pip-upper-constraints.txt already carries it (7.5.1) and naming it again
-# here could only drift from that file. This block has to stay below the epoxy venv
+# os-gazpacho-pip-upper-constraints.txt already carries it (9.0.1) and naming it again
+# here could only drift from that file. This block has to stay below the gazpacho venv
 # bootstrap above: double-colon rules run in file order.
 #
 # The rpm also owned /usr/bin/openstack-3, the Fedora python3 alias. Nothing in this
 # tree calls it and no other venv console script is aliased that way, so it is not
 # recreated.
 rootfs_install::
-	$(Q)chroot $(ROOTDIR) $(OPENSTACK_PIP_INSTALL) \
-		-c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+	$(Q)chroot $(ROOTDIR) $(NEXT_OPENSTACK_PIP_INSTALL) \
+		-c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 		python-openstackclient
 	$(Q)# Link the cli. hex_sdk reaches it by absolute path ($$OPENSTACK in
 	$(Q)# core/sdk_sh/modules.pre/sdk_01-var-static.sh is /usr/bin/openstack), so
 	$(Q)# this symlink is what carries every caller over.
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/openstack /usr/bin/openstack
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/openstack /usr/bin/openstack
 
 # Allow admin to be sudoers
 rootfs_install::
@@ -770,19 +771,21 @@ docker_float_check:
 	$(Q)[ -e $(HEAVYFS) ] || { $(DOCKER_FLOAT_CHECK) ; }
 endif
 
-# openstacksdk 4.4.1, epoxy's pin and the cli's dependency, sends server create's
-# hypervisor_hostname under its response name, OS-EXT-SRV-ATTR:hypervisor_hostname,
-# and nova's 2.74 schema rejects that with a 400. osc 7 creates servers through the
-# sdk where 6.6.1 went through novaclient, so since the cli moved to epoxy every
-# `server create --hypervisor-hostname` has failed, hex_sdk's diagnostics server
-# launch among them (prod #757). Upstream fixed it in 7fe116e19 (4.19.0); this carries
-# that hunk as a .patch against the pristine 4.4.1 file beside it -- per file, not the
-# whole-tree copy the note at the top retired. It sits below the component include
-# because appfw and nova pip-install openstacksdk too. Once the constraints reach
-# 4.19.0 the hunk is already there, patch --forward exits 1 and the build stops: drop
-# this block and core/heavyfs/epoxy_patch/openstack then.
-OPENSTACKSDK_SRCDIR := $(ROOTDIR)$(OPENSTACK_HOME_DIR)/lib/python$(PYTHON_VER)/site-packages
-OPENSTACKSDK_PATCHDIR := $(COREDIR)/heavyfs/$(OPENSTACK_RELEASE)_patch
+# openstacksdk sends server create's hypervisor_hostname under its response name,
+# OS-EXT-SRV-ATTR:hypervisor_hostname, and nova's 2.74 schema rejects that with a 400.
+# osc 7 creates servers through the sdk where 6.6.1 went through novaclient, so since
+# the cli moved to epoxy every `server create --hypervisor-hostname` failed, hex_sdk's
+# diagnostics server launch among them (prod #757). Upstream fixed it in 7fe116e19
+# (4.19.0); this carries that hunk as a .patch against the pristine file beside it --
+# per file, not the whole-tree copy the note at the top retired. It follows the cli:
+# 4.4.1 in the epoxy venv until #2390, now 4.10.0, gazpacho's pin, which still lacks
+# it -- the 4.4.1 hunk only reached 4.10.0 with fuzz, so the pair was regenerated
+# against 4.10.0 rather than carried. It sits below the component include because
+# appfw and nova pip-install openstacksdk too. Once the constraints reach 4.19.0 the
+# hunk is already there, patch --forward exits 1 and the build stops: drop this block
+# and core/heavyfs/gazpacho_patch/openstack then.
+OPENSTACKSDK_SRCDIR := $(ROOTDIR)$(NEXT_OPENSTACK_HOME_DIR)/lib/python$(NEXT_PYTHON_VER)/site-packages
+OPENSTACKSDK_PATCHDIR := $(COREDIR)/heavyfs/$(NEXT_OPENSTACK_RELEASE)_patch
 
 rootfs_install::
 	$(Q)patch --forward --no-backup-if-mismatch -r - $(OPENSTACKSDK_SRCDIR)/openstack/compute/v2/server.py \

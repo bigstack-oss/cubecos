@@ -1,41 +1,31 @@
 # Cube SDK
 # manila installation
 
-# python-manilaclient owns two things this tree drives: /usr/bin/manila, which hex_sdk
-# calls in health_manila_check(), os_manila_init() and migrate_manila_db_post(), and
-# the "share" osc plugin entry point.
+# python-manilaclient owns the "share" osc plugin entry point, which hex_sdk drives in
+# health_manila_check(), os_manila_init(), the share-type reconcile,
+# os_manila_share_delete and migrate_manila_db_post().
 #
-# Those two wanted different venvs between #638 and #636, so it was installed twice.
-# #636 took /usr/bin/openstack to caracal, where the api and the standalone cli already
-# were, so one install served all three consumers again. The epoxy hop split them once
-# more -- #664 moved only the service, and the client stayed in the caracal venv in a
-# block of its own -- and #662 closed the split the way #636 did, by taking
-# /usr/bin/openstack and manila-ui to epoxy, so the block installs the client there.
-# The gazpacho hop (#2383) splits them the way #664 did: only the service moves, and
-# the client block stays on the epoxy venv with /usr/bin/openstack, manila-ui and heat.
+# Until #2390 it also owned /usr/bin/manila, the standalone cli those paths called.
+# python-manilaclient 6.0.0, gazpacho's pin, no longer ships it -- the "manila" shell was
+# deprecated in favour of the osc plugin and is gone, with no console script left in the
+# package -- so the callers moved to `openstack share ...` in the same change and
+# /usr/bin/manila, its link and its tab completion went with the 5.4.1 client.
 #
 # The osc plugin has to sit with the interpreter that runs /usr/bin/openstack, because
-# an entry point is only visible to the interpreter it was installed under. `openstack
-# share` is reached from sdk_os.sh (os_manila_share_delete and the share-type
-# reconcile), so a copy in the wrong venv breaks those four call sites silently. Unlike
+# an entry point is only visible to the interpreter it was installed under. Unlike
 # volume/compute/image, share is not built into python-openstackclient; it is a
-# separate plugin, which is why cinder could take its client along on both hops and
-# manila had to wait for the cli each time.
+# separate plugin, which is why cinder could take its client along on every hop and
+# manila had to wait for the cli each time: #638 and #636 split and rejoined it across
+# antelope and caracal, #664 and #662 across caracal and epoxy, and #2383 and #2390
+# across epoxy and gazpacho. manila-ui and heat require python-manilaclient as well, so
+# the line below is a re-declaration in a fresh build; it is named for the cli, which
+# nothing else speaks for.
 #
-# /usr/bin/manila is the standalone cli hex_sdk drives. It is the client's console
-# script, not the service's, so it goes where the client goes: #638 took it to caracal
-# with the api it queries, and #664 left it there when the service moved on, 4.8.1 (max
-# microversion 2.83) driving the 20.0.2 api at 2.83. #662 took it to epoxy, where the
-# 5.4.1 client negotiates up to 2.88, and #2383 leaves it there: against the 22.0.2 api
-# (max 2.95) it still runs at 2.88. manila-ui and heat require python-manilaclient in
-# this venv as well, so the line below is a re-declaration in a fresh build; it is named
-# for the two clis, which nothing else speaks for.
-#
-# manila-ui is the third consumer: it declares
+# manila-ui is the other consumer: it declares
 # `Requires-Dist: python-manilaclient >=2.7.0` and imports it in four modules,
 # manila_ui/api/manila.py and manila_ui/exceptions.py among them. It moved to caracal
-# with horizon in #636, which is what emptied the antelope side out, and to epoxy with
-# it in #662, so all three consumers share one install again.
+# with horizon in #636, to epoxy with it in #662, and goes to gazpacho with it in
+# #2388, keeping a copy of the client in whichever venv horizon is in.
 #
 # openstack-manila-ui is replaced by the manila-ui wheel installed further down --
 # see the note above it.
@@ -122,29 +112,20 @@ rootfs_install::
 	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/manila-share /usr/bin/manila-share
 	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/manila-status /usr/bin/manila-status
 
-# the client, its osc plugin and its cli
+# the client and its osc plugin
 #
-# python-manilaclient sits in the epoxy venv next to /usr/bin/openstack and
-# manila-ui -- see the note at the top. No version is named:
-# os-epoxy-pip-upper-constraints.txt already carries python-manilaclient, so a
-# version here could only drift from that file.
+# python-manilaclient sits in the gazpacho venv next to /usr/bin/openstack -- see the
+# note at the top. No version is named: os-gazpacho-pip-upper-constraints.txt already
+# carries python-manilaclient, so a version here could only drift from that file. It
+# has no console script of its own any more, so nothing is linked.
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)chroot $(ROOTDIR) bash -c "source $(OPENSTACK_HOME_DIR)/bin/activate && \
-		$(OPENSTACK_PIP_INSTALL) -c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+	$(Q)chroot $(ROOTDIR) bash -c "source $(NEXT_OPENSTACK_HOME_DIR)/bin/activate && \
+		$(NEXT_OPENSTACK_PIP_INSTALL) -c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 			python-manilaclient"
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
-	$(Q)# manila is the client's cli, not the service's: $$MANILA in
-	$(Q)# core/sdk_sh/modules.pre/sdk_01-var-static.sh is /usr/bin/manila, the path
-	$(Q)# python3-manilaclient used to own. The rpm also shipped /usr/bin/manila-3,
-	$(Q)# the Fedora python3 alias, which nothing calls and which is not recreated.
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/manila /usr/bin/manila
-	$(Q)# Tab completion for the manila cli: tools/manila.bash_completion from
-	$(Q)# python-manilaclient 5.4.1, unchanged. The python3-manilaclient rpm installed it;
-	$(Q)# the wheel does not carry it (#1611).
-	$(Q)cp -f $(COREDIR)/manila/manila.bash_completion $(ROOTDIR)/usr/share/bash-completion/completions/manila
 
 # install the manila web ui plugin, the openstack-manila-ui rpm's replacement.
 # Registering its panels and policy files is core/horizon's job, where every

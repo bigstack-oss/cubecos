@@ -24,9 +24,9 @@
 # The epoxy hop split them again: #667 moved the service to the epoxy venv and left
 # the client in the caracal one, next to /usr/bin/openstack, in a block of its own.
 # #662 moved the CLI to epoxy, so that block installs the client there now. The
-# gazpacho hop splits them once more: the service moves to the gazpacho venv and the
-# client stays in epoxy with /usr/bin/openstack, 3.10.0 against the 18.0.1 api, until
-# the CLI moves too (#2390).
+# gazpacho hop split them once more -- the service moved to the gazpacho venv and the
+# client stayed in epoxy with /usr/bin/openstack -- and #2390 closed it by moving the
+# CLI and the client to gazpacho too: 3.13.0 against the 18.0.1 api.
 #
 # NOTE: unlike heat, health_octavia_check() is *not* what depends on this.
 # It checks systemd units, the blackbox_exporter probe of the API and the
@@ -136,18 +136,18 @@ rootfs_install::
 
 # the osc plugin
 #
-# python-octaviaclient owns the "loadbalancer" osc plugin, and sits in the epoxy venv
+# python-octaviaclient owns the "loadbalancer" osc plugin, and sits in the gazpacho venv
 # next to /usr/bin/openstack -- see the note at the top. It is named explicitly
 # because an entry point is only visible to the interpreter /usr/bin/openstack runs
 # under, so a dependency nothing asks for is one that can disappear silently. No
-# version is named: os-epoxy-pip-upper-constraints.txt already carries
+# version is named: os-gazpacho-pip-upper-constraints.txt already carries
 # python-octaviaclient, so a version here could only drift from that file. It owns no
 # console script, so nothing needs linking.
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)chroot $(ROOTDIR) bash -c "source $(OPENSTACK_HOME_DIR)/bin/activate && \
-		$(OPENSTACK_PIP_INSTALL) -c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+	$(Q)chroot $(ROOTDIR) bash -c "source $(NEXT_OPENSTACK_HOME_DIR)/bin/activate && \
+		$(NEXT_OPENSTACK_PIP_INSTALL) -c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 			python-octaviaclient"
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf

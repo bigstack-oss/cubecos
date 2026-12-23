@@ -73,9 +73,8 @@ rootfs_install::
 # disappear from the cli. That held it in the antelope venv while the cli was
 # there, and #636 moved the cli so it sat with the service again. The epoxy hop
 # opened the split once more (#659), and #662 closed it the same way. The gazpacho
-# hop (#2378) opens it again: /usr/bin/openstack is still the epoxy venv's, so the
-# client stays in $(OPENSTACK_HOME_DIR) until the cli moves too, while the service
-# runs from $(NEXT_OPENSTACK_HOME_DIR).
+# hop (#2378) opened it again, moving only the service, and #2390 closed it by moving
+# the cli and the client to $(NEXT_OPENSTACK_HOME_DIR) too.
 #
 # Nothing in hex_sdk drives it as a health check -- health_cyborg_check() only
 # asks systemd whether the three units are running -- so what would go quiet is
@@ -83,18 +82,18 @@ rootfs_install::
 # sdk_os.sh's gpu device-profile helpers and health_cyborg_report.
 #
 # It is a pip install rather than a git checkout for the same reason the service
-# is, and no version is named: os-epoxy-pip-upper-constraints.txt already
+# is, and no version is named: os-gazpacho-pip-upper-constraints.txt already
 # carries python-cyborgclient, so a version here could only drift from that file.
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)chroot $(ROOTDIR) $(OPENSTACK_PIP_INSTALL) \
-		-c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+	$(Q)chroot $(ROOTDIR) $(NEXT_OPENSTACK_PIP_INSTALL) \
+		-c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 		python-cyborgclient
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
 	$(Q)# Link the cli plugin's console script
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/cyborg /usr/bin/cyborg
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/cyborg /usr/bin/cyborg
 
 # Apply *.py.patch onto the installed package (each beside the pristine 16.0.2
 # .orig it was cut against), then install genuinely new downstream files
