@@ -111,12 +111,12 @@ PROJ_NFS_PATH := /volume1/pxe-server
 PROJ_TEST_EXPORTS := "PS4=+[\\t]"
 
 # openstack version
-OPENSTACK_RELEASE := epoxy
+OPENSTACK_RELEASE := gazpacho
 OPENSTACK_HOME_DIR := /opt/openstack-$(OPENSTACK_RELEASE)
-OPS_GITHUB_BRANCH_01 := stable/2025.1
-OPS_GITHUB_BRANCH_02 := unmaintained/2025.1
-PYTHON_VER := 3.12
-PYTHON_PATCH_VER := 3.12.16
+OPS_GITHUB_BRANCH_01 := stable/2026.1
+OPS_GITHUB_BRANCH_02 := unmaintained/2026.1
+PYTHON_VER := 3.13
+PYTHON_PATCH_VER := 3.13.18
 OPENSTACK_PIP_CONSTRAINT ?= $(COREDIR)/heavyfs/os-$(OPENSTACK_RELEASE)-pip-upper-constraints.txt
 OPENSTACK_INSTALLED_PIP_CONSTRAINT := $(OPENSTACK_HOME_DIR)/os-$(OPENSTACK_RELEASE)-pip-upper-constraints.txt
 
@@ -135,8 +135,8 @@ OPENSTACK_INSTALLED_PIP_CONSTRAINT := $(OPENSTACK_HOME_DIR)/os-$(OPENSTACK_RELEA
 UV_VER := 0.13.1
 OPENSTACK_UV_HOME := /var/tmp/openstack-uv
 #
-# The command is split from the venv it targets so that NEXT_OPENSTACK_PIP_INSTALL,
-# below, installs into the next release's venv with exactly the same settings.
+# The command is split from the venv it targets so that a NEXT_OPENSTACK_PIP_INSTALL,
+# below, can install into the next release's venv with exactly the same settings.
 OPENSTACK_UV_PIP_INSTALL = env UV_CACHE_DIR=$(OPENSTACK_UV_HOME)/cache UV_LINK_MODE=copy \
 	$(if $(PIP_INDEX_URL),UV_DEFAULT_INDEX=$(PIP_INDEX_URL)) \
 	$(if $(PIP_TRUSTED_HOST),UV_INSECURE_HOST=$(PIP_TRUSTED_HOST)) \
@@ -155,49 +155,45 @@ OPENSTACK_PIP_INSTALL = $(OPENSTACK_UV_PIP_INSTALL) $(OPENSTACK_HOME_DIR)/bin/py
 # after it. This pin does not follow the release name, ever.
 PROJ_PIP_CONSTRAINT ?= $(COREDIR)/heavyfs/rootfs-pip-constraints.txt
 
-# openstack next version -- filled in the way epoxy's were while it was NEXT_*: a
-# second venv is built from these, components move into it one at a time, and the
-# values are promoted above once the move is done.
-#
-# The next hop is gazpacho (2026.1), the SLURP release after epoxy. It gets its own
-# python rather than sharing the epoxy venv's 3.12: 3.13 is the upper bound of the
-# testing 2026.1 requires, and 3.13.18 is its newest release.
-NEXT_OPENSTACK_RELEASE := gazpacho
-NEXT_OPENSTACK_HOME_DIR := /opt/openstack-$(NEXT_OPENSTACK_RELEASE)
-NEXT_OPS_GITHUB_BRANCH_01 := stable/2026.1
-NEXT_OPS_GITHUB_BRANCH_02 := unmaintained/2026.1
-NEXT_PYTHON_VER := 3.13
-NEXT_PYTHON_PATCH_VER := 3.13.18
-NEXT_OPENSTACK_PIP_CONSTRAINT ?= $(COREDIR)/heavyfs/os-$(NEXT_OPENSTACK_RELEASE)-pip-upper-constraints.txt
-NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT := $(NEXT_OPENSTACK_HOME_DIR)/os-$(NEXT_OPENSTACK_RELEASE)-pip-upper-constraints.txt
-NEXT_OPENSTACK_PIP_INSTALL = $(OPENSTACK_UV_PIP_INSTALL) $(NEXT_OPENSTACK_HOME_DIR)/bin/python
+# openstack next version -- left blank until the next hop, then filled in the way
+# gazpacho's were while it was NEXT_*: a second venv is built from these, components
+# move into it one at a time, and the values are promoted above once the move is done.
+NEXT_OPENSTACK_RELEASE :=
+NEXT_OPENSTACK_HOME_DIR :=
+NEXT_OPS_GITHUB_BRANCH_01 :=
+NEXT_OPS_GITHUB_BRANCH_02 :=
+NEXT_PYTHON_VER :=
+NEXT_PYTHON_PATCH_VER :=
+NEXT_OPENSTACK_PIP_CONSTRAINT ?=
+NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT :=
+NEXT_OPENSTACK_PIP_INSTALL =
 
-# The epoxy hop is complete -- the block above IS epoxy (2025.1, the SLURP release
-# after caracal) now, and the caracal runtime is gone. /opt/openstack-epoxy was built
-# alongside the caracal venv with a python of its own, 3.12 -- the newest runtime
-# 2025.1 is tested on, and what #652 asked for -- and the services moved into it one
-# at a time:
+# The gazpacho hop is complete -- the block above IS gazpacho (2026.1, the SLURP release
+# after epoxy) now, and the epoxy runtime is gone. /opt/openstack-gazpacho was built
+# alongside the epoxy venv with a python of its own, 3.13 -- the upper bound of the
+# testing 2026.1 requires (#2366) -- and the services moved into it a batch at a time:
 #
-#   keystone 27.1.0 (#657), glance 30.2.0 (#656), cinder 26.3.0 (#655), nova with
-#   placement 31.3.1 / 13.0.0 (#653), neutron 26.0.6 (#654), barbican 20.0.0 (#658),
-#   cyborg 14.1.0 (#659), designate 20.0.2 (#660), heat 24.1.1 (#661), ironic with
-#   ironic-inspector 29.1.0 / 12.4.0 (#663), manila 20.0.2 (#664), masakari with
-#   masakari-monitors 19.1.0 / 19.0.0 (#665), octavia 16.1.0 (#667), watcher 14.1.2
-#   (#670), horizon 25.3.2 (#662), and skyline (#668): upstream's skyline-apiserver
-#   6.0.1 in place of our fork, and our skyline-console fork unchanged.
+#   barbican (#2377), cyborg (#2378), designate (#2379), manila (#2383), keystone
+#   (#2368), heat (#2380), glance (#2369), cinder (#2370), masakari with
+#   masakari-monitors (#2384), watcher (#2387), octavia (#2385), nova with placement
+#   (#2371), neutron with neutron-vpnaas and networking-baremetal (#2372), ironic
+#   (#2381, after #2382 replaced ironic-inspector with ironic's own inspection), horizon
+#   (#2388) and skyline (#2389).
 #
-# #669 moved python-swiftclient (4.7.1) rather than a service, so it takes no place in
-# that list.
+# #2386 moved python-swiftclient rather than a service, so it takes no place in that
+# list.
 #
-# As on the caracal hop, every service hop left its osc plugin client behind beside
+# As on the epoxy hop, every service hop left its osc plugin client behind beside
 # /usr/bin/openstack -- a plugin is a stevedore entry point, visible only to the
-# interpreter that runs the cli -- and horizon's hop (#662) collected them: horizon,
-# the eight dashboard plugins, /usr/bin/openstack and its plugin clients moved together.
+# interpreter that runs the cli -- and #2390 collected them: /usr/bin/openstack and
+# every plugin client moved together, ahead of horizon. python-manilaclient's
+# standalone manila shell did not survive the hop, so hex_sdk drives manila through
+# the osc plugin.
 #
-# What was left after the services was not a service: ospurge, moved into this venv by
-# #652 -- which is what emptied the caracal venv, allowed its python 3.11 build to go,
-# and let these values be promoted from NEXT_* into the block above. Nothing is left on
-# 3.11.
+# What was left after the services and the cli was not a service: ospurge again, which
+# #2392 moved into this venv -- emptying the epoxy one, letting its python 3.12 build
+# go, and letting these values be promoted from NEXT_* into the block above. Nothing is
+# left on 3.12.
 #
 # $(OPS_GITHUB_BRANCH_02) has no reader in this tree -- the four dashboard clones were
 # the last, and #636 took them -- but $(OPS_GITHUB_BRANCH_01) is still what

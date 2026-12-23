@@ -97,7 +97,7 @@ DESIGNAT_LOG_DIR := /var/log/designate
 # fixes only, among them the cross-tenant and cross-pool zone ownership checks. It
 # cannot be bumped in place: 22.x requires oslo.service[threading]>=4.2.0, and
 # os-epoxy-pip-upper-constraints.txt holds oslo.service at 4.1.2 for every service
-# still in the epoxy venv. So the service moves alone into $(NEXT_OPENSTACK_HOME_DIR),
+# still in the epoxy venv. So the service moves alone into $(OPENSTACK_HOME_DIR),
 # the same shape as its epoxy hop (#660), one release on.
 #
 # Four packages have to be named because designate's requirements.txt asks for
@@ -111,7 +111,7 @@ DESIGNAT_LOG_DIR := /var/log/designate
 # uwsgi serves designate-api (designate-api.service). uWSGI embeds the interpreter it
 # was built against, so only a build in this venv can load a python 3.13 application
 # through `home`. Neither constraints file pins uwsgi; nova.mk names it unpinned too.
-# The unit runs $(NEXT_OPENSTACK_HOME_DIR)/bin/uwsgi by its full path.
+# The unit runs $(OPENSTACK_HOME_DIR)/bin/uwsgi by its full path.
 #
 # The /usr/bin/designate-* links follow the service: the five units,
 # config_designate.cpp, hex_sdk's migrate_designate_db and the sudoers rule all
@@ -123,8 +123,8 @@ DESIGNAT_LOG_DIR := /var/log/designate
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)chroot $(ROOTDIR) bash -c "source $(NEXT_OPENSTACK_HOME_DIR)/bin/activate && \
-		$(NEXT_OPENSTACK_PIP_INSTALL) -c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+	$(Q)chroot $(ROOTDIR) bash -c "source $(OPENSTACK_HOME_DIR)/bin/activate && \
+		$(OPENSTACK_PIP_INSTALL) -c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 		designate==22.0.1 \
 		PyMySQL \
 		\"oslo.messaging[kafka]\" \
@@ -133,15 +133,15 @@ rootfs_install::
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
 	$(Q)# Link binaries
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/designate-api /usr/bin/designate-api
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/designate-central /usr/bin/designate-central
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/designate-manage /usr/bin/designate-manage
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/designate-mdns /usr/bin/designate-mdns
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/designate-producer /usr/bin/designate-producer
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/designate-rootwrap /usr/bin/designate-rootwrap
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/designate-sink /usr/bin/designate-sink
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/designate-status /usr/bin/designate-status
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/designate-worker /usr/bin/designate-worker
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/designate-api /usr/bin/designate-api
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/designate-central /usr/bin/designate-central
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/designate-manage /usr/bin/designate-manage
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/designate-mdns /usr/bin/designate-mdns
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/designate-producer /usr/bin/designate-producer
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/designate-rootwrap /usr/bin/designate-rootwrap
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/designate-sink /usr/bin/designate-sink
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/designate-status /usr/bin/designate-status
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/designate-worker /usr/bin/designate-worker
 
 # the osc plugin and the dashboard
 #
@@ -161,11 +161,11 @@ rootfs_install::
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)chroot $(ROOTDIR) $(NEXT_OPENSTACK_PIP_INSTALL) \
-		-c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+	$(Q)chroot $(ROOTDIR) $(OPENSTACK_PIP_INSTALL) \
+		-c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 		python-designateclient
-	$(Q)chroot $(ROOTDIR) $(NEXT_OPENSTACK_PIP_INSTALL) \
-		-c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+	$(Q)chroot $(ROOTDIR) $(OPENSTACK_PIP_INSTALL) \
+		-c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 		designate-dashboard==$(DESIGNATE_DASHBOARD_VER)
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
@@ -195,9 +195,9 @@ rootfs_install::
 	$(Q)# 20.0.0 ships rootwrap.conf under its real name instead of as
 	$(Q)# rootwrap.conf.sample; the content is unchanged. 22.0.1's etc/designate is
 	$(Q)# byte-identical to 20.0.2's.
-	$(Q)chroot $(ROOTDIR) cp -f $(NEXT_OPENSTACK_HOME_DIR)/etc/designate/api-paste.ini $(DESIGNATE_CONF_DIR)/api-paste.ini
-	$(Q)chroot $(ROOTDIR) cp -f $(NEXT_OPENSTACK_HOME_DIR)/etc/designate/rootwrap.conf $(DESIGNATE_CONF_DIR)/rootwrap.conf
-	$(Q)chroot $(ROOTDIR) cp -rf $(NEXT_OPENSTACK_HOME_DIR)/etc/designate/rootwrap.d $(DESIGNATE_CONF_DIR)/
+	$(Q)chroot $(ROOTDIR) cp -f $(OPENSTACK_HOME_DIR)/etc/designate/api-paste.ini $(DESIGNATE_CONF_DIR)/api-paste.ini
+	$(Q)chroot $(ROOTDIR) cp -f $(OPENSTACK_HOME_DIR)/etc/designate/rootwrap.conf $(DESIGNATE_CONF_DIR)/rootwrap.conf
+	$(Q)chroot $(ROOTDIR) cp -rf $(OPENSTACK_HOME_DIR)/etc/designate/rootwrap.d $(DESIGNATE_CONF_DIR)/
 	$(Q)# policy.yaml.sample is the one file designate's data_files does *not* ship, so
 	$(Q)# there is no venv prefix copy to take. It is generated from upstream's
 	$(Q)# designate-policy-generator.conf and checked in, the same way designate.conf.sample

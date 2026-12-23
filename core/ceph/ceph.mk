@@ -105,8 +105,8 @@ CEPH_REPO = $(shell cp $(COREDIR)/ceph/ceph.repo $(ROOTDIR)/etc/yum.repos.d/ ; e
 # 3.12 was built until the gazpacho venv (python 3.13, #2366) took a second entry in
 # each list. #2392 retired the epoxy venv and python 3.12 with it, so the lists are
 # down to the gazpacho venv again.
-CEPH_PYTHON_VERS := $(NEXT_PYTHON_VER)
-CEPH_OPENSTACK_VENVS := $(NEXT_OPENSTACK_HOME_DIR)
+CEPH_PYTHON_VERS := $(PYTHON_VER)
+CEPH_OPENSTACK_VENVS := $(OPENSTACK_HOME_DIR)
 CEPH_HOME_DIR := /opt/ceph
 
 # setuptools is pinned rather than left to float. Unpinned, the version is whatever

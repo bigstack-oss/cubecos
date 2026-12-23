@@ -65,7 +65,7 @@ HEAT_DASHBOARD_VER := 15.0.0
 # 2025.1 service: 26.0.2 resolves its oslo libraries against
 # os-gazpacho-pip-upper-constraints.txt, and installing that beside the epoxy services
 # would upgrade their dependency set under them. So it moves alone into
-# $(NEXT_OPENSTACK_HOME_DIR), the same shape as its epoxy hop.
+# $(OPENSTACK_HOME_DIR), the same shape as its epoxy hop.
 #
 # Four packages have to be named because heat's requirements.txt asks for none of
 # them and pip will not pull them in transitively:
@@ -92,8 +92,8 @@ HEAT_DASHBOARD_VER := 15.0.0
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)chroot $(ROOTDIR) bash -c "source $(NEXT_OPENSTACK_HOME_DIR)/bin/activate && \
-		$(NEXT_OPENSTACK_PIP_INSTALL) -c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+	$(Q)chroot $(ROOTDIR) bash -c "source $(OPENSTACK_HOME_DIR)/bin/activate && \
+		$(OPENSTACK_PIP_INSTALL) -c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 			openstack-heat==$(HEAT_VER) \
 			PyMySQL \
 			\"oslo.messaging[kafka]\" \
@@ -101,9 +101,9 @@ rootfs_install::
 			uwsgi"
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/heat-engine /usr/bin/heat-engine
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/heat-manage /usr/bin/heat-manage
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/heat-status /usr/bin/heat-status
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/heat-engine /usr/bin/heat-engine
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/heat-manage /usr/bin/heat-manage
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/heat-status /usr/bin/heat-status
 
 # the osc plugin
 #
@@ -114,13 +114,13 @@ rootfs_install::
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)chroot $(ROOTDIR) bash -c "source $(NEXT_OPENSTACK_HOME_DIR)/bin/activate && \
-		$(NEXT_OPENSTACK_PIP_INSTALL) -c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+	$(Q)chroot $(ROOTDIR) bash -c "source $(OPENSTACK_HOME_DIR)/bin/activate && \
+		$(OPENSTACK_PIP_INSTALL) -c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 			python-heatclient"
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
 	$(Q)# the heatclient CLI, which is python-heatclient's console script.
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/heat /usr/bin/heat
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/heat /usr/bin/heat
 	$(Q)# Tab completion for the heat cli: tools/heat.bash_completion from
 	$(Q)# python-heatclient 4.1.0, unchanged and identical in 5.1.0. The
 	$(Q)# python3-heatclient rpm installed it; the wheel does not carry it (#1611).
@@ -157,9 +157,9 @@ rootfs_install::
 	$(Q)# heat is in, so each hop moves only the prefix. The httpd and uwsgi samples
 	$(Q)# in etc/heat are not data_files, so they never reach the prefix; the uwsgi
 	$(Q)# configs here are this directory's own *-uwsgi.ini.in.
-	$(Q)chroot $(ROOTDIR) cp -f $(NEXT_OPENSTACK_HOME_DIR)/etc/heat/api-paste.ini /etc/heat/api-paste.ini
-	$(Q)chroot $(ROOTDIR) cp -rf $(NEXT_OPENSTACK_HOME_DIR)/etc/heat/environment.d /etc/heat/
-	$(Q)chroot $(ROOTDIR) cp -rf $(NEXT_OPENSTACK_HOME_DIR)/etc/heat/templates /etc/heat/
+	$(Q)chroot $(ROOTDIR) cp -f $(OPENSTACK_HOME_DIR)/etc/heat/api-paste.ini /etc/heat/api-paste.ini
+	$(Q)chroot $(ROOTDIR) cp -rf $(OPENSTACK_HOME_DIR)/etc/heat/environment.d /etc/heat/
+	$(Q)chroot $(ROOTDIR) cp -rf $(OPENSTACK_HOME_DIR)/etc/heat/templates /etc/heat/
 	$(Q)# config_heat.cpp renders these into /etc/heat/heat-api{,-cfn}-uwsgi.ini
 	$(Q)chroot $(ROOTDIR) install -p -D -m 640 /tmp/heat/heat-api-uwsgi.ini.in /etc/heat/heat-api-uwsgi.ini.in
 	$(Q)chroot $(ROOTDIR) install -p -D -m 640 /tmp/heat/heat-api-cfn-uwsgi.ini.in /etc/heat/heat-api-cfn-uwsgi.ini.in
@@ -216,8 +216,8 @@ rootfs_install::
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)chroot $(ROOTDIR) $(NEXT_OPENSTACK_PIP_INSTALL) \
-		-c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+	$(Q)chroot $(ROOTDIR) $(OPENSTACK_PIP_INSTALL) \
+		-c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 		heat-dashboard==$(HEAT_DASHBOARD_VER)
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf

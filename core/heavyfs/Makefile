@@ -438,15 +438,15 @@ rootfs_install::
 	$(Q)chroot $(ROOTDIR) dnf -y install git pkg-config
 	$(Q)chroot $(ROOTDIR) dnf -y install dnf-plugins-core
 	$(Q)chroot $(ROOTDIR) dnf -y builddep python3
-	$(Q)chroot $(ROOTDIR) mkdir -p /usr/src/python-$(NEXT_PYTHON_VER)
-	$(Q)chroot $(ROOTDIR) wget -O /usr/src/python-$(NEXT_PYTHON_VER)/Python-$(NEXT_PYTHON_PATCH_VER).tgz https://www.python.org/ftp/python/$(NEXT_PYTHON_PATCH_VER)/Python-$(NEXT_PYTHON_PATCH_VER).tgz
-	$(Q)chroot $(ROOTDIR) tar -xvzf /usr/src/python-$(NEXT_PYTHON_VER)/Python-$(NEXT_PYTHON_PATCH_VER).tgz -C /usr/src/python-$(NEXT_PYTHON_VER)
-	$(Q)chroot $(ROOTDIR) bash -c "cd /usr/src/python-$(NEXT_PYTHON_VER)/Python-$(NEXT_PYTHON_PATCH_VER) && ./configure --enable-optimizations"
-	$(Q)chroot $(ROOTDIR) bash -c "cd /usr/src/python-$(NEXT_PYTHON_VER)/Python-$(NEXT_PYTHON_PATCH_VER) && make -j8 && make altinstall"
+	$(Q)chroot $(ROOTDIR) mkdir -p /usr/src/python-$(PYTHON_VER)
+	$(Q)chroot $(ROOTDIR) wget -O /usr/src/python-$(PYTHON_VER)/Python-$(PYTHON_PATCH_VER).tgz https://www.python.org/ftp/python/$(PYTHON_PATCH_VER)/Python-$(PYTHON_PATCH_VER).tgz
+	$(Q)chroot $(ROOTDIR) tar -xvzf /usr/src/python-$(PYTHON_VER)/Python-$(PYTHON_PATCH_VER).tgz -C /usr/src/python-$(PYTHON_VER)
+	$(Q)chroot $(ROOTDIR) bash -c "cd /usr/src/python-$(PYTHON_VER)/Python-$(PYTHON_PATCH_VER) && ./configure --enable-optimizations"
+	$(Q)chroot $(ROOTDIR) bash -c "cd /usr/src/python-$(PYTHON_VER)/Python-$(PYTHON_PATCH_VER) && make -j8 && make altinstall"
 	$(Q)umount -l $(ROOTDIR)/dev || true
 	$(Q)# ensure python 3.13 is successfully built
-	$(Q)chroot $(ROOTDIR) [ -f /usr/local/bin/python$(NEXT_PYTHON_VER) ]
-	$(Q)chroot $(ROOTDIR) [ -f /usr/local/bin/pip$(NEXT_PYTHON_VER) ]
+	$(Q)chroot $(ROOTDIR) [ -f /usr/local/bin/python$(PYTHON_VER) ]
+	$(Q)chroot $(ROOTDIR) [ -f /usr/local/bin/pip$(PYTHON_VER) ]
 
 # NOTE: why the setuptools pin is applied at venv creation, below, rather than being
 # left to whichever later `pip install -c` happens to pull setuptools in as a
@@ -473,7 +473,7 @@ rootfs_install::
 # project.mk). It lives in a venv of its own under /var/tmp, which the block below the
 # component include removes, cache and all.
 rootfs_install::
-	$(Q)chroot $(ROOTDIR) python$(NEXT_PYTHON_VER) -m venv $(OPENSTACK_UV_HOME)/venv
+	$(Q)chroot $(ROOTDIR) python$(PYTHON_VER) -m venv $(OPENSTACK_UV_HOME)/venv
 	$(Q)chroot $(ROOTDIR) $(OPENSTACK_UV_HOME)/venv/bin/pip install uv==$(UV_VER)
 
 # set up the execution context for openstack gazpacho
@@ -481,11 +481,11 @@ rootfs_install::
 # setuptools is pinned at creation for the reason the NOTE above gives, at the value
 # the NOTE below gives.
 rootfs_install::
-	$(Q)chroot $(ROOTDIR) mkdir -p $(NEXT_OPENSTACK_HOME_DIR)
-	$(Q)chroot $(ROOTDIR) python$(NEXT_PYTHON_VER) -m venv $(NEXT_OPENSTACK_HOME_DIR)
-	$(Q)cp -f $(NEXT_OPENSTACK_PIP_CONSTRAINT) $(ROOTDIR)$(NEXT_OPENSTACK_HOME_DIR)/
-	$(Q)chroot $(ROOTDIR) bash -c "source $(NEXT_OPENSTACK_HOME_DIR)/bin/activate && pip install --upgrade pip"
-	$(Q)chroot $(ROOTDIR) $(NEXT_OPENSTACK_HOME_DIR)/bin/pip install --upgrade -c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) setuptools wheel
+	$(Q)chroot $(ROOTDIR) mkdir -p $(OPENSTACK_HOME_DIR)
+	$(Q)chroot $(ROOTDIR) python$(PYTHON_VER) -m venv $(OPENSTACK_HOME_DIR)
+	$(Q)cp -f $(OPENSTACK_PIP_CONSTRAINT) $(ROOTDIR)$(OPENSTACK_HOME_DIR)/
+	$(Q)chroot $(ROOTDIR) bash -c "source $(OPENSTACK_HOME_DIR)/bin/activate && pip install --upgrade pip"
+	$(Q)chroot $(ROOTDIR) $(OPENSTACK_HOME_DIR)/bin/pip install --upgrade -c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) setuptools wheel
 
 # NOTE: os-gazpacho-pip-upper-constraints.txt is upstream's stable/2026.1
 # upper-constraints.txt copied down verbatim, save for two local deltas:
@@ -530,13 +530,13 @@ rootfs_install::
 # tree calls it and no other venv console script is aliased that way, so it is not
 # recreated.
 rootfs_install::
-	$(Q)chroot $(ROOTDIR) $(NEXT_OPENSTACK_PIP_INSTALL) \
-		-c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+	$(Q)chroot $(ROOTDIR) $(OPENSTACK_PIP_INSTALL) \
+		-c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 		python-openstackclient
 	$(Q)# Link the cli. hex_sdk reaches it by absolute path ($$OPENSTACK in
 	$(Q)# core/sdk_sh/modules.pre/sdk_01-var-static.sh is /usr/bin/openstack), so
 	$(Q)# this symlink is what carries every caller over.
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/openstack /usr/bin/openstack
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/openstack /usr/bin/openstack
 
 # Allow admin to be sudoers
 rootfs_install::
@@ -708,8 +708,8 @@ endif
 # appfw and nova pip-install openstacksdk too. Once the constraints reach 4.19.0 the
 # hunk is already there, patch --forward exits 1 and the build stops: drop this block
 # and core/heavyfs/gazpacho_patch/openstack then.
-OPENSTACKSDK_SRCDIR := $(ROOTDIR)$(NEXT_OPENSTACK_HOME_DIR)/lib/python$(NEXT_PYTHON_VER)/site-packages
-OPENSTACKSDK_PATCHDIR := $(COREDIR)/heavyfs/$(NEXT_OPENSTACK_RELEASE)_patch
+OPENSTACKSDK_SRCDIR := $(ROOTDIR)$(OPENSTACK_HOME_DIR)/lib/python$(PYTHON_VER)/site-packages
+OPENSTACKSDK_PATCHDIR := $(COREDIR)/heavyfs/$(OPENSTACK_RELEASE)_patch
 
 rootfs_install::
 	$(Q)patch --forward --no-backup-if-mismatch -r - $(OPENSTACKSDK_SRCDIR)/openstack/compute/v2/server.py \

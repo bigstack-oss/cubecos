@@ -14,7 +14,7 @@ PKGCLEAN += $(PROJ_EXT)
 NAS := $(TOP_BLDDIR)/nas
 
 AMPHORA := $(TOP_BLDDIR)/../amphora-x64-haproxy_gazpacho.qcow2
-MANILA  := $(TOP_BLDDIR)/../manila-service-image_epoxy.qcow2
+MANILA  := $(TOP_BLDDIR)/../manila-service-image_gazpacho.qcow2
 RANCHER_SRC := app-image/yoga/rancher-cluster-image-rke2-v1.32.4.raw
 # The "_<ver>" suffix is what os_extpack_image_import strips to name the glance image.
 RANCHER := $(TOP_BLDDIR)/../rancher-cluster-image-rke2-v1.32.4_v1.32.4-rke2r1.qcow2
@@ -52,19 +52,21 @@ $(AMPHORA).md5: $(AMPHORA)
 	$(Q)diff $@ $(NAS)/app-image/gazpacho/amphora-x64-haproxy_gazpacho.qcow2.md5 2>/dev/null || ( cp -f $(NAS)/app-image/gazpacho/amphora-x64-haproxy_gazpacho.qcow2 $< && md5sum $< | awk '{print $$1}' > $@ )
 
 # The manila service image follows the venv, so it moved to app-image/caracal/ with
-# #638 and moves to app-image/epoxy/ with #664. The artifact is a base-OS refresh, not
-# a manila rebuild -- the guest runs nfs-kernel-server and samba, never manila -- but it
-# is versioned by the release it ships with, the way the amphora and rancher images are.
+# #638, to app-image/epoxy/ with #664 and to app-image/gazpacho/ with #2392 -- that one a
+# copy of the epoxy image under the new name, not a rebuild. The artifact is a base-OS
+# refresh, not a manila rebuild -- the guest runs nfs-kernel-server and samba, never
+# manila -- but it is versioned by the release it ships with, the way the amphora and
+# rancher images are.
 # Its .md5 sidecar on the NAS has to be the *bare hash*, i.e.
 # `md5sum <file> | awk '{print $$1}'`: the diff below compares this file byte for byte,
 # so a full-format `md5sum` line never matches and silently re-copies ~1 GB over NFS on
 # every build.
 $(MANILA): $(NAS)
-	$(Q)cp $</app-image/epoxy/manila-service-image_epoxy.qcow2 $@
+	$(Q)cp $</app-image/gazpacho/manila-service-image_gazpacho.qcow2 $@
 
 .PHONY: $(MANILA).md5
 $(MANILA).md5: $(MANILA)
-	$(Q)diff $@ $(NAS)/app-image/epoxy/manila-service-image_epoxy.qcow2.md5 2>/dev/null || ( cp -f $(NAS)/app-image/epoxy/manila-service-image_epoxy.qcow2 $< && md5sum $< | awk '{print $$1}' > $@ )
+	$(Q)diff $@ $(NAS)/app-image/gazpacho/manila-service-image_gazpacho.qcow2.md5 2>/dev/null || ( cp -f $(NAS)/app-image/gazpacho/manila-service-image_gazpacho.qcow2 $< && md5sum $< | awk '{print $$1}' > $@ )
 
 # The NAS raw is a fully allocated 40 GiB disk; ship it as compressed qcow2 (~4.3 GiB),
 # which the import converts back to raw. Here the .md5 holds the NAS raw's hash, so the

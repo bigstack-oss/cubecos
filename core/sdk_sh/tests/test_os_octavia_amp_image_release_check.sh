@@ -21,8 +21,8 @@ chk(){ # description actual expected
     fi
 }
 
-# controller runs from the epoxy venv
-readlink() { echo /opt/openstack-epoxy/bin/octavia-worker; }
+# controller runs from the gazpacho venv
+readlink() { echo /opt/openstack-gazpacho/bin/octavia-worker; }
 # newest amphora-tagged image and its properties
 fake_openstack() {
     case "$*" in
@@ -33,7 +33,7 @@ fake_openstack() {
 # shellcheck disable=SC2034  # read by the sourced function
 OPENSTACK=fake_openstack
 
-echo '{"properties":{"os_version":"epoxy"}}' > $T/props
+echo '{"properties":{"os_version":"gazpacho"}}' > $T/props
 chk "os_version same release: silent"   "$(os_octavia_amp_image_release_check)" ""
 
 echo '{"properties":{"os_version":"yoga"}}' > $T/props
@@ -42,7 +42,7 @@ chk "os_version other release: flagged" "$(os_octavia_amp_image_release_check | 
 echo '{"properties":{"os_vers":"amphora-x64-haproxy-yoga"}}' > $T/props
 chk "old os_vers other release: flagged" "$(os_octavia_amp_image_release_check | grep -c 'amphora image is amphora-x64-haproxy-yoga')" "1"
 
-echo '{"properties":{"os_vers":"amphora-x64-haproxy-epoxy"}}' > $T/props
+echo '{"properties":{"os_vers":"amphora-x64-haproxy-gazpacho"}}' > $T/props
 chk "old os_vers same release: silent"  "$(os_octavia_amp_image_release_check)" ""
 
 echo '{"properties":{"os_distro":"linux"}}' > $T/props

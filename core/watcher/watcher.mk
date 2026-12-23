@@ -80,8 +80,8 @@ WATCHER_RUN_DIR := /var/run/watcher
 #   decision_engine/strategy/strategies/node_resource_consolidation.py
 #       a node holding audit-scope-excluded instances is never drained. 16.0.3 skips
 #       those instances but still drains the node around them.
-WATCHER_SRCDIR := $(ROOTDIR)$(NEXT_OPENSTACK_HOME_DIR)/lib/python$(NEXT_PYTHON_VER)/site-packages
-WATCHER_PATCHDIR := $(COREDIR)/watcher/$(NEXT_OPENSTACK_RELEASE)_patch
+WATCHER_SRCDIR := $(ROOTDIR)$(OPENSTACK_HOME_DIR)/lib/python$(PYTHON_VER)/site-packages
+WATCHER_PATCHDIR := $(COREDIR)/watcher/$(OPENSTACK_RELEASE)_patch
 
 # https://releases.openstack.org/gazpacho/index.html#gazpacho-watcher-dashboard --
 # 15.0.0 is the gazpacho release, and the only one of the series.
@@ -100,7 +100,7 @@ WATCHER_DASHBOARD_VER := 15.0.0
 # watcher runs out of the gazpacho venv, not the epoxy one it shares with the 2025.1
 # services still there. It cannot be bumped in place: 16.x requires
 # python-observabilityclient>=1.1.0, which os-epoxy-pip-upper-constraints.txt holds at
-# 0.4.0. So the service moves alone into $(NEXT_OPENSTACK_HOME_DIR), the same shape
+# 0.4.0. So the service moves alone into $(OPENSTACK_HOME_DIR), the same shape
 # as its caracal (#643) and epoxy (#670) hops. 16.0.3 moves the alembic head from
 # 609bec748f2a to 7150a7d8f228 through two revisions, which migrate_watcher_db's
 # upgrade applies.
@@ -124,8 +124,8 @@ WATCHER_DASHBOARD_VER := 15.0.0
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)chroot $(ROOTDIR) bash -c "source $(NEXT_OPENSTACK_HOME_DIR)/bin/activate && \
-		$(NEXT_OPENSTACK_PIP_INSTALL) -c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+	$(Q)chroot $(ROOTDIR) bash -c "source $(OPENSTACK_HOME_DIR)/bin/activate && \
+		$(OPENSTACK_PIP_INSTALL) -c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 			python-watcher==$(WATCHER_VER) \
 			PyMySQL \
 			\"oslo.messaging[kafka]\" \
@@ -138,12 +138,12 @@ rootfs_install::
 	$(Q)# watcher-api-wsgi script 16.0.3 still declares is deprecated and nothing ran
 	$(Q)# it -- openstack-watcher-api.service starts the watcher-api console script --
 	$(Q)# so its link goes.
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/watcher-api /usr/bin/watcher-api
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/watcher-applier /usr/bin/watcher-applier
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/watcher-db-manage /usr/bin/watcher-db-manage
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/watcher-decision-engine /usr/bin/watcher-decision-engine
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/watcher-status /usr/bin/watcher-status
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/watcher-sync /usr/bin/watcher-sync
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/watcher-api /usr/bin/watcher-api
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/watcher-applier /usr/bin/watcher-applier
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/watcher-db-manage /usr/bin/watcher-db-manage
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/watcher-decision-engine /usr/bin/watcher-decision-engine
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/watcher-status /usr/bin/watcher-status
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/watcher-sync /usr/bin/watcher-sync
 
 # the osc plugin and the web ui plugin
 #
@@ -179,15 +179,15 @@ rootfs_install::
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)chroot $(ROOTDIR) $(NEXT_OPENSTACK_PIP_INSTALL) \
-		-c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+	$(Q)chroot $(ROOTDIR) $(OPENSTACK_PIP_INSTALL) \
+		-c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 		python-watcherclient
-	$(Q)chroot $(ROOTDIR) $(NEXT_OPENSTACK_PIP_INSTALL) \
-		-c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+	$(Q)chroot $(ROOTDIR) $(OPENSTACK_PIP_INSTALL) \
+		-c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 		watcher-dashboard==$(WATCHER_DASHBOARD_VER)
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/watcher /usr/bin/watcher
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/watcher /usr/bin/watcher
 
 # install system directories and files
 #
