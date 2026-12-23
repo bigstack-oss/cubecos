@@ -18,21 +18,20 @@ MASAKARI_RUN_DIR := /var/run/masakari
 # so the dashboard pair rejoined the others under epoxy_patch/, and caracal_patch/
 # went.
 #
-# The gazpacho hop (#2384) splits them once more: the services' pairs go to
-# gazpacho_patch/, and the dashboard pair stays in epoxy_patch/ with the served epoxy
-# horizon, so the bottom of this file runs one loop per venv.
+# The gazpacho hop split them once more -- #2384 took the services' pairs to
+# gazpacho_patch/ while the dashboard pair stayed in epoxy_patch/ with the served epoxy
+# horizon -- and #2388 moved horizon too, so the dashboard pair rejoined the others
+# under gazpacho_patch/, epoxy_patch/ went, and one loop applies them all again.
 #
 # The dashboard patch matters -- upstream sets default_panel = 'default', a panel whose
 # urls.py has no index, so an unpatched masakaridashboard makes the sidebar raise
-# NoReverseMatch and every page 500s. Upstream has not fixed it at 12.0.0 either, and
-# dashboard.py is byte-identical between 10.0.0 and 12.0.0, so the pair moved as it
+# NoReverseMatch and every page 500s. Upstream has not fixed it at 14.0.0 either, and
+# dashboard.py is byte-identical between 10.0.0 and 14.0.0, so the pair moved as it
 # was. It was last re-derived for 10.0.0, which added 'vmoves' to the panels tuple two
 # lines above the change and renamed ugettext_lazy to gettext_lazy, so the 8.0.0
 # hunk's context no longer matched.
 MASAKARI_SRCDIR := $(ROOTDIR)$(NEXT_OPENSTACK_HOME_DIR)/lib/python$(NEXT_PYTHON_VER)/site-packages
 MASAKARI_PATCHDIR := $(COREDIR)/masakari/$(NEXT_OPENSTACK_RELEASE)_patch
-MASAKARI_DASHBOARD_SRCDIR := $(ROOTDIR)$(OPENSTACK_HOME_DIR)/lib/python$(PYTHON_VER)/site-packages
-MASAKARI_DASHBOARD_PATCHDIR := $(COREDIR)/masakari/$(OPENSTACK_RELEASE)_patch
 
 # masakari common
 rootfs_install::
@@ -111,17 +110,17 @@ rootfs_install::
 #
 # masakari-dashboard is a horizon plugin: core/horizon/horizon.mk copies its enabled
 # panels out of $(HORIZON_VENV_SP), which is the site-packages of whichever venv
-# horizon runs in, so the dashboard goes where horizon goes. #662 took horizon to
-# epoxy, so the panel is an epoxy-venv install now. 12.0.0 is the epoxy release, and
-# the only one of the series --
-# https://releases.openstack.org/epoxy/index.html#epoxy-masakari-dashboard. Horizon
+# horizon runs in, so the dashboard goes where horizon goes. #2388 took horizon to
+# gazpacho, so the panel is a gazpacho-venv install now. 14.0.0 is the gazpacho
+# release, and the only one of the series --
+# https://releases.openstack.org/gazpacho/index.html#gazpacho-masakari-dashboard. Horizon
 # plugins are not in the upper-constraints (that file only covers libraries), so the
 # pin is explicit; it replaced a $(OPS_GITHUB_BRANCH_02) clone in #636, whose version
 # was whatever the branch tip was on build day.
 #
 # The vmoves panel came with 10.0.0 (#636). The API behind it has been there since
 # masakari 17.0.0 (#639); only the panel was missing.
-MASAKARI_DASHBOARD_VER := 12.0.0
+MASAKARI_DASHBOARD_VER := 14.0.0
 
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
@@ -129,10 +128,8 @@ rootfs_install::
 	$(Q)chroot $(ROOTDIR) $(NEXT_OPENSTACK_PIP_INSTALL) \
 		-c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 		python-masakariclient
-	$(Q)# --no-build-isolation because this pulls horizon; see core/heavyfs/Makefile.
-	$(Q)chroot $(ROOTDIR) $(OPENSTACK_PIP_INSTALL) \
-		-c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
-		--no-build-isolation \
+	$(Q)chroot $(ROOTDIR) $(NEXT_OPENSTACK_PIP_INSTALL) \
+		-c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 		masakari-dashboard==$(MASAKARI_DASHBOARD_VER)
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
@@ -175,18 +172,13 @@ rootfs_install::
 # Each patch sits at <PATCHDIR>/<rel>.py.patch and targets <SRCDIR>/<rel>.py;
 # a <rel>.py.orig alongside it is the pristine upstream file, kept only for
 # review. --forward makes re-runs idempotent; a failed hunk aborts the build
-# (so upstream drift is caught at build time, not shipped silently). One loop per
-# venv -- see the note on the patch dirs at the top.
+# (so upstream drift is caught at build time, not shipped silently). masakaridashboard
+# sits in the same site-packages as masakari, so one loop covers both -- see the note
+# on the patch dirs at the top.
 rootfs_install::
 	$(Q)set -e; for p in $$(find $(MASAKARI_PATCHDIR) -name '*.py.patch' 2>/dev/null | sort); do \
 		rel=$${p#$(MASAKARI_PATCHDIR)/}; tgt=$(MASAKARI_SRCDIR)/$${rel%.patch}; \
 		echo "  PATCH $${rel%.patch}"; \
 		patch --forward --no-backup-if-mismatch -r - "$$tgt" < "$$p" \
 			|| { echo "masakari: failed to apply $$p to $$tgt" >&2; exit 1; }; \
-	done
-	$(Q)set -e; for p in $$(find $(MASAKARI_DASHBOARD_PATCHDIR) -name '*.py.patch' 2>/dev/null | sort); do \
-		rel=$${p#$(MASAKARI_DASHBOARD_PATCHDIR)/}; tgt=$(MASAKARI_DASHBOARD_SRCDIR)/$${rel%.patch}; \
-		echo "  PATCH $${rel%.patch}"; \
-		patch --forward --no-backup-if-mismatch -r - "$$tgt" < "$$p" \
-			|| { echo "masakari-dashboard: failed to apply $$p to $$tgt" >&2; exit 1; }; \
 	done

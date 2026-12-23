@@ -1,3 +1,5 @@
 @import "bootstrap/variables";
 @import "horizon/variables";
+// Font Awesome 6's variables call fa-divide(), defined in its functions partial.
+@import "/horizon/lib/font_awesome/scss/functions";
 @import "/horizon/lib/font_awesome/scss/variables";

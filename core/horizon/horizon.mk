@@ -1,19 +1,14 @@
 # Cube SDK
 # horizon installation
 
-# https://releases.openstack.org/epoxy/index.html#epoxy-horizon -- 25.3.2 is the newest
-# 2025.1 release.
+# https://releases.openstack.org/gazpacho/index.html#gazpacho-horizon -- 25.7.3 is the
+# newest 2026.1 release.
 #
-# The same version $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) already pins, so the
+# The same version $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) already pins, so the
 # two agree and neither decides the release on its own.
-HORIZON_VER := 25.3.2
+HORIZON_VER := 25.7.3
 
-# The gazpacho dashboard, installed alongside it in the gazpacho venv. Nothing serves
-# this one -- see the note by its install block below -- and the version is the one
-# $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) already pins, so the two agree.
-NEXT_HORIZON_VER := 25.7.3
-
-# Not in the epoxy upper-constraints either, so pinned here for reproducibility.
+# Not in the gazpacho upper-constraints either, so pinned here for reproducibility.
 # This is also a source build (see core/mysql/mysql.mk), which is the other reason not
 # to leave it floating.
 MYSQLCLIENT_VER := 2.2.8
@@ -28,7 +23,7 @@ MYSQLCLIENT_VER := 2.2.8
 # path, so a plain cp from the build host would follow it out to the *host* root
 # instead of into $(ROOTDIR).
 HORIZON_APP_DIR := /usr/share/openstack-dashboard
-HORIZON_VENV_SITE_PACKAGES := $(OPENSTACK_HOME_DIR)/lib/python$(PYTHON_VER)/site-packages
+HORIZON_VENV_SITE_PACKAGES := $(NEXT_OPENSTACK_HOME_DIR)/lib/python$(NEXT_PYTHON_VER)/site-packages
 HORIZON_DIR := $(HORIZON_VENV_SITE_PACKAGES)/openstack_dashboard
 HORIZON_ETCDIR := /etc/openstack-dashboard
 HORIZON_POLICY_DIR := $(HORIZON_ETCDIR)/default_policies
@@ -51,20 +46,19 @@ CUBE_THEME_SRCS := $(shell find $(CUBE_THEME_SRCDIR) -type f 2>/dev/null)
 
 $(PROJ_HEAVYFS): $(COREDIR)/horizon/local_settings.in $(CUBE_THEME_SRCS)
 
-# install horizon inside the python 3.12 virtual environment
+# install horizon inside the python 3.13 virtual environment
 #
 # The rpms this replaces are openstack-dashboard, openstack-dashboard-theme and
 # python3-django-horizon. Each dashboard plugin is pip installed by the component
 # that owns it; registering the panels and running manage.py is this file's job, and
 # horizon is built last so all of it happens once every plugin is in the venv.
 #
-# This used to be two installs: the served 24.0.2 dashboard in the caracal venv, and
-# a second 25.3.2 copy here whose only job was to give dump_default_policies an
-# interpreter that could see the epoxy services' oslo.policy entry points (e5f9b011,
-# with keystone's hop). That copy was a down payment on this move -- same version, so
-# the dependency set landed then -- and this is the move, so there is one install
-# again, the way #636 left it. The gazpacho hop opens the same arrangement once more,
-# with the unserved gazpacho copy further down.
+# Each hop has run two installs for a while: the served dashboard in the old venv, and
+# a second copy in the new one whose only job was to give dump_default_policies an
+# interpreter that could see the moved services' oslo.policy entry points -- e5f9b011
+# with keystone's epoxy hop, #2564 with its gazpacho one. That copy was a down payment
+# on the move -- same version, so the dependency set landed then -- and #2388 is the
+# move, so there is one install again.
 #
 # 25.x compiles the theme's scss with libsass rather than pyScss and django-pyscss,
 # which it no longer requires. libsass is a stricter compiler; see the note on the
@@ -76,58 +70,28 @@ $(PROJ_HEAVYFS): $(COREDIR)/horizon/local_settings.in $(CUBE_THEME_SRCS)
 #     imports MySQLdb. PyMySQL is already in the venv but django rejects it: 4.2
 #     wants MySQLdb >= 1.4.3 and PyMySQL reports 1.0.2.
 #   - pymemcache backs the PyMemcacheCache cache backend. python-memcached is in
-#     the venv already, but MemcachedCache was removed in django 4.1, and 25.3.2
+#     the venv already, but MemcachedCache was removed in django 4.1, and 25.7.3
 #     runs on 4.2.
 #   - gunicorn is what openstack-dashboard.service execs. keystone.mk and
-#     barbican.mk used to put it in this venv too, but a dependency nothing asks for
+#     barbican.mk used to put it in a venv too, but a dependency nothing asks for
 #     is one that disappears silently -- as keystone.mk's caracal copy did when
-#     keystone moved here (#657), and as both their epoxy copies did when keystone
+#     keystone moved to epoxy (#657), and as both their epoxy copies did when keystone
 #     and barbican moved on to gazpacho.
 #
-# These are two installs rather than one because the two halves want opposite
-# build environments, and a single command can only have one. See the note by the venv
-# bootstrap in core/heavyfs/Makefile for the whole story.
-rootfs_install::
-	$(Q)# enable dns in the rootfs for downloading packages
-	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)# horizon's sdist-only XStatic dependencies import a pkg_resources-declared
-	$(Q)# namespace from setup.py, so they have to be built against this venv's
-	$(Q)# setuptools 81.0.0 -- a current setuptools has no pkg_resources at all.
-	$(Q)chroot $(ROOTDIR) bash -c "source $(OPENSTACK_HOME_DIR)/bin/activate && \
-		$(OPENSTACK_PIP_INSTALL) -c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
-			--no-build-isolation \
-			horizon==$(HORIZON_VER)"
-	$(Q)# mysqlclient is the counter-example: it is also a source build, but its
-	$(Q)# pyproject.toml wants a setuptools newer than this venv's, so it keeps the
-	$(Q)# default build isolation and gets a current setuptools of its own.
-	$(Q)chroot $(ROOTDIR) bash -c "source $(OPENSTACK_HOME_DIR)/bin/activate && \
-		$(OPENSTACK_PIP_INSTALL) -c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
-			mysqlclient==$(MYSQLCLIENT_VER) \
-			pymemcache \
-			gunicorn"
-	$(Q)# clean up dns configurations after downloading packages
-	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
-
-# the same dashboard again, one release on, in the gazpacho venv
-#
-# Nothing serves this copy. openstack-dashboard.service, gunicorn-config.py and the
-# httpd reverse proxy all point at the epoxy tree above, and every dashboard plugin
-# installs next to that one. This copy exists so that dump_default_policies can run
-# under the interpreter that owns the gazpacho services' oslo.policy entry points -- see
-# the policy block near the end of this file. It is the epoxy hop's arrangement again
-# (e5f9b011): the dashboard followed its services there with a copy that was a down
-# payment on its own move, and 25.7.3 is likewise what horizon's gazpacho hop will
-# install, so the dependency set lands once.
-#
-# Default build isolation, unlike the epoxy install above: every package 25.7.3 pulls
-# into this venv, the XStatic ones included, comes as a wheel, so nothing is built
-# against the venv's setuptools.
+# One install with default build isolation. The epoxy one needed two with opposite
+# build environments: horizon's sdist-only XStatic dependencies had to build against
+# that venv's setuptools 81.0.0, mysqlclient against a newer one. Every XStatic
+# package 25.7.3 pulls into this venv comes as a wheel (#2564), so only mysqlclient
+# is built, in an isolated environment of its own.
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
 	$(Q)chroot $(ROOTDIR) bash -c "source $(NEXT_OPENSTACK_HOME_DIR)/bin/activate && \
 		$(NEXT_OPENSTACK_PIP_INSTALL) -c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
-			horizon==$(NEXT_HORIZON_VER)"
+			horizon==$(HORIZON_VER) \
+			mysqlclient==$(MYSQLCLIENT_VER) \
+			pymemcache \
+			gunicorn"
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
 
@@ -200,8 +164,8 @@ rootfs_install::
 #     enabled_share_protocols to what the generic driver actually serves.
 #   - ironic-ui and neutron-vpnaas-dashboard ship one enabled/*.py each and no policy
 #     file.
-#   - watcher_policy.json is json, not yaml. oslo.policy warns about that on load;
-#     it is what watcher-dashboard ships, 13.0.0 included.
+#   - watcher-dashboard ships its policy as watcher_policy.yaml since 15.0.0; up to
+#     13.0.0 it was watcher_policy.json, which oslo.policy warned about on load.
 rootfs_install::
 	$(Q)mkdir -p $(ROOTDIR)/$(HORIZON_DIR)/local/enabled
 	$(Q)mkdir -p $(ROOTDIR)/$(HORIZON_DIR)/local/local_settings.d
@@ -228,7 +192,7 @@ rootfs_install::
 	$(Q)cp -f $(HORIZON_VENV_SP)/masakaridashboard/conf/masakari_policy.yaml $(ROOTDIR)/$(HORIZON_DIR)/conf/
 	$(Q)# watcher-dashboard
 	$(Q)cp -f $(HORIZON_VENV_SP)/watcher_dashboard/local/enabled/_310*.py $(ROOTDIR)/$(HORIZON_DIR)/local/enabled/
-	$(Q)cp -f $(HORIZON_VENV_SP)/watcher_dashboard/conf/watcher_policy.json $(ROOTDIR)/$(HORIZON_DIR)/conf/
+	$(Q)cp -f $(HORIZON_VENV_SP)/watcher_dashboard/conf/watcher_policy.yaml $(ROOTDIR)/$(HORIZON_DIR)/conf/
 	$(Q)# neutron-vpnaas-dashboard
 	$(Q)cp -f $(HORIZON_VENV_SP)/neutron_vpnaas_dashboard/enabled/_7100_project_vpn_panel.py $(ROOTDIR)/$(HORIZON_DIR)/local/enabled/
 	$(Q)# octavia-dashboard
@@ -243,26 +207,22 @@ rootfs_install::
 # from.
 #
 # stevedore only sees entry points registered in the interpreter it is running under,
-# so one python cannot dump them all while the services span two venvs. The epoxy hop
-# split this into two lists, one per venv, and horizon following its services closed
-# the split; the gazpacho hop opens it again. Each list is dumped by the dashboard that
-# shares its venv: the served one in the epoxy venv, and the copy installed above for
-# the gazpacho one. A namespace listed against the venv that does not hold its service
-# fails the build with 'The requested namespace "<x>" is not found' -- so move it to
-# the gazpacho list when its service makes the hop, and not before.
+# so the dashboard that dumps them has to share its venv with every service named here.
+# The epoxy and gazpacho hops each split this into two lists for as long as the services
+# spanned two venvs, the second dumped by an unserved copy of the dashboard installed
+# in the new venv; horizon following its services closes the split, so there is one
+# list again, dumped by the served dashboard. A namespace whose service is not in this
+# venv fails the build with 'The requested namespace "<x>" is not found'.
 #
 # Note the octavia and masakari entries follow the *service*, not the panel: the
 # oslo.policy.policies entry points named "octavia" and "masakari" are registered by
 # the octavia and masakari packages, not by their dashboard plugins.
-HORIZON_POLICY_NS :=
-NEXT_HORIZON_POLICY_NS := keystone glance cinder masakari octavia nova neutron
+HORIZON_POLICY_NS := keystone glance cinder masakari octavia nova neutron
 
-# django-admin rather than $(HORIZON_APP_DIR)/manage.py, and for the gazpacho list it is
-# not optional. manage.py sits in a directory whose horizon and openstack_dashboard
-# entries are symlinks into the *epoxy* venv, and a script's own directory leads
-# sys.path -- so running it with the gazpacho python would import python 3.12 packages
-# under python 3.13. A console script has no directory of its own, and
-# DJANGO_SETTINGS_MODULE is set explicitly below, so both venvs take the same shape.
+# django-admin rather than $(HORIZON_APP_DIR)/manage.py. While the dashboard spanned
+# two venvs it was not optional -- manage.py's directory holds symlinks into one of
+# them -- and it stays because the dump needs nothing manage.py adds: a console script
+# has no directory of its own, and DJANGO_SETTINGS_MODULE is set explicitly below.
 #
 # --skip-checks because the dump reads oslo.policy entry points and needs nothing
 # else: no cache, no database, no static tree. django's system checks instantiate
@@ -270,8 +230,8 @@ NEXT_HORIZON_POLICY_NS := keystone glance cinder masakari octavia nova neutron
 # anything, so skipping them keeps the dump independent of what the rest of the build
 # has done so far.
 #
-# A good run of the first loop prints nothing. stderr is left open all the same, so
-# that the namespace failure above is visible when it happens.
+# A good run prints nothing. stderr is left open all the same, so that the namespace
+# failure above is visible when it happens.
 rootfs_install::
 	$(Q)chroot $(ROOTDIR) install -d -m 755 $(HORIZON_POLICY_DIR)
 	$(Q)# || exit 1 per iteration: a for loop only returns the status of its *last*
@@ -281,15 +241,6 @@ rootfs_install::
 	$(Q)# state this guarantee explicitly ("that command exits 1 and the build fails");
 	$(Q)# folding the dump into a loop here is what dropped it.
 	$(Q)for ns in $(HORIZON_POLICY_NS) ; do \
-		chroot $(ROOTDIR) env DJANGO_SETTINGS_MODULE=openstack_dashboard.settings \
-			$(OPENSTACK_HOME_DIR)/bin/django-admin dump_default_policies --skip-checks \
-			--namespace $$ns \
-			--output-file $(HORIZON_POLICY_DIR)/$$ns.yaml || exit 1 ; \
-	done
-	$(Q)# "No local_settings file found." from this loop is expected: nothing ever
-	$(Q)# configures the gazpacho copy, and openstack_dashboard/settings.py warns and
-	$(Q)# carries on.
-	$(Q)for ns in $(NEXT_HORIZON_POLICY_NS) ; do \
 		chroot $(ROOTDIR) env DJANGO_SETTINGS_MODULE=openstack_dashboard.settings \
 			$(NEXT_OPENSTACK_HOME_DIR)/bin/django-admin dump_default_policies --skip-checks \
 			--namespace $$ns \
@@ -305,9 +256,9 @@ rootfs_install::
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/horizon/openstack-dashboard.conf ./etc/httpd/conf.d/
 
 rootfs_install::
-	$(Q)chroot $(ROOTDIR) $(OPENSTACK_HOME_DIR)/bin/python $(HORIZON_APP_DIR)/manage.py compilemessages 2>&1 > /dev/null
-	$(Q)chroot $(ROOTDIR) $(OPENSTACK_HOME_DIR)/bin/python $(HORIZON_APP_DIR)/manage.py collectstatic --noinput 2>&1 > /dev/null
-	$(Q)chroot $(ROOTDIR) $(OPENSTACK_HOME_DIR)/bin/python $(HORIZON_APP_DIR)/manage.py compress --force 2>&1 > /dev/null
+	$(Q)chroot $(ROOTDIR) $(NEXT_OPENSTACK_HOME_DIR)/bin/python $(HORIZON_APP_DIR)/manage.py compilemessages 2>&1 > /dev/null
+	$(Q)chroot $(ROOTDIR) $(NEXT_OPENSTACK_HOME_DIR)/bin/python $(HORIZON_APP_DIR)/manage.py collectstatic --noinput 2>&1 > /dev/null
+	$(Q)chroot $(ROOTDIR) $(NEXT_OPENSTACK_HOME_DIR)/bin/python $(HORIZON_APP_DIR)/manage.py compress --force 2>&1 > /dev/null
 	$(Q)chroot $(ROOTDIR) chmod 755 -R $(HORIZON_APP_DIR)
 	$(Q)chroot $(ROOTDIR) sh -c "chown root:apache -R $(HORIZON_POLICY_DIR)/*"
 	$(Q)chroot $(ROOTDIR) sh -c "chmod 640 -R $(HORIZON_POLICY_DIR)/*"

@@ -16,14 +16,14 @@ IRONIC_VER := 35.3.0
 # inspector left in keystone and mariadb.
 
 # ironic-ui follows horizon, not the ironic service: it installs next to horizon
-# because that is where collectstatic collects panels from. #662 moved horizon into
-# the epoxy venv, so this moved with it. 6.5.0 is the epoxy release, and the only one
-# of the series -- https://releases.openstack.org/epoxy/index.html#epoxy-ironic-ui. It
-# reaches the api over HTTP through python-ironicclient and imports nothing from
-# ironic, which is why it could stay a release behind the service while horizon did.
-# Horizon plugins are not in the epoxy upper-constraints either (that file only covers
-# libraries), so the pin is explicit.
-IRONIC_UI_VER := 6.5.0
+# because that is where collectstatic collects panels from. #2388 moved horizon into
+# the gazpacho venv, so this moved with it. 6.8.0 is the newest gazpacho release --
+# https://releases.openstack.org/gazpacho/index.html#gazpacho-ironic-ui. It reaches
+# the api over HTTP through python-ironicclient and imports nothing from ironic, which
+# is why it could stay a release behind the service while horizon did. Horizon plugins
+# are not in the upper-constraints (that file only covers libraries), so the pin is
+# explicit.
+IRONIC_UI_VER := 6.8.0
 
 # python-ironicclient owns the `baremetal` osc plugin, and an entry point is only
 # visible to the interpreter it was installed under, so it has to sit next to whichever
@@ -149,12 +149,8 @@ rootfs_install::
 	$(Q)chroot $(ROOTDIR) $(NEXT_OPENSTACK_PIP_INSTALL) \
 		-c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 		python-ironicclient
-	$(Q)# --no-build-isolation: ironic-ui pulls horizon, whose sdist-only XStatic
-	$(Q)# dependencies cannot be built against a current setuptools. See the note by
-	$(Q)# the venv bootstrap in core/heavyfs/Makefile.
-	$(Q)chroot $(ROOTDIR) $(OPENSTACK_PIP_INSTALL) \
-		-c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
-		--no-build-isolation \
+	$(Q)chroot $(ROOTDIR) $(NEXT_OPENSTACK_PIP_INSTALL) \
+		-c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 		ironic-ui==$(IRONIC_UI_VER)
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
