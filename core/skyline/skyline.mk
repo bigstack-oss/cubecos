@@ -51,6 +51,10 @@ SKYLINE_PIP_C := -c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT)
 #     own load balancers and a reader reads them, as octavia itself allows.
 #   - heat.py: service:index takes heat 24.1.1's role:admin on the own project, so a
 #     project-scoped admin sees System Info > Orchestration Services.
+# etc/gunicorn.py.patch sets 3 workers, the cap GetControlWorkers() gives the other API
+# services. Upstream's (1 + cpu_count()) // 2 started 32 workers and 3 GB on a 64-CPU
+# control (#2611). Each one is a uvicorn worker, which serves many requests at once and
+# runs the blocking OpenStack client calls in a thread pool.
 SKYLINE_APISERVER_VER := 6.0.1
 
 # Reviewable unified diffs against the sdist, <rel>.patch beside a pristine <rel>.orig.

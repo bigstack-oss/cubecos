@@ -1,0 +1,19 @@
+--- etc/gunicorn.py
++++ etc/gunicorn.py
+@@ -12,13 +12,13 @@
+ # See the License for the specific language governing permissions and
+ # limitations under the License.
+ 
+-import multiprocessing
+-
+ bind = "unix:/var/lib/skyline/skyline.sock"
+ reuse_port = False
+ # bind = "0.0.0.0:8000"
+ # reuse_port = True
+-workers = (1 + multiprocessing.cpu_count()) // 2
++# A fixed size, as the other API services: (1 + cpu_count()) // 2 started
++# 32 workers (3 GB) on a 64-CPU control.
++workers = 3
+ worker_class = "uvicorn.workers.UvicornWorker"
+ timeout = 300
+ keepalive = 5
