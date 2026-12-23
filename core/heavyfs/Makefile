@@ -98,8 +98,16 @@ rootfs_install::
 GPGKEY_DNF += $(COREDIR)/heavyfs/RPM-GPG-KEY-CentOS-SIG-Extras-SHA512 363FC0972F64B699AED3968E1FF6A2171D997668
 GPGKEY_DNF += $(COREDIR)/heavyfs/RPM-GPG-KEY-CentOS-SIG-Cloud 736AF5116D9C40E2AF6B074BF9B9FEE7764429E6
 
+# The release rpm is named for epoxy outright rather than for $(OPENSTACK_RELEASE). The
+# CentOS Cloud SIG publishes release rpms for el9 up to epoxy and none after it:
+# extras-common has centos-release-openstack-{antelope,bobcat,caracal,dalmatian,epoxy}
+# and no flamingo or gazpacho, and SIGs/9-stream/cloud has no openstack-gazpacho
+# repository. No service comes from it any more, only the openvswitch glue rdo-ovn needs
+# and part of the system python 3.9 rpm set (below), so the venv's release moving on is
+# no reason for it to, and with the name derived from the release variable promoting
+# that to gazpacho would ask dnf for a package that does not exist.
 rootfs_install::
-	$(Q)chroot $(ROOTDIR) dnf -y install centos-release-openstack-$(OPENSTACK_RELEASE)
+	$(Q)chroot $(ROOTDIR) dnf -y install centos-release-openstack-epoxy
 	$(Q)# The release rpm pulls a ceph release rpm with it, and which one follows the
 	$(Q)# openstack release: antelope required centos-release-ceph-quincy, caracal and
 	$(Q)# epoxy both require centos-release-ceph-reef. core/ceph pins tentacle, so the
