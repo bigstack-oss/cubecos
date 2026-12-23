@@ -16,7 +16,9 @@ OUT ?= $(BLDDIR)/tempest-out/$(shell date +%Y%m%d-%H%M%S)
 .PHONY: tempest_image tempest_test tempest_preflight tempest_report
 tempest_image:
 	$(Q)rm -rf $(TEMPEST_CTX) && mkdir -p $(TEMPEST_CTX)
-	$(Q)cp -r $(SRCDIR)/patches $(addprefix $(SRCDIR)/,$(TEMPEST_FILES)) $(TEMPEST_CTX)/
+	$(Q)# patches/<release>/ holds the patches for that release's pins, rebased with them
+	$(Q)cp -r $(SRCDIR)/patches/$(OPENSTACK_RELEASE) $(TEMPEST_CTX)/patches
+	$(Q)cp $(addprefix $(SRCDIR)/,$(TEMPEST_FILES)) $(TEMPEST_CTX)/
 	$(Q)cp $(OPENSTACK_PIP_CONSTRAINT) $(TEMPEST_CTX)/constraints.txt
 	$(Q)docker build -t $(TEMPEST_IMAGE) --build-arg TEMPEST_PIP="$(TEMPEST_PIP)" \
 		--build-arg OPENSTACK_RELEASE=$(OPENSTACK_RELEASE) --build-arg TEMPEST_VER=$(TEMPEST_VER) $(TEMPEST_CTX)

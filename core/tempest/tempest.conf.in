@@ -148,6 +148,8 @@ build_timeout = 1200
 skip_scenario_test_list = CfnInitIntegrationTest,SoftwareConfigIntegrationTest,AodhAlarmTest
 
 [share]
+# manila-tempest-plugin 3.0.0 defaults to shared-file-system, which COS does not register
+catalog_type = sharev2
 backend_names = GENERIC
 capability_storage_protocol = NFS_CIFS
 enable_protocols = nfs,cifs
