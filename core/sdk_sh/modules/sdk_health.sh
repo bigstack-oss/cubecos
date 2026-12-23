@@ -3184,7 +3184,7 @@ health_manila_report()
 health_manila_check()
 {
     stale_api_check_repair openstack-manila-api 8786 manila-api python3
-    local service_stats="$($MANILA service-list 2>/dev/null)"
+    local service_stats="$($OPENSTACK share service list 2>/dev/null)"
     local scheduler_up=$(echo "$service_stats" | grep manila-scheduler | grep -i enabled | grep -i up | wc -l )
     local scheduler_down=$(echo "$service_stats" | grep manila-scheduler | grep -i enabled | grep -i down | wc -l )
     local share_up=$(echo "$service_stats" | grep manila-share | grep -i enabled | grep -i up | wc -l )

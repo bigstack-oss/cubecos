@@ -49,7 +49,10 @@ openstack_stub() {  # records to a file because callers use $(...)
     esac
     return 0
 }
+# the pre-fix function in Part C still drives the legacy manila shell, which #2390
+# replaced with the osc plugin; only Part C counts a delete through it
 manila() { echo "manila $*" >> "$WORK/.manila"; }
+LEGACY=no
 
 stype() {  # <name> <share_backend_name or empty>
     jq -cn --arg name "$1" --arg backend "$2" '{
@@ -67,8 +70,8 @@ run() {  # <function> -> OUT
     "$1" 'nfs1 ' > "$WORK/.out" 2> "$WORK/.err"
     OUT="$(cat "$WORK/.out")"
 }
-deleted() { grep -qxF "manila type-delete $1" "$WORK/.manila" && echo yes || echo no; }
-any_deleted() { grep -q '^manila type-delete ' "$WORK/.manila" && echo yes || echo no; }
+deleted() { { grep -qxF "share type delete $1" "$WORK/.os" || { [ "$LEGACY" = yes ] && grep -qxF "manila type-delete $1" "$WORK/.manila"; }; } && echo yes || echo no; }
+any_deleted() { { grep -q '^share type delete ' "$WORK/.os" || { [ "$LEGACY" = yes ] && grep -q '^manila type-delete ' "$WORK/.manila"; }; } && echo yes || echo no; }
 
 suite() {  # <label> <function>
     local L="$1" init="$2"
@@ -118,7 +121,7 @@ if old="$(git -C "$DIR" show "$BASE_REF:core/sdk_sh/modules/sdk_os.sh" 2>/dev/nu
     tmp="$WORK/prefix.sh"; printf '%s\n' "$old" > "$tmp"
     extract "$tmp" os_manila_backend_types_init os_manila_backend_types_init_prefix || { echo "FAIL: pre-fix function not extracted"; exit 1; }
     rm -f "$tmp"
-    p0=$pass f0=$fail
+    p0=$pass f0=$fail LEGACY=yes
     suite "C" os_manila_backend_types_init_prefix >/dev/null 2>&1
     cfail=$((fail - f0))
     pass=$p0 fail=$f0

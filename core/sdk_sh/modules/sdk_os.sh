@@ -2623,19 +2623,19 @@ os_manila_init()
     fi
 
     local flavor_id=$($OPENSTACK flavor list --all -f value -c ID | grep 653443)
-    local tenant_type_id=$(manila type-list | awk '/ tenant_share_type /{print $2}')
-    #local global_type_id=$(manila type-list | awk '/ global_share_type /{print $2}')
+    local tenant_type_id=$($OPENSTACK share type list -f value -c ID -c Name | awk '$2 == "tenant_share_type" {print $1}')
+    #local global_type_id=$($OPENSTACK share type list -f value -c ID -c Name | awk '$2 == "global_share_type" {print $1}')
 
     if [ -z "$flavor_id" ] ; then
         $OPENSTACK flavor create --id 653443 --ram 1024 --disk 0 --vcpus 1 --private m1.manila
     fi
 
     if [ -z "$tenant_type_id" ] ; then
-        manila type-create --snapshot_support true --create_share_from_snapshot_support true tenant_share_type true
+        $OPENSTACK share type create --snapshot-support true --create-share-from-snapshot-support true tenant_share_type true
     fi
 
     #if [ -z "$global_type_id" ] ; then
-    #    manila type-create --snapshot_support true --create_share_from_snapshot_support true global_share_type false
+    #    $OPENSTACK share type create --snapshot-support true --create-share-from-snapshot-support true global_share_type false
     #fi
 }
 
@@ -2702,15 +2702,13 @@ os_manila_backend_types_init()
     # bind the pre-existing default share type to the default backend
     # explicitly, so it can no longer be scheduled onto any additional
     # backend below (idempotent -- harmless to set on every call)
-    manila type-key tenant_share_type set share_backend_name=GENERIC
+    $OPENSTACK share type set tenant_share_type --extra-specs share_backend_name=GENERIC
 
     # create: idempotent check-then-create, same shape as os_volume_type_create
-    # (types are listed through the osc plugin: the legacy manila shell has no
-    # -f/-c, so a `manila type-list -f value -c Name` printed nothing at all)
     for vt in $configured_types ; do
         if ! $OPENSTACK share type list -f value -c Name | grep -qx "$vt" ; then
-            manila type-create --snapshot_support true --create_share_from_snapshot_support true "$vt" true
-            manila type-key "$vt" set share_backend_name="$vt"
+            $OPENSTACK share type create --snapshot-support true --create-share-from-snapshot-support true "$vt" true
+            $OPENSTACK share type set "$vt" --extra-specs share_backend_name="$vt"
         fi
     done
 
@@ -2736,7 +2734,7 @@ os_manila_backend_types_init()
             continue
         fi
 
-        manila type-delete "$existing"
+        $OPENSTACK share type delete "$existing"
     done
 }
 

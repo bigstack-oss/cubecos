@@ -712,7 +712,7 @@ migrate_manila_db_post()
     fi
 
     if is_control_node ; then
-        manila service-disable $HOSTNAME@cephfsnative manila-share 2>/dev/null
+        $OPENSTACK share service set --disable $HOSTNAME@cephfsnative manila-share 2>/dev/null
     fi
 
     touch $STATE_DIR/manila_db_post_migrated
