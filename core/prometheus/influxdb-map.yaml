@@ -357,6 +357,7 @@ measurements:
     fields:
       guest_used_bytes: {metric: cube_instance_guest_used_bytes}
       guest_total_bytes: {metric: cube_instance_guest_total_bytes}
+      fs_count: {metric: cube_instance_guest_filesystems}
 
   # ---- external devices: the controls' telegraf, from Kafka -------------------------------
   # No exporter runs on a device, so each series is telegraf's copy, job devices.

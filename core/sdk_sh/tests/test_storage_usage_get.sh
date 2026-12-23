@@ -36,8 +36,9 @@ POOL_SERIES=$( { disk cc1 cinder-volumes volume 25 111 5 volume-a      # cc1 own
                      s $n cc2 ${m#*:} backend=nfs1 pool=share backend_type=nfs ; done
                  s cube_storage_pool_provisioned_bytes cc2 0 backend=ceph pool=cube@ceph#ceph backend_type=cinder ; } | jq -s -c . )
 VM_SERIES=$( { echo "$POOL_SERIES" | jq -c '.[] | select(.metric.disk_id)'
+               # the count is the collector's: the per-mountpoint series leave out filesystems under the floor
                s cube_instance_guest_used_bytes cc2 40 resource=vm-1 ; s cube_instance_guest_total_bytes cc2 100 resource=vm-1
-               s cube_instance_fs_used_bytes cc2 30 resource=vm-1 mountpoint=/ ; s cube_instance_fs_used_bytes cc2 10 resource=vm-1 mountpoint=/data ; } | jq -s -c . )
+               s cube_instance_guest_filesystems cc2 2 resource=vm-1 ; } | jq -s -c . )
 _storage_usage_promql(){
     echo "$1" >> "$Q"
     case "$1" in

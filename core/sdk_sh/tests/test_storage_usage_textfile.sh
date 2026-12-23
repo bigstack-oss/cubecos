@@ -28,9 +28,9 @@ cat <<'J' | _storage_usage_textfile "$D"
 {"scope":"pool","backend":"CubeStorage","backend_type":"ceph","pool":"cinder-volumes","capacity_bytes":1000,"stored_bytes":100,"raw_used_bytes":300,"provisioned_bytes":500,"replication_factor":3,"reduction_ratio":null}
 {"scope":"pool","backend":"NFSStorage","backend_type":"nfs","pool":"/var/lib/cinder/nfs/abc","capacity_bytes":2000,"stored_bytes":700,"raw_used_bytes":700,"provisioned_bytes":900,"replication_factor":1,"reduction_ratio":null}
 {"scope":"disk","backend":"CubeStorage","pool":"ephemeral-vms","kind":"ephemeral","disk_id":"vm1_disk","instance_id":"vm-1","vm_name":"web-01","project_name":"appfw","provisioned_bytes":100,"allocated_bytes":25,"snapshot_bytes":0}
-{"scope":"vm","instance_id":"vm-1","vm_name":"web-01","project_name":"appfw","guest_used_bytes":40,"guest_total_bytes":100}
+{"scope":"vm","instance_id":"vm-1","vm_name":"web-01","project_name":"appfw","guest_used_bytes":40,"guest_total_bytes":100,"fs_count":2}
 {"scope":"fs","instance_id":"vm-1","vm_name":"web-01","project_name":"appfw","mountpoint":"/boot","device":"sda16","used_percent":94,"fs_used_bytes":8,"fs_total_bytes":10}
-{"scope":"vm","instance_id":"vm-2","vm_name":"db-01","project_name":"admin","guest_used_bytes":null,"guest_total_bytes":null}
+{"scope":"vm","instance_id":"vm-2","vm_name":"db-01","project_name":"admin","guest_used_bytes":null,"guest_total_bytes":null,"fs_count":0}
 {"scope":"vol","instance_id":"vm-1","volume_id":"vol-a","vm_name":"web-01","project_id":"p1","project_name":"appfw","guest_used_bytes":30,"guest_total_bytes":90,"fs_count":2}
 J
 
@@ -44,6 +44,7 @@ chk "non-ceph raw"         "$(g '^cube_storage_pool_raw_used_bytes{.*backend_typ
 chk "non-ceph replication" "$(g '^cube_storage_pool_replication_factor{.*backend_type="nfs".*} 1$')"  "1"
 chk "disk allocated"       "$(g '^cube_storage_disk_allocated_bytes{.*name="web-01".*} 25$')"        "1"
 chk "guest used"           "$(g '^cube_instance_guest_used_bytes{.*resource="vm-1".*} 40$')"          "1"
+chk "guest filesystems"    "$(g '^cube_instance_guest_filesystems{.*resource="vm-1".*} 2$')"          "1"
 chk "volume guest used"    "$(g '^cube_volume_guest_used_bytes{.*volume="vol-a".*} 30$')"              "1"
 chk "volume guest total"   "$(g '^cube_volume_guest_total_bytes{.*volume="vol-a".*} 90$')"             "1"
 chk "volume keeps the vm"  "$(g '^cube_volume_guest_used_bytes{volume="vol-a",resource="vm-1".*')"     "1"
@@ -60,7 +61,7 @@ chk "null reduction absent" "$(grep -c '^cube_storage_pool_reduction_ratio' "$OU
 chk "null guest absent"     "$(grep -c 'db-01' "$OUT")"                                               "0"
 
 # every emitted family must be typed, or Prometheus treats it as untyped
-for f in cube_storage_pool_stored_bytes cube_storage_disk_allocated_bytes cube_instance_fs_used_percent ; do
+for f in cube_storage_pool_stored_bytes cube_storage_disk_allocated_bytes cube_instance_guest_filesystems cube_instance_fs_used_percent ; do
   chk "TYPE for $f" "$(grep -c "^# TYPE $f gauge$" "$OUT")" "1"
 done
 

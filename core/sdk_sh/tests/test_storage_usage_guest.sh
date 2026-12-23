@@ -70,6 +70,7 @@ o2="$(storage_usage_guest_disks)"
 chk "ESP floored out"     "$(echo "$o2" | jq -r 'select(.scope=="fs" and .mountpoint=="/boot/efi")' | grep -c .)" "0"
 chk "/boot kept"          "$(echo "$o2" | jq -r 'select(.scope=="fs" and .mountpoint=="/boot") | .used_percent')" "94"
 chk "sum still counts ESP" "$(echo "$o2" | jq -r 'select(.scope=="vm") | .guest_total_bytes')" "967908864"
+chk "count keeps the ESP" "$(echo "$o2" | jq -r 'select(.scope=="vm") | .fs_count')" "2"
 
 cmd(){ :; }
 # scope=vol: the per-volume rollup the volume list reads. Keyed off the volume

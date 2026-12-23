@@ -725,8 +725,10 @@ _storage_usage_textfile()
       elif $r.scope == "vm" then
         ([ lbl("resource"; $r.instance_id), lbl("project"; $r.project_id), lbl("project_name"; $r.project_name),
            lbl("name"; $r.vm_name) ] | join(",")) as $l |
+        # fs_count is 0, not null, when the agent did not answer, so it goes with the bytes
         [ (if $r.guest_used_bytes  != null then "cube_instance_guest_used_bytes{\($l)} \($r.guest_used_bytes)" else empty end),
-          (if $r.guest_total_bytes != null then "cube_instance_guest_total_bytes{\($l)} \($r.guest_total_bytes)" else empty end)
+          (if $r.guest_total_bytes != null then "cube_instance_guest_total_bytes{\($l)} \($r.guest_total_bytes)" else empty end),
+          (if $r.guest_total_bytes != null then "cube_instance_guest_filesystems{\($l)} \($r.fs_count)" else empty end)
         ] | .[]
       elif $r.scope == "vol" then
         ([ lbl("volume"; $r.volume_id), lbl("resource"; $r.instance_id), lbl("project"; $r.project_id),
@@ -768,6 +770,8 @@ _storage_usage_textfile()
         echo "# TYPE cube_instance_guest_used_bytes gauge"
         echo "# HELP cube_instance_guest_total_bytes In-guest filesystem bytes total, summed over the instance."
         echo "# TYPE cube_instance_guest_total_bytes gauge"
+        echo "# HELP cube_instance_guest_filesystems In-guest filesystems summed into the guest bytes, the small ones included."
+        echo "# TYPE cube_instance_guest_filesystems gauge"
         echo "# HELP cube_volume_guest_used_bytes In-guest filesystem bytes used, summed over the volume."
         echo "# TYPE cube_volume_guest_used_bytes gauge"
         echo "# HELP cube_volume_guest_total_bytes In-guest filesystem bytes total, summed over the volume."
@@ -985,7 +989,7 @@ storage_usage_get()
         return 0
     fi
 
-    series=$(_storage_usage_series "{__name__=~\"cube_storage_disk_.+|cube_instance_guest_.+|cube_instance_fs_used_bytes\",resource=\"$vm\"}")
+    series=$(_storage_usage_series "{__name__=~\"cube_storage_disk_.+|cube_instance_guest_.+\",resource=\"$vm\"}")
     usage=$(jq -c -n --argjson series "$series" --arg vm "$vm" '
       def figure($name): map(select(.__name__ == $name) | .value)[0];
       { instanceId: $vm,
@@ -997,7 +1001,7 @@ storage_usage_get()
         guest: ($series | if figure("cube_instance_guest_used_bytes") == null then null else
                  { usedBytes: figure("cube_instance_guest_used_bytes"),
                    totalBytes: figure("cube_instance_guest_total_bytes"),
-                   fsCount: (map(select(.__name__ == "cube_instance_fs_used_bytes")) | length),
+                   fsCount: figure("cube_instance_guest_filesystems"),
                    sampledAt: .[0].sampled } end) }')
     if [ "x$FORMAT" = "xjson" ] ; then
         echo "$usage"
