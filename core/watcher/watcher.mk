@@ -150,19 +150,19 @@ rootfs_install::
 # python-watcherclient owns the "optimize" osc plugin entry point, which hex_sdk's
 # health_watcher_check() drives as `openstack optimize service list`. A stevedore entry
 # point is only visible to the interpreter it was installed under, and /usr/bin/openstack
-# is the epoxy venv's since #662, so the plugin lives there or the health check cannot
-# run its query at all. It had to stay in antelope while the cli did, which is the
+# is the gazpacho venv's since #2390, so the plugin lives there or the health check
+# cannot run its query at all. It had to stay in antelope while the cli did, which is the
 # constraint #632, #633 and #634 also hit for python-barbicanclient,
 # python-cyborgclient and python-designateclient, and in caracal from #670, which
 # moved only the service, until #662 moved the cli -- the split heat's (#661),
-# masakari's (#665) and octavia's (#667) hops made too. #2387 moves only the service
-# again, so the plugin stays in the epoxy venv with the cli.
+# masakari's (#665) and octavia's (#667) hops made too -- and in epoxy from #2387, which
+# moved only the service again, until #2390 moved the cli to gazpacho.
 #
 # It is named explicitly rather than left to watcher-dashboard's requirements.txt, which
 # also asks for it. designate.mk carries the story: a client that arrives only as a side
 # effect of some other install disappears silently the day that install moves, and the
 # symptom is `cluster check` reporting the service NG while every unit is active. No
-# version is named, the same way cyborg.mk does not name one: the epoxy constraints
+# version is named, the same way cyborg.mk does not name one: the gazpacho constraints
 # file already carries python-watcherclient, so a version here could only drift from it.
 #
 # watcher-dashboard is a horizon plugin: core/horizon/horizon.mk copies its enabled
@@ -174,12 +174,13 @@ rootfs_install::
 # install as /usr/local/bin/watcher -- /usr/bin held only the watcher-* service scripts
 # linked above -- and since /usr/local/bin precedes /usr/bin in the PATH hex_sdk sets,
 # the replacement is this symlink. It points at the client, so it follows the client
-# rather than the watcher-* service links above -- into the epoxy venv with #662.
+# rather than the watcher-* service links above -- into the epoxy venv with #662 and
+# the gazpacho one with #2390.
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)chroot $(ROOTDIR) $(OPENSTACK_PIP_INSTALL) \
-		-c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+	$(Q)chroot $(ROOTDIR) $(NEXT_OPENSTACK_PIP_INSTALL) \
+		-c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 		python-watcherclient
 	$(Q)# --no-build-isolation because this pulls horizon; see core/heavyfs/Makefile.
 	$(Q)chroot $(ROOTDIR) $(OPENSTACK_PIP_INSTALL) \
@@ -188,7 +189,7 @@ rootfs_install::
 		watcher-dashboard==$(WATCHER_DASHBOARD_VER)
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/watcher /usr/bin/watcher
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/watcher /usr/bin/watcher
 
 # install system directories and files
 #

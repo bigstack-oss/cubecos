@@ -58,9 +58,8 @@ ISC_BIND_ROOT := /opt/isc/isc-bind/root
 # block further down, which #634 split out to hold it in the antelope venv while the
 # service moved to caracal. #636 took /usr/bin/openstack to caracal too, which closed
 # the split; the epoxy hop opened it again (#660), and #662 closed it the same way by
-# taking the cli to epoxy. The gazpacho hop (#2379) opens it once more: the service
-# moves to gazpacho and the block keeps installing the client into the epoxy venv,
-# beside /usr/bin/openstack, until the cli moves too.
+# taking the cli to epoxy. The gazpacho hop (#2379) opened it once more, moving only the
+# service, and #2390 closed it by taking the cli and the client to gazpacho as well.
 #
 # It used to be the yoga python3-designateclient rpm under the *system* python 3.9,
 # because /usr/bin/openstack was itself `#!/usr/bin/python3` and a stevedore entry point
@@ -152,10 +151,8 @@ rootfs_install::
 # service list` cannot run at all -- which is how this was first found, as
 # "DNSaaS NG [ designate(9 api not all up) ]" while every designate unit was active.
 # That held it in the antelope venv from #634 until #636 moved the cli to caracal,
-# and in the caracal venv from #660 until #662 moved it to epoxy. It stays in the
-# epoxy venv when the service moves to gazpacho: /usr/bin/openstack is still the
-# epoxy venv's. The gazpacho venv gets its own copy as a designate requirement, and
-# nothing points the cli at it.
+# in the caracal venv from #660 until #662 moved it to epoxy, and in the epoxy venv
+# from #2379 until #2390 moved the cli to gazpacho, where the service already was.
 #
 # designate-dashboard is a horizon plugin: core/horizon/horizon.mk copies its enabled
 # panels out of $(HORIZON_VENV_SP), which is the site-packages of whichever venv
@@ -164,8 +161,8 @@ rootfs_install::
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)chroot $(ROOTDIR) $(OPENSTACK_PIP_INSTALL) \
-		-c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+	$(Q)chroot $(ROOTDIR) $(NEXT_OPENSTACK_PIP_INSTALL) \
+		-c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 		python-designateclient
 	$(Q)# --no-build-isolation because this pulls horizon; see core/heavyfs/Makefile.
 	$(Q)chroot $(ROOTDIR) $(OPENSTACK_PIP_INSTALL) \

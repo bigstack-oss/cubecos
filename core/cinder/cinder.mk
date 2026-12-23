@@ -20,11 +20,11 @@ CINDER_CONFDIR := $(ROOTDIR)/etc/cinder
 #
 # The /usr/bin/cinder-* symlinks are the only thing outside this venv that has to
 # follow: the four service units, config_cinder.cpp and hex_sdk all reach cinder
-# through them. /usr/bin/cinder is the python-cinderclient cli, not the service, and
-# stays on the epoxy venv with /usr/bin/openstack; nova.mk names python-cinderclient
-# there. The cinder-3 link is gone -- it was an RDO console script name that no
-# pip-installed python-cinderclient has ever provided, so it has been dangling since
-# the yoga-to-antelope hop moved this component off the rpm.
+# through them. /usr/bin/cinder is the python-cinderclient cli, not the service; it
+# follows /usr/bin/openstack, in the gazpacho venv since #2390, and nova.mk names
+# python-cinderclient there. The cinder-3 link is gone -- it was an RDO console script
+# name that no pip-installed python-cinderclient has ever provided, so it has been
+# dangling since the yoga-to-antelope hop moved this component off the rpm.
 #
 # Three packages have to be named because cinder's requirements ask for none of them
 # and pip will not pull them in transitively:
@@ -58,7 +58,7 @@ rootfs_install::
 			python-memcached"
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/cinder /usr/bin/cinder
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/cinder /usr/bin/cinder
 	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/cinder-api /usr/bin/cinder-api
 	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/cinder-backup /usr/bin/cinder-backup
 	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/cinder-manage /usr/bin/cinder-manage
@@ -72,8 +72,8 @@ rootfs_install::
 	$(Q)# this list named for it; nothing ran either. openstack-cinder-api.service starts
 	$(Q)# the cinder-api console script.
 	$(Q)# Tab completion for the cinder cli: tools/cinder.bash_completion from
-	$(Q)# python-cinderclient 9.7.0, unchanged. The python3-cinderclient rpm installed it;
-	$(Q)# the wheel does not carry it (#1611).
+	$(Q)# python-cinderclient 9.7.0, unchanged and identical in 9.9.0. The
+	$(Q)# python3-cinderclient rpm installed it; the wheel does not carry it (#1611).
 	$(Q)cp -f $(COREDIR)/cinder/cinder.bash_completion $(ROOTDIR)/usr/share/bash-completion/completions/cinder
 
 # prepare the build directory

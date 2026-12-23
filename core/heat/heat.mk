@@ -14,9 +14,8 @@
 # it; when heat moved to caracal the plugin had to stay behind, because the CLI had
 # not; #636 moved the CLI too, so the plugin sat with the service again. The epoxy hop
 # opened the split once more (#661), holding the client in the caracal venv in a block
-# of its own, and #662 closed it the same way. The gazpacho hop opens it again: the CLI
-# is still the epoxy venv's, so the block keeps installing the client there while the
-# service moves on. It closes when the CLI moves.
+# of its own, and #662 closed it the same way. The gazpacho hop opened it again, and
+# #2390 closed it by moving the CLI to the gazpacho venv too.
 #
 # It is named explicitly rather than left transitive. heat's own requirements.txt
 # asks for it, and so does heat-dashboard's, but that only pulls it into whichever venv
@@ -109,22 +108,22 @@ rootfs_install::
 # the osc plugin
 #
 # python-heatclient owns the "orchestration" osc plugin and /usr/bin/heat. It sits in
-# the epoxy venv next to /usr/bin/openstack -- see the note at the top. No version is
-# named: os-epoxy-pip-upper-constraints.txt already carries python-heatclient, so a
-# version here could only drift from that file.
+# the gazpacho venv next to /usr/bin/openstack -- see the note at the top. No version
+# is named: os-gazpacho-pip-upper-constraints.txt already carries python-heatclient, so
+# a version here could only drift from that file.
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)chroot $(ROOTDIR) bash -c "source $(OPENSTACK_HOME_DIR)/bin/activate && \
-		$(OPENSTACK_PIP_INSTALL) -c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+	$(Q)chroot $(ROOTDIR) bash -c "source $(NEXT_OPENSTACK_HOME_DIR)/bin/activate && \
+		$(NEXT_OPENSTACK_PIP_INSTALL) -c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 			python-heatclient"
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
 	$(Q)# the heatclient CLI, which is python-heatclient's console script.
-	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/heat /usr/bin/heat
+	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/heat /usr/bin/heat
 	$(Q)# Tab completion for the heat cli: tools/heat.bash_completion from
-	$(Q)# python-heatclient 4.1.0, unchanged. The python3-heatclient rpm installed it;
-	$(Q)# the wheel does not carry it (#1611).
+	$(Q)# python-heatclient 4.1.0, unchanged and identical in 5.1.0. The
+	$(Q)# python3-heatclient rpm installed it; the wheel does not carry it (#1611).
 	$(Q)cp -f $(COREDIR)/heat/heat.bash_completion $(ROOTDIR)/usr/share/bash-completion/completions/heat
 
 # prepare the build directory

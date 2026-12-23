@@ -103,8 +103,8 @@ rootfs_install::
 # only visible to the interpreter it was installed under, so the plugin has to sit next
 # to /usr/bin/openstack. That held it in the antelope venv from #639 until #636 moved
 # the cli to caracal, and in the caracal venv from #665, which moved only the
-# services, until #662 moved the cli to epoxy. #2384 moves only the services again,
-# so it stays in the epoxy venv with the cli.
+# services, until #662 moved the cli to epoxy, and in the epoxy venv from #2384, which
+# moved only the services again, until #2390 moved the cli to gazpacho.
 # It owns no console script of its own, so nothing needs relinking. The constraints
 # file decides its version, the way core/designate does it for python-designateclient
 # -- it is not a branch-name clone.
@@ -126,8 +126,8 @@ MASAKARI_DASHBOARD_VER := 12.0.0
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)chroot $(ROOTDIR) $(OPENSTACK_PIP_INSTALL) \
-		-c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+	$(Q)chroot $(ROOTDIR) $(NEXT_OPENSTACK_PIP_INSTALL) \
+		-c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 		python-masakariclient
 	$(Q)# --no-build-isolation because this pulls horizon; see core/heavyfs/Makefile.
 	$(Q)chroot $(ROOTDIR) $(OPENSTACK_PIP_INSTALL) \
