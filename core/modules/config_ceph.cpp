@@ -1153,7 +1153,9 @@ RemoveMon(const char* hostname)
 {
     HexUtilSystemF(0, 0, "timeout 60 ceph mon remove %s", hostname);
     RemoveMonData(hostname);
-    // Drop the node from the grace DB on permanent removal (a rejoin re-adds itself in SetupMds).
+    // Drop the node from the grace DB on permanent removal, and at each boot of a node
+    // without a mon, such as a compute node, which never runs nfs-ganesha. A control
+    // node that rejoins re-adds itself in MountCephfsStore().
     //
     // Bounded like the `ceph mon remove` above, and for the same reason: this talks
     // to RADOS, and a node reaching here need not have a reachable cluster. A compute
@@ -1607,6 +1609,14 @@ MountCephfsStore(bool defer)
         HexSetFileMode("/mnt/cephfs/nova/instances", "nova", "nova", 0755);
 
         HexUtilSystemF(0, 0, "systemctl start ceph-umountfs");
+
+        // nfs-ganesha runs on the control nodes only: SetupMds() fills ganesha.conf's
+        // @BIND_ADDR@ and @NODEID@ there and nowhere else, so on any other node the
+        // daemon reads the template and exits. Keep such a node out of the grace DB as
+        // well; RemoveMon() drops a node without a mon from it at each boot. See #2519.
+        if (!IsControl(s_eCubeRole))
+            return true;
+
         // Register this node in the grace DB before ganesha joins (idempotent; also covers a same-hostname rejoin). See #1231.
         // Bounded for the same reason as the remove in RemoveMon(): it is a RADOS
         // call, and hanging here would wedge the commit that owns it. The bound can
