@@ -415,7 +415,7 @@ $(call PROJ_INSTALL_DNF_NOARCH,-d "$(ROOTFS_DNF_DL_FROM)","$(ROOTFS_DNF)")
 $(call PROJ_INSTALL_PIP_NC,,$(ROOTFS_PIP_NC))
 $(call PROJ_INSTALL_PIP,-b "$(OPS_GITHUB_BRANCH_01)" -d "$(ROOTFS_PIP_DL_FROM)",$(ROOTFS_PIP))
 
-# install python 3.12 for openstack epoxy
+# install python 3.13 for openstack gazpacho
 #
 # NOTE: why the build and the install are two separate make invocations.
 #
@@ -432,26 +432,6 @@ $(call PROJ_INSTALL_PIP,-b "$(OPS_GITHUB_BRANCH_01)" -d "$(ROOTFS_PIP_DL_FROM)",
 # recompiling. With identical inputs, -j8 and -j1 produce byte-identical objects; the
 # PGO binary still differs from build to build because the profile run is not
 # deterministic, with or without -j.
-rootfs_install::
-	$(Q)# we need to mount /dev into the chroot environment because building cpython would write to /dev/null, a character device
-	$(Q)mount -o bind /dev $(ROOTDIR)/dev || true
-	$(Q)chroot $(ROOTDIR) dnf -y install git pkg-config
-	$(Q)chroot $(ROOTDIR) dnf -y install dnf-plugins-core
-	$(Q)chroot $(ROOTDIR) dnf -y builddep python3
-	$(Q)chroot $(ROOTDIR) mkdir -p /usr/src/python-$(PYTHON_VER)
-	$(Q)chroot $(ROOTDIR) wget -O /usr/src/python-$(PYTHON_VER)/Python-$(PYTHON_PATCH_VER).tgz https://www.python.org/ftp/python/$(PYTHON_PATCH_VER)/Python-$(PYTHON_PATCH_VER).tgz
-	$(Q)chroot $(ROOTDIR) tar -xvzf /usr/src/python-$(PYTHON_VER)/Python-$(PYTHON_PATCH_VER).tgz -C /usr/src/python-$(PYTHON_VER)
-	$(Q)chroot $(ROOTDIR) bash -c "cd /usr/src/python-$(PYTHON_VER)/Python-$(PYTHON_PATCH_VER) && ./configure --enable-optimizations"
-	$(Q)chroot $(ROOTDIR) bash -c "cd /usr/src/python-$(PYTHON_VER)/Python-$(PYTHON_PATCH_VER) && make -j8 && make altinstall"
-	$(Q)umount -l $(ROOTDIR)/dev || true
-	$(Q)# ensure python 3.12 is successfully built
-	$(Q)chroot $(ROOTDIR) [ -f /usr/local/bin/python$(PYTHON_VER) ]
-	$(Q)chroot $(ROOTDIR) [ -f /usr/local/bin/pip$(PYTHON_VER) ]
-
-# install python 3.13 for openstack gazpacho
-#
-# Built the same way as 3.12 above, in two make invocations for the reason the NOTE
-# above it gives: 3.13's Makefile has the same altbininstall/libinstall dependencies.
 rootfs_install::
 	$(Q)# we need to mount /dev into the chroot environment because building cpython would write to /dev/null, a character device
 	$(Q)mount -o bind /dev $(ROOTDIR)/dev || true
@@ -482,88 +462,24 @@ rootfs_install::
 # this only broke once setuptools 82 shipped, so it fails on a date, not on a commit --
 # pinning at creation is what removes that.
 #
-# That pin does *not* reach pip's PEP-517 build environments. pip builds every sdist
-# in a throwaway overlay and resolves the default backend requirement
-# "setuptools>=40.8.0" against the live index, so an sdist gets whatever setuptools
-# exists today (83.0.0 at the time of writing) no matter what -c says. Verified: with
-# PIP_CONSTRAINT set as well, the overlay still installs 83.0.0.
-#
-# The consequence, for anything installing horizon: nine of its dependencies are
-# sdist-only, and seven of those are XStatic packages whose setup.py imports a
-# pkg_resources-declared namespace, so they die in the overlay with
-# "ModuleNotFoundError: No module named 'pkg_resources'". The fix is
-# --no-build-isolation, which builds against this venv's own pinned setuptools
-# instead. It is
-# spelled out on each pip install that needs it rather than turned on venv-wide,
-# because the requirement is not universal -- mysqlclient 2.2.8 is the counter-example
-# and needs a setuptools newer than the pin, so it keeps the default isolation.
-#
-# One ordering caveat: with --no-build-isolation an XStatic sdist can only be built
-# while no other XStatic package is installed yet, or the installed pkg_resources
-# namespace shadows the source tree and setup.py fails with "cannot import name ...
-# from 'xstatic.pkg' (unknown location)". A single pip invocation is fine -- pip
-# builds every sdist before installing any of them.
-#
-# The service installs now run through uv rather than pip (OPENSTACK_PIP_INSTALL in
-# project.mk), and all of the above was written against pip. It still holds under uv:
-# uv's build isolation does not apply -c either, and a single uv invocation also builds
-# before it installs. Shown by the first two uv builds (2026-10-17): horizon's XStatic
-# sdists built under --no-build-isolation, mysqlclient built in isolation, and the
-# venv's pip freeze matched pip-built develop's.
+# That pin does *not* reach pip's PEP-517 build environments: pip and uv build every
+# sdist in a throwaway overlay and resolve the default backend requirement against the
+# live index, whatever -c says. That mattered while horizon's sdist-only XStatic
+# dependencies had to be built with --no-build-isolation against the epoxy venv's
+# setuptools 81.0.0; in this venv every XStatic package 2026.1 pins comes as a wheel,
+# so nothing installs here with --no-build-isolation.
 
-# set up the execution context for openstack epoxy
-rootfs_install::
-	$(Q)chroot $(ROOTDIR) mkdir -p $(OPENSTACK_HOME_DIR)
-	$(Q)chroot $(ROOTDIR) python$(PYTHON_VER) -m venv $(OPENSTACK_HOME_DIR)
-	$(Q)cp -f $(OPENSTACK_PIP_CONSTRAINT) $(ROOTDIR)$(OPENSTACK_HOME_DIR)/
-	$(Q)chroot $(ROOTDIR) bash -c "source $(OPENSTACK_HOME_DIR)/bin/activate && pip install --upgrade pip"
-	$(Q)chroot $(ROOTDIR) $(OPENSTACK_HOME_DIR)/bin/pip install --upgrade -c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) setuptools wheel
-
-# uv for the service installs into the venv above (see OPENSTACK_PIP_INSTALL in
+# uv for the service installs into the openstack venv (see OPENSTACK_PIP_INSTALL in
 # project.mk). It lives in a venv of its own under /var/tmp, which the block below the
 # component include removes, cache and all.
 rootfs_install::
-	$(Q)chroot $(ROOTDIR) python$(PYTHON_VER) -m venv $(OPENSTACK_UV_HOME)/venv
+	$(Q)chroot $(ROOTDIR) python$(NEXT_PYTHON_VER) -m venv $(OPENSTACK_UV_HOME)/venv
 	$(Q)chroot $(ROOTDIR) $(OPENSTACK_UV_HOME)/venv/bin/pip install uv==$(UV_VER)
-
-# NOTE: os-epoxy-pip-upper-constraints.txt is upstream's stable/2025.1
-# upper-constraints.txt copied down, save for local deltas: libvirt-python, raised to
-# 11.10.0 to match the libvirt-devel headers core/nova/nova.mk holds; setuptools, which
-# upstream does not pin; and the packages raised past upstream's pin to clear a
-# vulnerability, each with its reasons in the commit that raised it. setuptools is
-# pinned at venv creation above for the reason the NOTE before the venv block gives.
-#
-# The pin has one ceiling: below 82 (2026-02-08), which deleted pkg_resources. On
-# caracal that was a runtime requirement as well as a build one: keystonemiddleware
-# 10.6.0 did `import pkg_resources`, so every keystone gunicorn worker died at import
-# (#631). The runtime half has gone -- keystonemiddleware 10.9.1 no longer imports it,
-# and pbr 7.0.0 reaches for it only when importlib.metadata is missing, which it never
-# is on 3.12, so keystone's whole import chain loads with pkg_resources blocked. The
-# build half has not: every --no-build-isolation install in this venv builds against
-# this setuptools, and four of the sdists horizon 25.3.2 pulls in are XStatic packages
-# whose setup.py imports a pkg_resources-declared namespace. Built without pip's wheel
-# cache, all four fail under setuptools 82.0.0 with "No module named 'pkg_resources'"
-# and build under 81.0.0.
-#
-# Below 80 was a second ceiling until 81.0.0 was needed: the jaraco.context and wheel
-# that setuptools vendors carried known vulnerabilities up to 80.x, and 81.0.0 is the
-# first to vendor fixed releases. What 80 and 81 removed is the easy_install command and
-# module, package_index, the sandbox and setup.py's --dry-run; `setup.py install` itself
-# is only deprecated. Nothing uses any of them: ceph's bindings build in their own venv
-# with `pip wheel` (see core/ceph/ceph.mk), skyline moved to `pip install` too, #636
-# turned the last four dashboards from a git clone into a pinned pip install, and no
-# package in this venv imports the removed modules.
-#
-# The number is the newest release below 82: 81.0.0. Python 3.12 sets a floor rather
-# than a ceiling -- it removed pkgutil.ImpImporter, which pkg_resources references
-# unconditionally before setuptools 66.1 -- and 81.0.0 clears it.
 
 # set up the execution context for openstack gazpacho
 #
-# Same steps as the epoxy venv, through the NEXT_* variables, with setuptools pinned
-# at creation for the same reason. The services move into it one at a time; until the
-# move is done, whatever has not moved -- /usr/bin/openstack and its plugin clients
-# included -- still comes from $(OPENSTACK_HOME_DIR).
+# setuptools is pinned at creation for the reason the NOTE above gives, at the value
+# the NOTE below gives.
 rootfs_install::
 	$(Q)chroot $(ROOTDIR) mkdir -p $(NEXT_OPENSTACK_HOME_DIR)
 	$(Q)chroot $(ROOTDIR) python$(NEXT_PYTHON_VER) -m venv $(NEXT_OPENSTACK_HOME_DIR)
@@ -572,19 +488,18 @@ rootfs_install::
 	$(Q)chroot $(ROOTDIR) $(NEXT_OPENSTACK_HOME_DIR)/bin/pip install --upgrade -c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) setuptools wheel
 
 # NOTE: os-gazpacho-pip-upper-constraints.txt is upstream's stable/2026.1
-# upper-constraints.txt copied down verbatim, save for two local deltas the epoxy file
-# also carries:
-#   - setuptools, which upstream does not pin. The value is epoxy's, 81.0.0, for the
-#     ceiling the NOTE above gives -- below 82, which deleted pkg_resources, because
-#     any --no-build-isolation install into this venv builds against this setuptools.
-#     The sdists that ceiling was for now ship wheels: every XStatic package 2026.1
-#     pins has one, and horizon 25.7.3 installs into this venv without building
-#     anything. Whether anything else still needs pkg_resources is for the remaining
-#     hops to settle; until then the venv starts from the value epoxy runs on.
-#   - Django, 4.2.28 upstream, raised to 4.2.30 as in the epoxy file (#578): 4.2.29
-#     and 4.2.30 are security releases of the 4.2 LTS line.
+# upper-constraints.txt copied down verbatim, save for two local deltas:
+#   - setuptools, which upstream does not pin: 81.0.0, the newest release below 82
+#     (2026-02-08), which deleted pkg_resources. The epoxy venv needed that ceiling to
+#     build horizon's XStatic sdists against it, and 81.0.0 was also the first release
+#     to vendor a jaraco.context and wheel without known vulnerabilities. The sdists
+#     that ceiling was for now ship wheels: every XStatic package 2026.1 pins has one,
+#     and horizon 25.7.3 installs into this venv without building anything. The value
+#     stays until something shows the ceiling can go.
+#   - Django, 4.2.28 upstream, raised to 4.2.30 (#578): 4.2.29 and 4.2.30 are security
+#     releases of the 4.2 LTS line.
 
-# install the openstack cli inside the python 3.12 virtual environment
+# install the openstack cli inside the python 3.13 virtual environment
 #
 # /usr/bin/openstack was the python3-openstackclient rpm, so it ran as
 # `#!/usr/bin/python3` (3.9). That shebang is what pinned half a dozen osc plugins
