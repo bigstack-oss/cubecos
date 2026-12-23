@@ -4201,6 +4201,8 @@ ceph_cephfs_deferred_bringup()
     rm -f $CEPHFS_DEFERRED_MARKER
     log_info "ceph_cephfs_deferred_bringup: cephfs mounted on $(hostname), starting dependents"
     Quiet -n systemctl start ceph-umountfs
+    # nfs-ganesha is configured on control nodes only (#2519), as in MountCephfsStore
+    is_control_node || return 0
     ceph_ganesha_grace_join || log_error "ceph_cephfs_deferred_bringup: $(hostname) not in the ganesha grace DB"
     Quiet -n systemctl start nfs-ganesha
     return 0

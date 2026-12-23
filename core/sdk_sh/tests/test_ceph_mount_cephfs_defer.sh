@@ -24,7 +24,7 @@ pass=0 fail=0
 chk(){ if [ "$2" = "$3" ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL: $1: got [$2] want [$3]"; fi; }
 
 # --- mocks
-UP=12 IN=12 PGSTATE=active+clean MDS=up:active MOUNT_OK=1 MOUNTED=0 GRACE_OK=1 HUNG=0
+UP=12 IN=12 PGSTATE=active+clean MDS=up:active MOUNT_OK=1 MOUNTED=0 GRACE_OK=1 HUNG=0 CTRL=1
 _cephmock(){
     case "$1" in
         -s) return 0 ;;
@@ -48,6 +48,7 @@ log_warning(){ echo "warning $*" >> "$LOG"; }
 log_error(){ echo "error $*" >> "$LOG"; }
 Quiet(){ [ "$1" = -n ] && shift; echo "$*" >> "$LOG"; }
 ceph_ganesha_grace_join(){ echo "grace_join" >> "$LOG"; [ "$GRACE_OK" = 1 ]; }
+is_control_node(){ [ "$CTRL" = 1 ]; }
 
 reset(){ : > "$LOG"; rm -f "$CEPHFS_DEFERRED_MARKER"; MOUNTED=0; HUNG=0; SECONDS=0; }
 
@@ -105,6 +106,16 @@ chk "bringup: marker cleared" "$([ -e "$CEPHFS_DEFERRED_MARKER" ] && echo y)" ""
 chk "bringup: mount, umountfs, grace, ganesha in order" \
     "$(grep -E '^mount|ceph-umountfs|grace_join|nfs-ganesha' "$LOG" | awk '{print $1, $NF}' | tr '\n' '|')" \
     "mount name=admin,secretfile=/etc/ceph/admin.key,recover_session=clean|systemctl ceph-umountfs|grace_join grace_join|systemctl nfs-ganesha|"
+
+# --- bringup on a node that is not a control (#2519): mount, umountfs, no grace DB, no ganesha
+reset; touch "$CEPHFS_DEFERRED_MARKER"; CTRL=0
+ceph_cephfs_deferred_bringup; rc=$?
+chk "bringup non-control: rc 0" "$rc" "0"
+chk "bringup non-control: marker cleared" "$([ -e "$CEPHFS_DEFERRED_MARKER" ] && echo y)" ""
+chk "bringup non-control: mount + umountfs only" \
+    "$(grep -E '^mount|ceph-umountfs|grace_join|nfs-ganesha' "$LOG" | awk '{print $1, $NF}' | tr '\n' '|')" \
+    "mount name=admin,secretfile=/etc/ceph/admin.key,recover_session=clean|systemctl ceph-umountfs|"
+CTRL=1
 
 # --- bringup when the mount still fails: keep the marker, no ganesha
 reset; touch "$CEPHFS_DEFERRED_MARKER"; MOUNT_OK=0
