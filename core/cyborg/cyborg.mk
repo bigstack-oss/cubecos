@@ -9,8 +9,8 @@ CYBORG_RUN_DIR := /var/run/cyborg
 # https://releases.openstack.org/teams/cyborg.html
 # The service is a pinned pip install; nothing here is built from git any more,
 # so there is no checkout to patch and $(CYBORG_SRCDIR) is the installed package.
-CYBORG_SRCDIR := $(ROOTDIR)$(NEXT_OPENSTACK_HOME_DIR)/lib/python$(NEXT_PYTHON_VER)/site-packages/cyborg
-CYBORG_PATCHDIR := $(COREDIR)/cyborg/$(NEXT_OPENSTACK_RELEASE)_patch
+CYBORG_SRCDIR := $(ROOTDIR)$(OPENSTACK_HOME_DIR)/lib/python$(PYTHON_VER)/site-packages/cyborg
+CYBORG_PATCHDIR := $(COREDIR)/cyborg/$(OPENSTACK_RELEASE)_patch
 
 # install cyborg into the gazpacho venv
 #
@@ -39,7 +39,7 @@ CYBORG_PATCHDIR := $(COREDIR)/cyborg/$(NEXT_OPENSTACK_RELEASE)_patch
 # cyborg-api console script starts oslo.service's wsgi.Server, which the threading
 # backend refuses. It goes into this venv because uWSGI embeds its own interpreter, so
 # only a build against python 3.13 can load this venv through `home`. The unit names
-# $(NEXT_OPENSTACK_HOME_DIR)/bin/uwsgi directly. No version is named, the same as
+# $(OPENSTACK_HOME_DIR)/bin/uwsgi directly. No version is named, the same as
 # nova.mk: no upper-constraints file pins uwsgi.
 #
 # The /usr/bin/cyborg-* links follow the service: the agent and conductor units,
@@ -50,8 +50,8 @@ CYBORG_PATCHDIR := $(COREDIR)/cyborg/$(NEXT_OPENSTACK_RELEASE)_patch
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)chroot $(ROOTDIR) $(NEXT_OPENSTACK_PIP_INSTALL) \
-		-c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+	$(Q)chroot $(ROOTDIR) $(OPENSTACK_PIP_INSTALL) \
+		-c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 		openstack-cyborg==16.0.2 \
 		PyMySQL \
 		"oslo.messaging[kafka]" \
@@ -60,10 +60,10 @@ rootfs_install::
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
 	$(Q)# Link binaries
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/cyborg-agent /usr/bin/cyborg-agent
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/cyborg-conductor /usr/bin/cyborg-conductor
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/cyborg-dbsync /usr/bin/cyborg-dbsync
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/cyborg-status /usr/bin/cyborg-status
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/cyborg-agent /usr/bin/cyborg-agent
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/cyborg-conductor /usr/bin/cyborg-conductor
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/cyborg-dbsync /usr/bin/cyborg-dbsync
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/cyborg-status /usr/bin/cyborg-status
 
 # the osc plugin
 #
@@ -74,7 +74,7 @@ rootfs_install::
 # there, and #636 moved the cli so it sat with the service again. The epoxy hop
 # opened the split once more (#659), and #662 closed it the same way. The gazpacho
 # hop (#2378) opened it again, moving only the service, and #2390 closed it by moving
-# the cli and the client to $(NEXT_OPENSTACK_HOME_DIR) too.
+# the cli and the client to $(OPENSTACK_HOME_DIR) too.
 #
 # Nothing in hex_sdk drives it as a health check -- health_cyborg_check() only
 # asks systemd whether the three units are running -- so what would go quiet is
@@ -87,13 +87,13 @@ rootfs_install::
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)chroot $(ROOTDIR) $(NEXT_OPENSTACK_PIP_INSTALL) \
-		-c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+	$(Q)chroot $(ROOTDIR) $(OPENSTACK_PIP_INSTALL) \
+		-c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 		python-cyborgclient
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
 	$(Q)# Link the cli plugin's console script
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/cyborg /usr/bin/cyborg
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/cyborg /usr/bin/cyborg
 
 # Apply *.py.patch onto the installed package (each beside the pristine 16.0.2
 # .orig it was cut against), then install genuinely new downstream files
@@ -126,8 +126,8 @@ rootfs_install::
 	$(Q)# oslo.policy's own default for CONF.oslo_policy.policy_file. 14.x removed
 	$(Q)# the policy.json fallback 12.0.0 still carried, so a policy.json would not
 	$(Q)# be read at all now.
-	$(Q)chroot $(ROOTDIR) cp -f $(NEXT_OPENSTACK_HOME_DIR)/etc/cyborg/api-paste.ini $(CYBORG_CONF_DIR)/api-paste.ini
-	$(Q)chroot $(ROOTDIR) cp -f $(NEXT_OPENSTACK_HOME_DIR)/etc/cyborg/policy.yaml $(CYBORG_CONF_DIR)/policy.yaml
+	$(Q)chroot $(ROOTDIR) cp -f $(OPENSTACK_HOME_DIR)/etc/cyborg/api-paste.ini $(CYBORG_CONF_DIR)/api-paste.ini
+	$(Q)chroot $(ROOTDIR) cp -f $(OPENSTACK_HOME_DIR)/etc/cyborg/policy.yaml $(CYBORG_CONF_DIR)/policy.yaml
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/cyborg/cyborg_sudoers ./etc/sudoers.d/
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/cyborg/cyborg.conf.def .$(CYBORG_CONF_DIR)
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/cyborg/cyborg-api-uwsgi.ini.in .$(CYBORG_CONF_DIR)

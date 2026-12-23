@@ -104,8 +104,8 @@ rootfs_install::
 	$(Q)[ -z "$$(find $(ROOTDIR)/usr/share/virtio-win -iname '*smbus*' -o -iname '*.iso')" ] || \
 		{ echo "virtio-win: smbus or an ISO left in $(ROOTDIR)/usr/share/virtio-win" ; exit 1 ; }
 
-NOVA_SRCDIR := $(ROOTDIR)$(NEXT_OPENSTACK_HOME_DIR)/lib/python$(NEXT_PYTHON_VER)/site-packages/nova
-NOVA_PATCHDIR := $(COREDIR)/nova/$(NEXT_OPENSTACK_RELEASE)_patch
+NOVA_SRCDIR := $(ROOTDIR)$(OPENSTACK_HOME_DIR)/lib/python$(PYTHON_VER)/site-packages/nova
+NOVA_PATCHDIR := $(COREDIR)/nova/$(OPENSTACK_RELEASE)_patch
 
 # nova and placement run out of the gazpacho venv, not the epoxy one they shared with
 # the 2025.1 services still there -- the same shape as their caracal (#627) and epoxy
@@ -141,8 +141,8 @@ NOVA_PATCHDIR := $(COREDIR)/nova/$(NEXT_OPENSTACK_RELEASE)_patch
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)chroot $(ROOTDIR) bash -c "source $(NEXT_OPENSTACK_HOME_DIR)/bin/activate && \
-		$(NEXT_OPENSTACK_PIP_INSTALL) -c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+	$(Q)chroot $(ROOTDIR) bash -c "source $(OPENSTACK_HOME_DIR)/bin/activate && \
+		$(OPENSTACK_PIP_INSTALL) -c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 			nova==33.1.0 \
 			openstack-placement==15.0.0 \
 			osprofiler \
@@ -155,20 +155,20 @@ rootfs_install::
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
 	$(Q)# Link Nova binaries
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/nova-compute /usr/bin/nova-compute
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/nova-conductor /usr/bin/nova-conductor
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/nova-manage /usr/bin/nova-manage
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/nova-novncproxy /usr/bin/nova-novncproxy
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/nova-policy /usr/bin/nova-policy
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/nova-rootwrap /usr/bin/nova-rootwrap
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/nova-rootwrap-daemon /usr/bin/nova-rootwrap-daemon
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/nova-scheduler /usr/bin/nova-scheduler
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/nova-serialproxy /usr/bin/nova-serialproxy
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/nova-spicehtml5proxy /usr/bin/nova-spicehtml5proxy
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/nova-status /usr/bin/nova-status
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/nova-compute /usr/bin/nova-compute
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/nova-conductor /usr/bin/nova-conductor
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/nova-manage /usr/bin/nova-manage
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/nova-novncproxy /usr/bin/nova-novncproxy
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/nova-policy /usr/bin/nova-policy
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/nova-rootwrap /usr/bin/nova-rootwrap
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/nova-rootwrap-daemon /usr/bin/nova-rootwrap-daemon
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/nova-scheduler /usr/bin/nova-scheduler
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/nova-serialproxy /usr/bin/nova-serialproxy
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/nova-spicehtml5proxy /usr/bin/nova-spicehtml5proxy
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/nova-status /usr/bin/nova-status
 	$(Q)# Link Placement binaries (since they were removed from RPMs)
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/placement-manage /usr/bin/placement-manage
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/placement-status /usr/bin/placement-status
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/placement-manage /usr/bin/placement-manage
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/placement-status /usr/bin/placement-status
 
 # The clients, next to the openstack cli
 #
@@ -180,15 +180,15 @@ rootfs_install::
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)chroot $(ROOTDIR) bash -c "source $(NEXT_OPENSTACK_HOME_DIR)/bin/activate && \
-		$(NEXT_OPENSTACK_PIP_INSTALL) -c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+	$(Q)chroot $(ROOTDIR) bash -c "source $(OPENSTACK_HOME_DIR)/bin/activate && \
+		$(OPENSTACK_PIP_INSTALL) -c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 			python-novaclient \
 			python-cinderclient \
 			python-glanceclient \
 			python-neutronclient"
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/nova /usr/bin/nova
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/nova /usr/bin/nova
 	$(Q)# Tab completion for the nova cli. The python3-novaclient rpm installed
 	$(Q)# tools/nova.bash_completion, which the wheel does not carry (#1611). This is
 	$(Q)# 18.9.0's copy with one change, the 2>/dev/null cinder's copy already has, so
@@ -212,8 +212,8 @@ rootfs_install::
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)chroot $(ROOTDIR) $(NEXT_OPENSTACK_PIP_INSTALL) \
-		-c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+	$(Q)chroot $(ROOTDIR) $(OPENSTACK_PIP_INSTALL) \
+		-c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 		osc-placement
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
@@ -239,7 +239,7 @@ rootfs_install::
 #
 # nova names oslo.privsep in the gazpacho pip install above, and that one is its own:
 # config_nova.cpp pins four helper_command values at
-# $(NEXT_OPENSTACK_HOME_DIR)/bin/privsep-helper, since the epoxy venv holds no nova any
+# $(OPENSTACK_HOME_DIR)/bin/privsep-helper, since the epoxy venv holds no nova any
 # more.
 # Naming it rather than leaving it transitive is the same reasoning that names
 # python-designateclient in core/designate/designate.mk: a dependency nothing asks for
@@ -300,8 +300,8 @@ rootfs_install::
 	$(Q)# carries a second copy that only moves when someone remembers to re-copy it.
 	$(Q)# Unlike glance's, nova's rootwrap.conf never narrowed exec_dirs -- it was the
 	$(Q)# upstream default verbatim.
-	$(Q)chroot $(ROOTDIR) install -p -D -m 640 $(NEXT_OPENSTACK_HOME_DIR)/etc/nova/api-paste.ini /etc/nova/api-paste.ini
-	$(Q)chroot $(ROOTDIR) install -p -D -m 640 $(NEXT_OPENSTACK_HOME_DIR)/etc/nova/rootwrap.conf /etc/nova/rootwrap.conf
+	$(Q)chroot $(ROOTDIR) install -p -D -m 640 $(OPENSTACK_HOME_DIR)/etc/nova/api-paste.ini /etc/nova/api-paste.ini
+	$(Q)chroot $(ROOTDIR) install -p -D -m 640 $(OPENSTACK_HOME_DIR)/etc/nova/rootwrap.conf /etc/nova/rootwrap.conf
 	$(Q)chroot $(ROOTDIR) install -p -D -m 640 /tmp/nova/policy.json /etc/nova/policy.json
 	$(Q)chroot $(ROOTDIR) install -p -D -m 640 /tmp/nova/nova-api-uwsgi.ini.in /etc/nova/nova-api-uwsgi.ini.in
 	$(Q)chroot $(ROOTDIR) install -p -D -m 640 /tmp/nova/nova-metadata-uwsgi.ini.in /etc/nova/nova-metadata-uwsgi.ini.in
@@ -329,7 +329,7 @@ rootfs_install::
 	$(Q)# install rootwrap filters
 	$(Q)chroot $(ROOTDIR) install -d -m 755 /usr/share/nova/rootwrap
 	$(Q)# also the wheel's, through the etc/nova/rootwrap.d/* glob in data_files
-	$(Q)chroot $(ROOTDIR) install -p -D -m 644 $(NEXT_OPENSTACK_HOME_DIR)/etc/nova/rootwrap.d/compute.filters /usr/share/nova/rootwrap/compute.filters
+	$(Q)chroot $(ROOTDIR) install -p -D -m 644 $(OPENSTACK_HOME_DIR)/etc/nova/rootwrap.d/compute.filters /usr/share/nova/rootwrap/compute.filters
 
 # adjust file ownerships and permissions
 rootfs_install::

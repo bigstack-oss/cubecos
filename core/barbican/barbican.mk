@@ -7,7 +7,7 @@ BARBICAN_CONFDIR := $(ROOTDIR)/etc/barbican
 # every other 2025.1 service. 22.0.0 is the 2026.1 release, and PyPI has no 22.0.x after it.
 # It cannot be bumped in place: 22.0.0 requires oslo.service[threading]>=4.2.0, and
 # os-epoxy-pip-upper-constraints.txt holds oslo.service at 4.1.2 for the services still
-# in the epoxy venv. So the service moves alone into $(NEXT_OPENSTACK_HOME_DIR), the same
+# in the epoxy venv. So the service moves alone into $(OPENSTACK_HOME_DIR), the same
 # shape as its epoxy hop (#658), one release on.
 #
 # PyKMIP: the kmip_secret_store plugin imports it unconditionally, oslo-config-generator
@@ -25,8 +25,8 @@ BARBICAN_CONFDIR := $(ROOTDIR)/etc/barbican
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)chroot $(ROOTDIR) bash -c "source $(NEXT_OPENSTACK_HOME_DIR)/bin/activate && \
-		$(NEXT_OPENSTACK_PIP_INSTALL) -c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+	$(Q)chroot $(ROOTDIR) bash -c "source $(OPENSTACK_HOME_DIR)/bin/activate && \
+		$(OPENSTACK_PIP_INSTALL) -c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 		barbican==22.0.0 \
 		python-keystoneclient \
 		gunicorn \
@@ -36,15 +36,15 @@ rootfs_install::
 		python-memcached"
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/barbican-db-manage /usr/bin/barbican-db-manage
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/barbican-manage /usr/bin/barbican-manage
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/barbican-retry /usr/bin/barbican-retry
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/barbican-status /usr/bin/barbican-status
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/pkcs11-kek-rewrap /usr/bin/pkcs11-kek-rewrap
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/pkcs11-key-generation /usr/bin/pkcs11-key-generation
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/barbican-wsgi-api /usr/bin/barbican-wsgi-api
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/barbican-worker /usr/bin/barbican-worker
-	$(Q)chroot $(ROOTDIR) ln -sf $(NEXT_OPENSTACK_HOME_DIR)/bin/barbican-keystone-listener /usr/bin/barbican-keystone-listener
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/barbican-db-manage /usr/bin/barbican-db-manage
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/barbican-manage /usr/bin/barbican-manage
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/barbican-retry /usr/bin/barbican-retry
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/barbican-status /usr/bin/barbican-status
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/pkcs11-kek-rewrap /usr/bin/pkcs11-kek-rewrap
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/pkcs11-key-generation /usr/bin/pkcs11-key-generation
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/barbican-wsgi-api /usr/bin/barbican-wsgi-api
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/barbican-worker /usr/bin/barbican-worker
+	$(Q)chroot $(ROOTDIR) ln -sf $(OPENSTACK_HOME_DIR)/bin/barbican-keystone-listener /usr/bin/barbican-keystone-listener
 
 # python-barbicanclient
 #
@@ -57,9 +57,9 @@ rootfs_install::
 #
 # #632 was the first caracal hop to hit that, and #636 ended that split by moving the cli.
 # The epoxy hop opened it again (#658), and #662 ended it the same way. The gazpacho hop
-# opened it once more -- the service went to $(NEXT_OPENSTACK_HOME_DIR) while the client
+# opened it once more -- the service went to $(OPENSTACK_HOME_DIR) while the client
 # stayed with the cli in $(OPENSTACK_HOME_DIR) -- and #2390 ended it by moving the cli
-# and the client to $(NEXT_OPENSTACK_HOME_DIR) as well. keystone, glance, cinder, nova and neutron never met it because
+# and the client to $(OPENSTACK_HOME_DIR) as well. keystone, glance, cinder, nova and neutron never met it because
 # `openstack identity|image|volume|server|network ...` are osc built-ins -- their clients
 # contribute no [openstack.cli.extension] at all. castellan and cinder both require
 # python-barbicanclient as well, so this line is a re-declaration in a fresh build; it is
@@ -68,8 +68,8 @@ rootfs_install::
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)chroot $(ROOTDIR) bash -c "source $(NEXT_OPENSTACK_HOME_DIR)/bin/activate && \
-		$(NEXT_OPENSTACK_PIP_INSTALL) -c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
+	$(Q)chroot $(ROOTDIR) bash -c "source $(OPENSTACK_HOME_DIR)/bin/activate && \
+		$(OPENSTACK_PIP_INSTALL) -c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 		python-barbicanclient"
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf

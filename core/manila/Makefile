@@ -9,8 +9,8 @@ include ../../build.mk
 #
 # NOTE: unlike every other openstack deliverable, manila-image-elements has no
 # release branches at all -- master is the only branch upstream publishes, so
-# there is no stable/2025.1 or unmaintained/2025.1 to clone and no such thing as
-# an "epoxy" manila service image; the qcow2 is named for the release it ships
+# there is no stable/2026.1 or unmaintained/2026.1 to clone and no such thing as
+# a "gazpacho" manila service image; the qcow2 is named for the release it ships
 # with, not for anything in it. The elements are release-independent: the
 # guest runs nfs-kernel-server and samba, not manila. Rebuilding is therefore a
 # base-OS refresh, which is the point -- see the commit that added this target.

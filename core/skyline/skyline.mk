@@ -10,9 +10,9 @@ SKYLINE_LOG_DIR := /var/log/skyline
 # of the epoxy one from #668 to #2389. gunicorn and alembic come from skyline-apiserver's
 # own requirements inside that venv, which is why ROOTFS_PIP_NC carries no gunicorn --
 # nothing else used the system copy.
-SKYLINE_VENV := $(NEXT_OPENSTACK_HOME_DIR)
+SKYLINE_VENV := $(OPENSTACK_HOME_DIR)
 SKYLINE_PIP := $(SKYLINE_VENV)/bin/pip
-SKYLINE_PIP_C := -c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT)
+SKYLINE_PIP_C := -c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT)
 
 # https://releases.openstack.org/gazpacho/index.html#gazpacho-skyline-apiserver -- 8.0.1
 # is the newest 2026.1 release. It is upstream's release, as 6.0.1 was for epoxy, not the
@@ -51,7 +51,7 @@ SKYLINE_APISERVER_VER := 8.0.1
 # Reviewable unified diffs against the sdist, <rel>.patch beside a pristine <rel>.orig.
 # They are applied to a freshly unpacked tree on every build, so --forward never sees
 # an already-patched file.
-SKYLINE_PATCHDIR := $(COREDIR)/skyline/$(NEXT_OPENSTACK_RELEASE)_patch
+SKYLINE_PATCHDIR := $(COREDIR)/skyline/$(OPENSTACK_RELEASE)_patch
 
 # skyline user/group/directory
 rootfs_install::
@@ -69,9 +69,8 @@ heavyfs_install::
 # at build time, so the patched python-jose floor is what pip resolves against, pip check
 # stays clean, and the sbom sees the python-jose that is actually installed.
 rootfs_install::
-	$(Q)# only this venv is cleared, for a re-run. An RC build starts from its release's
-	$(Q)# published full build, whose skyline is the epoxy venv's; that copy is left
-	$(Q)# where it is, unused, and goes with the epoxy venv itself.
+	$(Q)# only this venv is cleared: a re-run, or an RC build on a published full build
+	$(Q)# of this release, finds skyline here and nowhere else.
 	$(Q)chroot $(ROOTDIR) $(SKYLINE_PIP) uninstall -y skyline-apiserver
 	$(Q)chroot $(ROOTDIR) $(SKYLINE_PIP) cache remove skyline-apiserver
 	$(Q)chroot $(ROOTDIR) $(SKYLINE_PIP) download --no-deps --no-binary :all: \
