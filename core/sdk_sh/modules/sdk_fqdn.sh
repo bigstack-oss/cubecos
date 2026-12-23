@@ -225,6 +225,8 @@ fqdn_cert_files()
     for f in "$dir"/* ; do
         [ -f "$f" ] || continue
         head -c 65536 "$f" | od -An -tx1 -v | grep -q ' 00' && continue
+        # a traditional-format encrypted key keeps its RSA/EC header and adds a Proc-Type line
+        [ "$kind" = key ] && head -c 65536 "$f" | grep -q '^Proc-Type: 4,ENCRYPTED' && continue
         head -c 65536 "$f" | grep -qE -- "$header" && printf "%s\n" "${f##*/}"
     done
     return 0

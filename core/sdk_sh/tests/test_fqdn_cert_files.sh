@@ -31,6 +31,8 @@ mkdir -p "$S"
 
 cert() { printf -- '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n' ; }
 key() { printf -- '-----BEGIN %sPRIVATE KEY-----\nMIIE\n-----END %sPRIVATE KEY-----\n' "$1" "$1" ; }
+# an encrypted key in the traditional format: the RSA/EC header stays, a Proc-Type line marks it
+enc_key() { printf -- '-----BEGIN %sPRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-256-CBC,0123456789ABCDEF0123456789ABCDEF\n\nMIIE\n-----END %sPRIVATE KEY-----\n' "$1" "$1" ; }
 
 # what the install reads
 cert > "$S/leaf.pem"
@@ -46,6 +48,9 @@ key "EC " > "$S/ec.key"
 
 # what it cannot read, or what is not a certificate at all
 key "ENCRYPTED " > "$S/encrypted.key"
+enc_key "RSA " > "$S/legacy-rsa-enc.key"
+enc_key "EC " > "$S/legacy-ec-enc.key"
+{ cert ; enc_key "RSA " ; } > "$S/both-enc.pem"     # its certificate is still readable
 printf '\x30\x82\x01\x0a\x02\x82\x01\x01\x00\xc0' > "$S/der.cer"
 { printf 'PK\003\004\024\000\000\000' ; cert ; } > "$S/CUBE_3.3.0_unconfigured.snapshot"
 { printf 'leaf.pem\000\000\000\000\n' ; cert ; } > "$S/certs.tar"
@@ -61,7 +66,7 @@ lines() { tr '\n' ' ' | sed 's/ $//' ; }
 
 OUT=$(fqdn_cert_files "$S" certificate) ; RC=$?
 chk "certificate rc" "$RC" 0
-chk "certificate list" "$(lines <<< "$OUT")" "SERVER.CER both.pem chain.crt from-pfx.pem leaf.pem link.pem my cert.pem server"
+chk "certificate list" "$(lines <<< "$OUT")" "SERVER.CER both-enc.pem both.pem chain.crt from-pfx.pem leaf.pem link.pem my cert.pem server"
 
 OUT=$(fqdn_cert_files "$S" key) ; RC=$?
 chk "key rc" "$RC" 0
