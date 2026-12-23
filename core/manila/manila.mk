@@ -24,8 +24,8 @@
 # manila-ui is the other consumer: it declares
 # `Requires-Dist: python-manilaclient >=2.7.0` and imports it in four modules,
 # manila_ui/api/manila.py and manila_ui/exceptions.py among them. It moved to caracal
-# with horizon in #636, to epoxy with it in #662, and goes to gazpacho with it in
-# #2388, keeping a copy of the client in whichever venv horizon is in.
+# with horizon in #636, to epoxy with it in #662, and to gazpacho with it in #2388,
+# keeping a copy of the client in whichever venv horizon is in.
 #
 # openstack-manila-ui is replaced by the manila-ui wheel installed further down --
 # see the note above it.
@@ -59,12 +59,13 @@ MANILA_SRCDIR := $(ROOTDIR)$(NEXT_OPENSTACK_HOME_DIR)/lib/python$(NEXT_PYTHON_VE
 MANILA_PATCHDIR := $(COREDIR)/manila/$(NEXT_OPENSTACK_RELEASE)_patch
 
 # manila-ui follows horizon, not the manila service: it installs next to horizon
-# because that is where collectstatic collects panels from. #662 moved horizon into
-# the epoxy venv, so this moved with it. 13.0.0 is the epoxy release, and the only one
-# of the series -- https://releases.openstack.org/epoxy/index.html#epoxy-manila-ui.
+# because that is where collectstatic collects panels from. #2388 moved horizon into
+# the gazpacho venv, so this moved with it. 15.0.0 is the gazpacho release, and the
+# only one of the series --
+# https://releases.openstack.org/gazpacho/index.html#gazpacho-manila-ui.
 # Horizon plugins are not in the upper-constraints (that file only covers libraries),
 # so the pin is explicit.
-MANILA_UI_VER := 13.0.0
+MANILA_UI_VER := 15.0.0
 
 # install manila into the gazpacho venv
 #
@@ -135,10 +136,8 @@ rootfs_install::
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)# --no-build-isolation because this pulls horizon; see core/heavyfs/Makefile.
-	$(Q)chroot $(ROOTDIR) $(OPENSTACK_PIP_INSTALL) \
-		-c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
-		--no-build-isolation \
+	$(Q)chroot $(ROOTDIR) $(NEXT_OPENSTACK_PIP_INSTALL) \
+		-c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 		manila-ui==$(MANILA_UI_VER)
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf

@@ -1,4 +1,4 @@
-#!/opt/openstack-epoxy/bin/python
+#!/opt/openstack-gazpacho/bin/python
 import os
 import sys
 

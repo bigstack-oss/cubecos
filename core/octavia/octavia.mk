@@ -58,13 +58,13 @@ OCTAVIA_PATCHDIR := $(COREDIR)/octavia/$(NEXT_OPENSTACK_RELEASE)_patch/octavia
 OCTAVIA_VER := 18.0.1
 
 # octavia-dashboard follows horizon, not the octavia service: it installs next to
-# horizon because that is where collectstatic collects panels from. #662 moved horizon
-# into the epoxy venv, so this moved with it. 15.0.1 is the newest epoxy release --
-# https://releases.openstack.org/epoxy/index.html#epoxy-octavia-dashboard. It talks
-# to the API over HTTP and imports nothing from octavia, which is why it could stay a
-# release behind the service while horizon did. Horizon plugins are not in the
+# horizon because that is where collectstatic collects panels from. #2388 moved horizon
+# into the gazpacho venv, so this moved with it. 17.0.0 is the newest gazpacho release --
+# https://releases.openstack.org/gazpacho/index.html#gazpacho-octavia-dashboard. It
+# talks to the API over HTTP and imports nothing from octavia, which is why it could
+# stay a release behind the service while horizon did. Horizon plugins are not in the
 # upper-constraints (that file only covers libraries), so the pin is explicit.
-OCTAVIA_DASHBOARD_VER := 15.0.1
+OCTAVIA_DASHBOARD_VER := 17.0.0
 
 # install octavia into the gazpacho venv
 #
@@ -215,10 +215,8 @@ rootfs_install::
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)# --no-build-isolation because this pulls horizon; see core/heavyfs/Makefile.
-	$(Q)chroot $(ROOTDIR) $(OPENSTACK_PIP_INSTALL) \
-		-c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
-		--no-build-isolation \
+	$(Q)chroot $(ROOTDIR) $(NEXT_OPENSTACK_PIP_INSTALL) \
+		-c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 		octavia-dashboard==$(OCTAVIA_DASHBOARD_VER)
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf

@@ -76,15 +76,15 @@ ISC_BIND_ROOT := /opt/isc/isc-bind/root
 NAMED_CONF_FILES := /etc/named*
 NAMED_APP_DIR := /var/named
 
-# https://releases.openstack.org/epoxy/index.html#epoxy-designate-dashboard -- 20.0.1
-# is the newest 2025.1 release.
+# https://releases.openstack.org/gazpacho/index.html#gazpacho-designate-dashboard --
+# 22.0.0 is the newest 2026.1 release.
 # Horizon plugins are not in the upper-constraints (that file only covers libraries),
 # so the pin is explicit. This was a $(OPS_GITHUB_BRANCH_02) clone until #636, which
 # turned it into a number when the panel followed horizon into the caracal venv; #662
-# took it on to epoxy with horizon. The panel follows horizon, not designate, and talks
-# to the service only through its REST API, which is why it could stay a release
-# behind the service while horizon did.
-DESIGNATE_DASHBOARD_VER := 20.0.1
+# took it on to epoxy with horizon and #2388 to gazpacho. The panel follows horizon,
+# not designate, and talks to the service only through its REST API, which is why it
+# could stay a release behind the service while horizon did.
+DESIGNATE_DASHBOARD_VER := 22.0.0
 
 DESIGNATE_CONF_DIR := /etc/designate
 DESIGNATE_APP_DIR := /var/lib/designate
@@ -156,18 +156,16 @@ rootfs_install::
 #
 # designate-dashboard is a horizon plugin: core/horizon/horizon.mk copies its enabled
 # panels out of $(HORIZON_VENV_SP), which is the site-packages of whichever venv
-# horizon runs in, so the dashboard goes where horizon goes. #662 took horizon to
-# epoxy, so the panel is an epoxy-venv install now.
+# horizon runs in, so the dashboard goes where horizon goes. #2388 took horizon to
+# gazpacho, so the panel is a gazpacho-venv install now.
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
 	$(Q)chroot $(ROOTDIR) $(NEXT_OPENSTACK_PIP_INSTALL) \
 		-c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 		python-designateclient
-	$(Q)# --no-build-isolation because this pulls horizon; see core/heavyfs/Makefile.
-	$(Q)chroot $(ROOTDIR) $(OPENSTACK_PIP_INSTALL) \
-		-c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
-		--no-build-isolation \
+	$(Q)chroot $(ROOTDIR) $(NEXT_OPENSTACK_PIP_INSTALL) \
+		-c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 		designate-dashboard==$(DESIGNATE_DASHBOARD_VER)
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf

@@ -49,15 +49,15 @@ HEAT_CONFDIR := $(ROOTDIR)/etc/heat
 HEAT_VER := 26.0.2
 
 # heat-dashboard follows horizon, not the heat service: it installs next to horizon
-# because that is where collectstatic collects panels from. #662 moved horizon into
-# the epoxy venv, so this moved with it. 13.0.0 is the epoxy release, and the only one
-# of the series -- https://releases.openstack.org/epoxy/index.html#epoxy-heat-dashboard.
+# because that is where collectstatic collects panels from. #2388 moved horizon into
+# the gazpacho venv, so this moved with it. 15.0.0 is the gazpacho release, and the
+# only one of the series --
+# https://releases.openstack.org/gazpacho/index.html#gazpacho-heat-dashboard.
 # heat-dashboard talks to the API over HTTP through heatclient and imports nothing
 # from heat, which is why it could stay a release behind the service while horizon
-# did; it cannot stay behind horizon, since 13.0.0 requires horizon>=25.0.0. Horizon
-# plugins are not in the upper-constraints (that file only covers libraries), so the
-# pin is explicit.
-HEAT_DASHBOARD_VER := 13.0.0
+# did. Horizon plugins are not in the upper-constraints (that file only covers
+# libraries), so the pin is explicit.
+HEAT_DASHBOARD_VER := 15.0.0
 
 # install heat into the gazpacho venv
 #
@@ -216,10 +216,8 @@ rootfs_install::
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
-	$(Q)# --no-build-isolation because this pulls horizon; see core/heavyfs/Makefile.
-	$(Q)chroot $(ROOTDIR) $(OPENSTACK_PIP_INSTALL) \
-		-c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
-		--no-build-isolation \
+	$(Q)chroot $(ROOTDIR) $(NEXT_OPENSTACK_PIP_INSTALL) \
+		-c $(NEXT_OPENSTACK_INSTALLED_PIP_CONSTRAINT) \
 		heat-dashboard==$(HEAT_DASHBOARD_VER)
 	$(Q)# clean up dns configurations after downloading packages
 	$(Q)rm -f $(ROOTDIR)/etc/resolv.conf

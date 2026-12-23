@@ -14,7 +14,8 @@
   .caret {
     border: 0;
     font-family: $icon-font-name-fa;
-    font-weight: normal;
+    // the caret (\f107, angle-down) is in Font Awesome 6's solid face only
+    font-weight: 900;
     height: $font-size-base - 3;
     margin-top: 0;
     opacity: 1;
