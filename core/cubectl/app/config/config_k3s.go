@@ -816,13 +816,18 @@ func k3sMinor(v string) (int, bool) {
 
 // k3sPickBinary returns the k3s binary a server installs. Outside a migration it is the
 // release this image runs. At a migration it is the next minor up from <recorded>, the version
-// the server last ran, among the <ladder> releases, or the final release past the last of
-// them: k3s upgrades one minor at a time, and k3s_upgrade_ladder (sdk_k3s.sh) takes the rest
-// of the way. A record that does not parse counts as k3sShippedVersion.
-func k3sPickBinary(migration bool, recorded string, ladder []string) string {
-	final := k3sDataDir + K3sBin
+// the server last ran, among the <ladder> releases, or the final release, <final>, past the
+// last of them: k3s upgrades one minor at a time, and k3s_upgrade_ladder (sdk_k3s.sh) takes the
+// rest of the way. A record that does not parse counts as k3sShippedVersion.
+//
+// It refuses a pick more than one minor above <recorded>, which would skip a minor: the image
+// ships no release in between. The firmware update's precheck (k3s/upgrade-precheck.sh) refuses
+// to stage such an image in the first place; this stops a server that got past it before its
+// binary is replaced.
+func k3sPickBinary(migration bool, recorded string, ladder []string, final string) (string, error) {
+	finalBin := k3sDataDir + K3sBin
 	if !migration {
-		return final
+		return finalBin, nil
 	}
 
 	from, ok := k3sMinor(recorded)
@@ -830,13 +835,22 @@ func k3sPickBinary(migration bool, recorded string, ladder []string) string {
 		from, _ = k3sMinor(k3sShippedVersion)
 	}
 
-	pick, pickMinor := final, 0
+	pick, pickMinor := finalBin, 0
 	for _, v := range ladder {
 		if m, ok := k3sMinor(v); ok && m > from && (pickMinor == 0 || m < pickMinor) {
 			pick, pickMinor = k3sLadderDir+v+"/"+K3sBin, m
 		}
 	}
-	return pick
+	if pickMinor == 0 {
+		if pickMinor, ok = k3sMinor(final); !ok {
+			return "", errors.Errorf("k3s: cannot read the version of %s", finalBin)
+		}
+	}
+	if pickMinor > from+1 {
+		return "", errors.Errorf("k3s: this server last ran v1.%d, and the image ships no v1.%d to step to "+
+			"before v1.%d: k3s upgrades one minor version at a time", from, from+1, pickMinor)
+	}
+	return pick, nil
 }
 
 func k3sLadderVersions() []string {
@@ -930,7 +944,14 @@ func commitK3s() error {
 	etcdExists := err == nil
 	migration := isMigration()
 	if !etcdExists || commitOpts.force || migration || !k3sIsInstalled() {
-		bin := k3sPickBinary(migration && etcdExists, k3sRecordedVersion(), k3sLadderVersions())
+		final := ""
+		if migration && etcdExists {
+			final = k3sBinVersion(k3sDataDir + K3sBin)
+		}
+		bin, err := k3sPickBinary(migration && etcdExists, k3sRecordedVersion(), k3sLadderVersions(), final)
+		if err != nil {
+			return errors.WithStack(err)
+		}
 		zap.L().Info("K3s binary", zap.String("path", bin))
 		util.ExecCmd("cp", "-f", bin, k3sBinPath)
 
