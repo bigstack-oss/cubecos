@@ -20,7 +20,7 @@
 # Read by core/k3s/build/fetch-or-build.sh to find a cached binary, and by triangle's
 # cube_publish_artifacts job to upload them, so both sides agree on the path.
 #
-#   ./cache-key.sh                  -> v1.32.13+k3s1-0123456789ab              (VERSION)
+#   ./cache-key.sh                  -> v1.35.12+k3s1-0123456789ab              (VERSION)
 #   ./cache-key.sh v1.27.16+k3s1    -> v1.27.16+k3s1-0123456789ab              (a ladder release)
 #   ./cache-key.sh --list           -> one "<key> <path>" line per binary the build makes, the
 #                                      path relative to core/k3s: "... k3s", "... ladder/<v>/k3s"
