@@ -1,3 +1,12 @@
+# Refuse to stage while a k3s server runs a release this image cannot step k3s up from: it would
+# skip a minor version at its migration boot. Before anything below touches the node; the stage
+# fails, and a rolling update reboots no node. logger, because the roll drops the staging output.
+if [ -f /etc/rancher/k3s/k3s.yaml ] && ! out=$(sh $ROOTDIR/opt/k3s/upgrade-precheck.sh $ROOTDIR/opt/k3s) ; then
+    logger -t cube-update "$out"
+    echo "$out" >&2
+    exit 1
+fi
+
 CURRENT_VERSION=$(/bin/grep 'sys.product.version' /etc/settings.sys | /usr/bin/awk '{print $NF}')
 FIRST_CTRLHOST=$(cubectl node list | head -n1 | awk -F"," '{print $1}')
 

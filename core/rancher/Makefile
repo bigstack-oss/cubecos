@@ -3,7 +3,7 @@
 include ../../build.mk
 include $(SRCDIR)/rancher.mk
 
-APP_VERSION := 2.11.19
+APP_VERSION := 2.16.0
 
 # Optional registry holding a prebuilt copy of this version's server and agent images and the
 # server chart, as "<host>/<repo>". EMPTY BY DEFAULT: unset, the images are built from upstream
@@ -17,34 +17,40 @@ APP_VERSION := 2.11.19
 # the jail container is recreated each time and podman's storage goes with it -- for a version
 # that only moves on a deliberate bump. See cubecos#1350.
 RANCHER_CACHE ?=
-CLI_VERSION := 2.11.19
+CLI_VERSION := 2.16.1
+CLI_TGZ     := rancher-linux-amd64-v$(CLI_VERSION).tar.gz
+CLI_SHA256  := 9f7a8004a34afce78f474014f77cb42fdb6db45543b59c062d430e8c64b6291e
 
-CLI_REPO    := https://github.com/rancher/cli.git
-CLI_SRC_DIR := rancher-cli-source
-
-IMG_LIST := $(shell cat $(SRCDIR)/images.txt)
-ifeq ($(FULL),true)
-	IMG_LIST += $(shell cat $(SRCDIR)/rancher-images.txt)
-endif
+IMG_LIST := $(shell cat $(SRCDIR)/images.txt $(SRCDIR)/ladder-images.txt)
 
 CLI_BIN := rancher
 CHART   := rancher-$(APP_VERSION).tgz
 
-$(CLI_SRC_DIR):
-	$(call RUN_CMD_TIMED,git clone -b v$(CLI_VERSION) $(CLI_REPO) $(CLI_SRC_DIR),"  CLONE   rancher-cli")
+# Releases an in-place upgrade steps rancher through, one per minor, on its way from 2.11, what
+# the last CubeCOS release ran, to APP_VERSION: rancher upgrades one minor version at a time, and
+# k3s_upgrade_ladder (sdk_k3s.sh) moves it with k3s. rancher.mk installs each chart as
+# $(RANCHER_DIR)/ladder/<version>/rancher-<version>.tgz, and that directory is the list the
+# upgrade reads. Each one's images, its server and agent as build-image makes them and the
+# images its charts deploy, are in ladder-images.txt and go into the registry with the rest:
+# the upgrade can hold at any of them, offline, for as long as downstream clusters take.
+#
+# Built like APP_VERSION, from RANCHER_CACHE when it holds the version and from source when not.
+LADDER_VERSIONS := 2.12.17 2.13.13 2.14.9 2.15.5
+LADDER_DIR      := ladder
 
-# Built from source only to clear scanner findings (cubecos#978). Raises x/net and x/text past
-# the Go 2026-10 security release's fixes; return to upstream's release tarball once one for a
-# CLI line that matches the server is built with go >= 1.27.2 and x/net >= 0.62.0 (v2.15.2 is
-# go1.26.6, x/net 0.58.0).
-$(CLI_BIN): $(CLI_SRC_DIR)
-	$(call RUN_CMD_TIMED,cd $(CLI_SRC_DIR) && go get golang.org/x/net@v0.62.0 golang.org/x/text@v0.43.0 && go mod tidy,"  UPDATE  rancher-cli")
-	$(call RUN_CMD_TIMED,cd $(CLI_SRC_DIR) && \
-		CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
-		go build \
-		-ldflags="-s -w -X main.VERSION=v$(CLI_VERSION) -extldflags '-static'" \
-		-o ../$(CLI_BIN) ., \
-		"  BUILD   rancher-cli")
+# Upstream's release binary, a GitHub release asset mirrored for the build network like the
+# others ($(GITHUB_DL_BASE)). It was built from source to clear scanner findings (cubecos#978)
+# while no release for the server's line had the Go 2026-10 security release's fixes; v2.16.1
+# is built with go1.27.5, x/net 0.64.0 and x/text 0.44.0, newer than that source build gave.
+$(CLI_TGZ):
+	$(Q)wget -q $(GITHUB_DL_BASE)/rancher/cli/releases/download/v$(CLI_VERSION)/$(CLI_TGZ) -O $@.part
+	$(Q)echo "$(CLI_SHA256)  $@.part" | sha256sum -c - >/dev/null
+	$(Q)mv $@.part $@
+
+$(CLI_BIN): $(CLI_TGZ)
+	$(Q)tar xzf $(CLI_TGZ) --strip-components=2 ./rancher-v$(CLI_VERSION)/rancher
+	$(Q)[ "$$(./$(CLI_BIN) --version)" = "rancher version v$(CLI_VERSION)" ] || { echo "rancher-cli: $(CLI_TGZ) holds no v$(CLI_VERSION)" >&2; rm -f $@; exit 1; }
+	$(Q)touch $@
 
 # One source build emits both the chart and the upstream server image; see
 # build/build-from-source.sh for why neither is pulled prebuilt any more.
@@ -54,14 +60,40 @@ $(CHART):
 		RANCHER_CACHE=$(RANCHER_CACHE) sh $(SRCDIR)/build/fetch-or-build.sh v$(APP_VERSION) $(CURDIR) \
 		,"  RANCHER server image + chart")
 
-.PHONY: build-image
-build-image: $(CHART)
+$(LADDER_DIR):
+	$(Q)rm -rf $@.tmp
 	$(call RUN_CMD_TIMED, \
-		podman image inspect localhost/bigstack/rancher:v$(APP_VERSION) >/dev/null || SRCDIR=$(SRCDIR) sh -x $(SRCDIR)/build/buildah-image.sh v$(APP_VERSION) \
-		,"  BUILD   rancher image")
+		for v in $(LADDER_VERSIONS); do \
+			mkdir -p $@.tmp/$$v && \
+			RANCHER_CACHE=$(RANCHER_CACHE) sh $(SRCDIR)/build/fetch-or-build.sh v$$v $(CURDIR)/$@.tmp/$$v && \
+			[ -f $@.tmp/$$v/rancher-$$v.tgz ] || exit 1; \
+		done \
+		,"  RANCHER ladder server images + charts")
+	$(Q)mv $@.tmp $@
 
-# images.txt lists the server and agent images build-image produces, and the registry
-# stage runs this before the rancher subdir builds, so it must build them itself (as
+# From 2.16 the server image bundles no chart catalog: the chart's init container copies them
+# out of a separate image its values name (assetsImage), and Rancher hands the same image to
+# downstream agents, so it goes into the registry with the server's. build/build-assets.sh makes
+# it from upstream's with the partner catalog emptied, as build-from-source.sh empties it inside
+# older server images, or restores it from RANCHER_CACHE. A chart that names none needs none.
+.PHONY: assets-image
+assets-image: $(CHART)
+	$(call RUN_CMD_TIMED, \
+		tag=$$(tar xzOf $(CHART) rancher/values.yaml | awk '/^assetsImage:/ {a = 1} a && $$1 == "tag:" {print $$2; exit}'); \
+		[ -z "$$tag" ] || RANCHER_CACHE=$(RANCHER_CACHE) sh $(SRCDIR)/build/build-assets.sh $$tag \
+		,"  BUILD   rancher assets image")
+
+.PHONY: build-image
+build-image: $(CHART) $(LADDER_DIR) assets-image
+	$(call RUN_CMD_TIMED, \
+		for v in $(APP_VERSION) $(LADDER_VERSIONS); do \
+			podman image inspect localhost/bigstack/rancher:v$$v >/dev/null || \
+				SRCDIR=$(SRCDIR) sh -x $(SRCDIR)/build/buildah-image.sh v$$v || exit 1; \
+		done \
+		,"  BUILD   rancher images")
+
+# images.txt and ladder-images.txt list the server and agent images build-image produces, and
+# the registry stage runs this before the rancher subdir builds, so it must build them itself (as
 # k3s's copy-image does). RUN_CMD_TIMED runs the body as an if-condition, where set -e
 # is off, so each failure has to be carried to the exit status explicitly.
 # The agent belongs in the OS image, not only in the extpack: Rancher runs its daily
@@ -73,10 +105,11 @@ copy-image: build-image
 		for dir in $(SUBDIRS); do make copy-image -C $$dir/ || exit 1; done \
 		,"  COPY    rancher image")
 
-install: $(CLI_BIN) $(CHART)
+install: $(CLI_BIN) $(CHART) $(LADDER_DIR)
 	$(Q)cp -f $(CLI_BIN) /usr/local/bin/
 	$(Q)mkdir -p $(RANCHER_DIR)
 	$(Q)cp -f $(CHART) $(SRCDIR)/chart-values.yaml $(RANCHER_DIR)/
+	$(Q)rm -rf $(RANCHER_DIR)/$(LADDER_DIR) && cp -r $(LADDER_DIR) $(RANCHER_DIR)/
 
 test:: install
 ifeq ($(DEP),1)
@@ -95,11 +128,13 @@ endif
 
 clean:: testclean
 	$(Q)rm -f /usr/local/bin/$(CLI_BIN)
-	$(Q)podman image rm -f localhost/bigstack/rancher:v$(APP_VERSION) 2>/dev/null || true
-	$(Q)podman image rm -f localhost/bigstack/rancher-upstream:v$(APP_VERSION) 2>/dev/null || true
+	$(Q)for v in $(APP_VERSION) $(LADDER_VERSIONS); do \
+		podman image rm -f localhost/bigstack/rancher:v$$v localhost/bigstack/rancher-upstream:v$$v 2>/dev/null || true; \
+	done
+	$(Q)podman images -q localhost/rancher/rancher-assets | xargs -r podman image rm -f 2>/dev/null || true
 
-BUILD += $(CLI_BIN) $(CHART)
-BUILDCLEAN += $(CLI_BIN) $(CLI_SRC_DIR) $(CHART) $(RANCHER_DIR)
+BUILD += $(CLI_BIN) $(CHART) $(LADDER_DIR)
+BUILDCLEAN += $(CLI_BIN) $(CLI_TGZ) $(CHART) $(LADDER_DIR) $(RANCHER_DIR)
 
 SUBDIRS += cpo
 

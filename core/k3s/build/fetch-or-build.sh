@@ -6,15 +6,16 @@
 # source -- see the `|| $(MAKE) k3s-from-source` in core/k3s/Makefile. Nothing here is fatal: an
 # unset, unreachable or incomplete cache just means the build does what it always did.
 #
-# Why bother: the dapper build ("BUILD k3s") took 4876 s -- 81 min -- in cubecos prod #750, the
-# single most expensive step in the build, and it reruns every time because the jail container is
-# recreated per build. The version only moves on a deliberate bump. It is also the most fragile
-# step: prod #146 failed inside it on an Alpine apk fetch (`gcc-14.2.0-r4: IO ERROR`), so not
-# running it at all is worth more than the 81 minutes. See cubecos#1350.
+# Why bother: the source build ("BUILD k3s") took 4876 s -- 81 min, through dapper then -- in
+# cubecos prod #750, the single most expensive step in the build, and it reruns every time because
+# the jail container is recreated per build. The version only moves on a deliberate bump. It is
+# also the most fragile step: prod #146 failed inside it on an Alpine apk fetch
+# (`gcc-14.2.0-r4: IO ERROR`), so not running it at all is worth more than the time it saves.
+# See cubecos#1350.
 #
 #   K3S_CACHE=<base-url> VERSION=v1.32.13+k3s1 OUT=/path/to/k3s ./fetch-or-build.sh
 #
-# Entries live under k3s/<key>, where the key from cache-key.sh covers the recipe and the dapper
+# Entries live under k3s/<key>, where the key from cache-key.sh covers the recipe and the Go
 # image as well as VERSION -- keyed by VERSION alone, a toolchain bump restored the old binary.
 # VERSION is either core/k3s/Makefile's VERSION or one of its LADDER_VERSIONS.
 # Populate it with the cube_publish_artifacts job in triangle, which asks cache-key.sh too.
