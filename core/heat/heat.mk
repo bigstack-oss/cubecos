@@ -61,10 +61,10 @@ HEAT_DASHBOARD_VER := 15.0.0
 
 # install heat into the gazpacho venv
 #
-# heat runs out of the gazpacho venv, not the epoxy one it shares with every other
+# heat runs out of the gazpacho venv, not the epoxy one it shared with every other
 # 2025.1 service: 26.0.2 resolves its oslo libraries against
 # os-gazpacho-pip-upper-constraints.txt, and installing that beside the epoxy services
-# would upgrade their dependency set under them. So it moves alone into
+# would have upgraded their dependency set under them. So it moved alone into
 # $(OPENSTACK_HOME_DIR), the same shape as its epoxy hop.
 #
 # Four packages have to be named because heat's requirements.txt asks for none of

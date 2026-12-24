@@ -324,11 +324,11 @@ UpdateCfg(std::string region, std::string domain, std::string userPass, std::str
         // and executes the entrypoint the client asks for -- so it has to follow
         // masakari-monitors across every venv boundary. It moved to the caracal venv
         // with #639, to the epoxy venv with #665 and to the gazpacho venv with #2384.
-        // Leaving it behind would not fail loudly: on a freshly built rootfs the epoxy
-        // venv holds no masakarimonitors and hostmonitor dies with
-        // FailedToDropPrivileges, and on a node upgraded in place the helper imports
-        // the 19.0.0 still sitting there and answers a 21.0.0 parent. Every service
-        // pins the helper of the venv it runs in, for the same reason.
+        // Leaving it behind would not have failed loudly: on a freshly built rootfs
+        // the epoxy venv held no masakarimonitors and hostmonitor would have died with
+        // FailedToDropPrivileges, and on a node upgraded in place the helper would
+        // have imported the 19.0.0 still sitting there and answered a 21.0.0 parent.
+        // Every service pins the helper of the venv it runs in, for the same reason.
         //
         // /etc/sudoers.d/masakari authorises exactly this path -- the two have to move
         // together, or privsep is refused by sudo instead of failing to import. A

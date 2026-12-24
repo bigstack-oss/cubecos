@@ -248,9 +248,9 @@ UpdateCfg(const std::string& domain, const std::string& userPass, const std::str
         // own code -- it imports cyborg and executes the entrypoint the client asks
         // for -- so it has to follow cyborg across every venv boundary. It moved to
         // the caracal venv with #633, to the epoxy venv with #659 and to the
-        // gazpacho venv with #2378. The epoxy helper stays installed for the
-        // services still in that venv, so a pin left behind would run a helper
-        // whose venv holds no cyborg, and the agent would die with
+        // gazpacho venv with #2378. The epoxy helper stayed installed for the
+        // services then in that venv, so a pin left behind would have run a helper
+        // whose venv held no cyborg, and the agent would have died with
         // FailedToDropPrivileges.
         //
         // /etc/sudoers.d/cyborg authorises exactly this path -- the two have to move

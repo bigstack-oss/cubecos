@@ -69,10 +69,10 @@ MANILA_UI_VER := 15.0.0
 
 # install manila into the gazpacho venv
 #
-# manila runs out of the gazpacho venv, not the epoxy one it shares with the 2025.1
-# services still there. It cannot be bumped in place: 22.x requires
-# oslo.service>=4.4.1, which os-epoxy-pip-upper-constraints.txt holds at 4.1.2 for
-# the services still on 2025.1. So the service moves alone into
+# manila runs out of the gazpacho venv, not the epoxy one it shared with the 2025.1
+# services then still there. It could not be bumped in place: 22.x requires
+# oslo.service>=4.4.1, which os-epoxy-pip-upper-constraints.txt held at 4.1.2 for
+# the services then on 2025.1. So the service moved alone into
 # $(OPENSTACK_HOME_DIR), the same shape as its caracal (#638) and epoxy (#664)
 # hops.
 #

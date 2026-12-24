@@ -9,11 +9,11 @@ CINDER_PATCHDIR := $(COREDIR)/cinder/$(OPENSTACK_RELEASE)_patch
 
 CINDER_CONFDIR := $(ROOTDIR)/etc/cinder
 
-# cinder runs out of the gazpacho venv, not the epoxy one it shares with the 2025.1
-# services still there. Resolved against os-gazpacho-pip-upper-constraints.txt,
+# cinder runs out of the gazpacho venv, not the epoxy one it shared with the 2025.1
+# services then still there. Resolved against os-gazpacho-pip-upper-constraints.txt,
 # cinder 28.1.0 takes os-brick 7.0.0, oslo.privsep 3.10.1 and tooz 8.1.0, which the
-# epoxy constraints hold at 6.11.1, 3.6.0 and 6.3.0 for the services still on 2025.1,
-# so the block storage service moves alone into /opt/openstack-gazpacho -- the same
+# epoxy constraints held at 6.11.1, 3.6.0 and 6.3.0 for the services then on 2025.1,
+# so the block storage service moved alone into /opt/openstack-gazpacho -- the same
 # shape as its caracal (#629) and epoxy (#655) hops. 28.1.0 is the newest 2026.1
 # release. Flamingo and Gazpacho add no alembic revision, so the db sync
 # migrate_cinder_db runs applies nothing and the head stays 9c74c1c6971f.

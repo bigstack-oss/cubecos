@@ -79,8 +79,9 @@ static const char DBPASS[] = "KNaHKGg62djyeJ6M";
  * rootwrap.conf, and /usr/bin comes first -- so it would land on
  * /usr/bin/privsep-helper, the symlink core/nova/nova.mk kept pointed at the
  * *antelope* venv for masakari until #639 removed it. neutron has moved on to the
- * gazpacho venv, and the epoxy helper it pinned until then cannot serve it: the epoxy
- * venv holds no neutron any more, so the agent would die with FailedToDropPrivileges.
+ * gazpacho venv, and the epoxy helper it pinned until then could not serve it: the
+ * epoxy venv held no neutron any more, so the agent would have died with
+ * FailedToDropPrivileges.
  *
  * helper_command wins over the root_helper prefix (oslo.privsep documents
  * root_helper as "ignored if context's helper_command config option is set"), so

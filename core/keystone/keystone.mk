@@ -10,12 +10,12 @@ ROOTFS_DNF += httpd mod_ssl mod_auth_mellon openldap-devel
 
 KEYSTONE_CONF_DIR := /etc/keystone
 
-# keystone runs out of the gazpacho venv, not the epoxy one it shares with every other
+# keystone runs out of the gazpacho venv, not the epoxy one it shared with every other
 # 2025.1 service. keystone 29.1.0 resolves its oslo libraries against
 # os-gazpacho-pip-upper-constraints.txt; installing that beside nova/neutron/cinder
-# would upgrade the epoxy dependency set under them, so the identity service moves
-# alone into /opt/openstack-gazpacho instead -- the same shape as its epoxy hop, one
-# release on.
+# would have upgraded the epoxy dependency set under them, so the identity service
+# moved alone into /opt/openstack-gazpacho instead -- the same shape as its epoxy hop,
+# one release on.
 #
 # https://releases.openstack.org/gazpacho/index.html#gazpacho-keystone -- 29.1.0 is
 # the newest 2026.1 release. Against 27.1.0 its upgrade notes drop python 3.9 and the
