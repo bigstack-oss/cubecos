@@ -80,8 +80,7 @@ K3S_GO_GET := golang.org/x/text@v0.43.0 github.com/klauspost/compress@v1.20.3 gi
 # Dockerfile takes its Go image as ARG GOLANG; point it at the one build/Dockerfile.dapper names, so
 # every release builds with the same Go and cache-key.sh's hash of that file covers both paths. Its
 # base images are short names, and podman refuses a short name it has no alias for when there is no
-# terminal (tonistiigi/xx), so both are qualified with docker.io. The build itself takes about 5
-# minutes instead of dapper's 81.
+# terminal (tonistiigi/xx), so both are qualified with docker.io.
 .PHONY: $(BIN)-from-source
 $(BIN)-from-source: $(K3S_SRC_DIR) .dapper
 	$(Q)rm -rf $(K3S_SRC_DIR)/build $(K3S_SRC_DIR)/dist $(K3S_SRC_DIR)/bin
