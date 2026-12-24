@@ -1,3 +1,5 @@
+# The Go every k3s release is built with. k3s 1.33 and later have no Dockerfile.dapper: the
+# recipe in core/k3s/Makefile passes this image to their own Dockerfile instead.
 ARG GOLANG=golang:1.27.3-alpine3.23
 FROM ${GOLANG}
 
