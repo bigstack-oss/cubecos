@@ -3,7 +3,7 @@
 include ../../build.mk
 include $(SRCDIR)/rancher.mk
 
-APP_VERSION := 2.11.19
+APP_VERSION := 2.16.0
 
 # Optional registry holding a prebuilt copy of this version's server and agent images and the
 # server chart, as "<host>/<repo>". EMPTY BY DEFAULT: unset, the images are built from upstream
@@ -77,8 +77,20 @@ $(LADDER_DIR):
 		,"  RANCHER ladder server images + charts")
 	$(Q)mv $@.tmp $@
 
+# From 2.16 the server image bundles no chart catalog: the chart's init container copies them
+# out of a separate image its values name (assetsImage), and Rancher hands the same image to
+# downstream agents, so it goes into the registry with the server's. build/build-assets.sh makes
+# it from upstream's with the partner catalog emptied, as build-from-source.sh empties it inside
+# older server images, or restores it from RANCHER_CACHE. A chart that names none needs none.
+.PHONY: assets-image
+assets-image: $(CHART)
+	$(call RUN_CMD_TIMED, \
+		tag=$$(tar xzOf $(CHART) rancher/values.yaml | awk '/^assetsImage:/ {a = 1} a && $$1 == "tag:" {print $$2; exit}'); \
+		[ -z "$$tag" ] || RANCHER_CACHE=$(RANCHER_CACHE) sh $(SRCDIR)/build/build-assets.sh $$tag \
+		,"  BUILD   rancher assets image")
+
 .PHONY: build-image
-build-image: $(CHART) $(LADDER_DIR)
+build-image: $(CHART) $(LADDER_DIR) assets-image
 	$(call RUN_CMD_TIMED, \
 		for v in $(APP_VERSION) $(LADDER_VERSIONS); do \
 			podman image inspect localhost/bigstack/rancher:v$$v >/dev/null || \
@@ -125,6 +137,7 @@ clean:: testclean
 	$(Q)for v in $(APP_VERSION) $(LADDER_VERSIONS); do \
 		podman image rm -f localhost/bigstack/rancher:v$$v localhost/bigstack/rancher-upstream:v$$v 2>/dev/null || true; \
 	done
+	$(Q)podman images -q localhost/rancher/rancher-assets | xargs -r podman image rm -f 2>/dev/null || true
 
 BUILD += $(CLI_BIN) $(CHART) $(LADDER_DIR)
 BUILDCLEAN += $(CLI_BIN) $(CLI_SRC_DIR) $(CHART) $(LADDER_DIR) $(RANCHER_DIR)
