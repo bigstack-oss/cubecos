@@ -70,19 +70,35 @@ K3S_GO_GET := golang.org/x/text@v0.43.0 github.com/klauspost/compress@v1.20.3 gi
 # dead Go line). We build with a newer Go, so record the Go we actually build with, as the
 # Alpine, NixOS and Yocto k3s packages do. 1.33 dropped the check and the line with it. Fail
 # loudly if a release still has the check but upstream moved the line.
-# Both TAG and DRONE_TAG: 1.32 takes its version from $TAG (scripts/git_version.sh), the ladder
-# releases up to 1.31 from $DRONE_TAG (scripts/version.sh or git_version.sh). Without the one a
-# release reads, the binary calls itself e.g. v1.32.13+k3s-<commit> instead of v1.32.13+k3s1.
+# Both TAG and DRONE_TAG: 1.32 and later take their version from $TAG (scripts/git_version.sh), the
+# ladder releases up to 1.31 from $DRONE_TAG (scripts/version.sh or git_version.sh). Without the one
+# a release reads, the binary calls itself e.g. v1.32.13+k3s-<commit> instead of v1.32.13+k3s1.
+#
+# k3s 1.33 dropped dapper: `make binary` is a `docker buildx build` of the release's own Dockerfile
+# (podman's buildx in the jail), which writes dist/artifacts/k3s back into the checkout. A release
+# that ships a Dockerfile.dapper (1.32 and older) still builds through dapper with ours. That
+# Dockerfile takes its Go image as ARG GOLANG; point it at the one build/Dockerfile.dapper names, so
+# every release builds with the same Go and cache-key.sh's hash of that file covers both paths. Its
+# base images are short names, and podman refuses a short name it has no alias for when there is no
+# terminal (tonistiigi/xx), so both are qualified with docker.io. The build itself takes about 5
+# minutes instead of dapper's 81.
 .PHONY: $(BIN)-from-source
 $(BIN)-from-source: $(K3S_SRC_DIR) .dapper
 	$(Q)rm -rf $(K3S_SRC_DIR)/build $(K3S_SRC_DIR)/dist $(K3S_SRC_DIR)/bin
-	$(Q)cp $(SRCDIR)/build/Dockerfile.dapper $(K3S_SRC_DIR)/Dockerfile.dapper
+	$(Q)if [ -f $(K3S_SRC_DIR)/Dockerfile.dapper ]; then \
+		cp $(SRCDIR)/build/Dockerfile.dapper $(K3S_SRC_DIR)/Dockerfile.dapper && \
+		chmod +x $(K3S_SRC_DIR)/scripts/ci; \
+	else \
+		goimg=$$(sed -n 's/^ARG GOLANG=//p' $(SRCDIR)/build/Dockerfile.dapper) && [ -n "$$goimg" ] && \
+		grep -q '^ARG GOLANG=' $(K3S_SRC_DIR)/Dockerfile && grep -q '^ARG XX=' $(K3S_SRC_DIR)/Dockerfile && \
+		sed -i -e "s|^ARG GOLANG=.*|ARG GOLANG=docker.io/library/$$goimg|" \
+			-e 's|^ARG XX=\([^/.]*/[^/]*\)$$|ARG XX=docker.io/\1|' $(K3S_SRC_DIR)/Dockerfile; \
+	fi
 	$(Q)if grep -q '^VERSION_GOLANG=' $(K3S_SRC_DIR)/scripts/version.sh; then \
 		sed -i 's/^VERSION_GOLANG=.*/VERSION_GOLANG="$$(go version | cut -d" " -f3)"/' $(K3S_SRC_DIR)/scripts/version.sh; \
 	elif grep -rqs UpstreamGolang $(K3S_SRC_DIR)/pkg/version; then \
 		echo "k3s $(VERSION): checks UpstreamGolang, but scripts/version.sh sets no VERSION_GOLANG" >&2; exit 1; \
 	fi
-	$(Q)chmod +x $(K3S_SRC_DIR)/scripts/ci
 	$(call RUN_CMD_TIMED,cd $(K3S_SRC_DIR) && \
 		export GOTOOLCHAIN=local GOFLAGS=-mod=mod && \
 		sh $(SRCDIR)/build/raise-modules.sh "$(K3S_GO_REPLACE)" "$(K3S_GO_GET)", \
@@ -94,9 +110,11 @@ $(BIN)-from-source: $(K3S_SRC_DIR) .dapper
 		SKIP_VALIDATE=1 \
 		SKIP_IMAGE=1 \
 		SKIP_AIRGAP=1 && \
-		mkdir -p build/data && \
-		make download && \
-		make, \
+		if [ -f Dockerfile.dapper ]; then \
+			mkdir -p build/data && make download && make; \
+		else \
+			make binary; \
+		fi, \
 		"  BUILD   k3s $(VERSION)")
 	$(Q)cp $(K3S_SRC_DIR)/dist/artifacts/k3s $(K3S_OUT)
 
