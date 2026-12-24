@@ -547,6 +547,23 @@ func k3sWaitNodeRegistered(name string, timeout time.Duration) error {
 	}
 }
 
+// k3sFunctioning tells whether k3s works on node <name>: its API server answers ready and the
+// node is Ready
+func k3sFunctioning(name string) error {
+	if _, outErr, err := util.ExecCmd(k3sBinPath, "kubectl", "get", "--raw=/readyz"); err != nil {
+		return errors.Wrap(err, outErr)
+	}
+	out, outErr, err := util.ExecCmd(k3sBinPath, "kubectl", "get", "node", name,
+		"-o", `jsonpath={.status.conditions[?(@.type=="Ready")].status}`)
+	if err != nil {
+		return errors.Wrap(err, outErr)
+	}
+	if strings.TrimSpace(out) != "True" {
+		return errors.Errorf("node %s not Ready", name)
+	}
+	return nil
+}
+
 func k3sCreateControllerIpService(ip string) error {
 	const contentFmt = `
 kind: Service
@@ -1011,10 +1028,16 @@ func commitK3s() error {
 		// The migration boot moved k3s one minor up. A single node has no other server to
 		// wait for, so take the rest of the way now, rancher's with it as far as its
 		// downstream clusters allow; the ingress below upgrades if k3s got to the final
-		// release. On HA the roll's end does it (power_roll_advance).
+		// release. On HA the roll's end does it (power_roll_advance). A step that does not
+		// settle stops it midway, k3s and rancher still inside each other's support, and
+		// the CLI's k3s upgrade_continue carries on from there: only a k3s that no longer
+		// works fails the commit.
 		if migration && !cubeSettings.IsHA() {
 			if _, outErr, err := util.ExecCmd("hex_sdk", "k3s_upgrade_ladder", "nocommit"); err != nil {
-				return errors.Wrap(err, outErr)
+				if kErr := k3sFunctioning(strings.ToLower(cubeSettings.GetHostname())); kErr != nil {
+					return errors.Wrapf(err, "%s; k3s not functioning: %v", outErr, kErr)
+				}
+				zap.S().Warnf("k3s upgrade stopped midway, k3s works; carry on with the CLI's k3s upgrade_continue: %v: %s", err, outErr)
 			}
 		}
 	}
