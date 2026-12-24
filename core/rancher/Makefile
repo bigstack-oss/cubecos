@@ -22,13 +22,25 @@ CLI_VERSION := 2.11.19
 CLI_REPO    := https://github.com/rancher/cli.git
 CLI_SRC_DIR := rancher-cli-source
 
-IMG_LIST := $(shell cat $(SRCDIR)/images.txt)
+IMG_LIST := $(shell cat $(SRCDIR)/images.txt $(SRCDIR)/ladder-images.txt)
 ifeq ($(FULL),true)
 	IMG_LIST += $(shell cat $(SRCDIR)/rancher-images.txt)
 endif
 
 CLI_BIN := rancher
 CHART   := rancher-$(APP_VERSION).tgz
+
+# Releases an in-place upgrade steps rancher through, one per minor, on its way from 2.11, what
+# the last CubeCOS release ran, to APP_VERSION: rancher upgrades one minor version at a time, and
+# k3s_upgrade_ladder (sdk_k3s.sh) moves it with k3s. rancher.mk installs each chart as
+# $(RANCHER_DIR)/ladder/<version>/rancher-<version>.tgz, and that directory is the list the
+# upgrade reads. Each one's images, its server and agent as build-image makes them and the
+# images its charts deploy, are in ladder-images.txt and go into the registry with the rest:
+# the upgrade can hold at any of them, offline, for as long as downstream clusters take.
+#
+# Built like APP_VERSION, from RANCHER_CACHE when it holds the version and from source when not.
+LADDER_VERSIONS := 2.12.17 2.13.13 2.14.9 2.15.5
+LADDER_DIR      := ladder
 
 $(CLI_SRC_DIR):
 	$(call RUN_CMD_TIMED,git clone -b v$(CLI_VERSION) $(CLI_REPO) $(CLI_SRC_DIR),"  CLONE   rancher-cli")
@@ -54,14 +66,28 @@ $(CHART):
 		RANCHER_CACHE=$(RANCHER_CACHE) sh $(SRCDIR)/build/fetch-or-build.sh v$(APP_VERSION) $(CURDIR) \
 		,"  RANCHER server image + chart")
 
-.PHONY: build-image
-build-image: $(CHART)
+$(LADDER_DIR):
+	$(Q)rm -rf $@.tmp
 	$(call RUN_CMD_TIMED, \
-		podman image inspect localhost/bigstack/rancher:v$(APP_VERSION) >/dev/null || SRCDIR=$(SRCDIR) sh -x $(SRCDIR)/build/buildah-image.sh v$(APP_VERSION) \
-		,"  BUILD   rancher image")
+		for v in $(LADDER_VERSIONS); do \
+			mkdir -p $@.tmp/$$v && \
+			RANCHER_CACHE=$(RANCHER_CACHE) sh $(SRCDIR)/build/fetch-or-build.sh v$$v $(CURDIR)/$@.tmp/$$v && \
+			[ -f $@.tmp/$$v/rancher-$$v.tgz ] || exit 1; \
+		done \
+		,"  RANCHER ladder server images + charts")
+	$(Q)mv $@.tmp $@
 
-# images.txt lists the server and agent images build-image produces, and the registry
-# stage runs this before the rancher subdir builds, so it must build them itself (as
+.PHONY: build-image
+build-image: $(CHART) $(LADDER_DIR)
+	$(call RUN_CMD_TIMED, \
+		for v in $(APP_VERSION) $(LADDER_VERSIONS); do \
+			podman image inspect localhost/bigstack/rancher:v$$v >/dev/null || \
+				SRCDIR=$(SRCDIR) sh -x $(SRCDIR)/build/buildah-image.sh v$$v || exit 1; \
+		done \
+		,"  BUILD   rancher images")
+
+# images.txt and ladder-images.txt list the server and agent images build-image produces, and
+# the registry stage runs this before the rancher subdir builds, so it must build them itself (as
 # k3s's copy-image does). RUN_CMD_TIMED runs the body as an if-condition, where set -e
 # is off, so each failure has to be carried to the exit status explicitly.
 # The agent belongs in the OS image, not only in the extpack: Rancher runs its daily
@@ -73,10 +99,11 @@ copy-image: build-image
 		for dir in $(SUBDIRS); do make copy-image -C $$dir/ || exit 1; done \
 		,"  COPY    rancher image")
 
-install: $(CLI_BIN) $(CHART)
+install: $(CLI_BIN) $(CHART) $(LADDER_DIR)
 	$(Q)cp -f $(CLI_BIN) /usr/local/bin/
 	$(Q)mkdir -p $(RANCHER_DIR)
 	$(Q)cp -f $(CHART) $(SRCDIR)/chart-values.yaml $(RANCHER_DIR)/
+	$(Q)rm -rf $(RANCHER_DIR)/$(LADDER_DIR) && cp -r $(LADDER_DIR) $(RANCHER_DIR)/
 
 test:: install
 ifeq ($(DEP),1)
@@ -95,11 +122,12 @@ endif
 
 clean:: testclean
 	$(Q)rm -f /usr/local/bin/$(CLI_BIN)
-	$(Q)podman image rm -f localhost/bigstack/rancher:v$(APP_VERSION) 2>/dev/null || true
-	$(Q)podman image rm -f localhost/bigstack/rancher-upstream:v$(APP_VERSION) 2>/dev/null || true
+	$(Q)for v in $(APP_VERSION) $(LADDER_VERSIONS); do \
+		podman image rm -f localhost/bigstack/rancher:v$$v localhost/bigstack/rancher-upstream:v$$v 2>/dev/null || true; \
+	done
 
-BUILD += $(CLI_BIN) $(CHART)
-BUILDCLEAN += $(CLI_BIN) $(CLI_SRC_DIR) $(CHART) $(RANCHER_DIR)
+BUILD += $(CLI_BIN) $(CHART) $(LADDER_DIR)
+BUILDCLEAN += $(CLI_BIN) $(CLI_SRC_DIR) $(CHART) $(LADDER_DIR) $(RANCHER_DIR)
 
 SUBDIRS += cpo
 
