@@ -89,14 +89,18 @@ fi
 step "Derive build args from the checkout"
 COMMIT=$(git rev-parse --short HEAD)
 CATTLE_KDM_BRANCH=$(grep -m1 'ARG CATTLE_KDM_BRANCH=' package/Dockerfile | cut -d= -f2)
-RKE_VERSION=$(grep -m1 'github.com/rancher/rke' go.mod | awk '{print $2}')
-[ -n "$RKE_VERSION" ] || RKE_VERSION=$(grep -m1 'github.com/rancher/rke' go.mod | awk '{print $4}')
+# 2.15 dropped RKE1, and rancher/rke with it; the Dockerfile never reads this.
+RKE_VERSION=$(grep -m1 'github.com/rancher/rke' go.mod | awk '{print $2}' || true)
+[ -n "$RKE_VERSION" ] || RKE_VERSION=$(grep -m1 'github.com/rancher/rke' go.mod | awk '{print $4}' || true)
 
-by() { grep -m1 "$1" build.yaml | cut -d' ' -f2; }
+# A key the tag lacks reads empty: turtlesVersion arrives in 2.13,
+# provisioningCAPIVersion leaves in 2.14.
+by() { grep -m1 "$1" build.yaml | cut -d' ' -f2 || true; }
 CATTLE_RANCHER_WEBHOOK_VERSION=$(by webhookVersion)
 CATTLE_REMOTEDIALER_PROXY_VERSION=$(by remoteDialerProxyVersion)
 CATTLE_CSP_ADAPTER_MIN_VERSION=$(by cspAdapterMinVersion)
 CATTLE_RANCHER_PROVISIONING_CAPI_VERSION=$(by provisioningCAPIVersion)
+CATTLE_RANCHER_TURTLES_VERSION=$(by turtlesVersion)
 CATTLE_FLEET_VERSION=$(by fleetVersion)
 CATTLE_DEFAULT_SHELL_VERSION=$(by defaultShellVersion)
 
@@ -108,6 +112,7 @@ cat <<EOF
   rd-proxy      : $CATTLE_REMOTEDIALER_PROXY_VERSION
   csp-adapter   : $CATTLE_CSP_ADAPTER_MIN_VERSION
   capi          : $CATTLE_RANCHER_PROVISIONING_CAPI_VERSION
+  turtles       : $CATTLE_RANCHER_TURTLES_VERSION
   fleet         : $CATTLE_FLEET_VERSION
   default shell : $CATTLE_DEFAULT_SHELL_VERSION
 EOF
@@ -120,7 +125,12 @@ echo "  data.json: $(wc -c < ./data.json) bytes"
 
 # Replace the bundled partner-charts catalog with an empty repo: its charts need
 # internet images, and an empty valid repo keeps Rancher from cloning it.
+# From 2.16 the image bundles no catalog at all: the chart's init container
+# copies them from the rancher-assets image (build.yaml defaultAssetsImage).
 step "Stub out the bundled partner-charts catalog"
+if ! grep -q '^FROM .* AS partner-charts$' package/Dockerfile && grep -q '^defaultAssetsImage:' build.yaml; then
+    echo "  none in this tag: catalogs come from $(by defaultAssetsImage)"
+else
 awk '
     /^FROM .* AS partner-charts$/ { in_stage = 1 }
     in_stage && /git clone .*rancher-partner-charts\// { dir = $NF }
@@ -136,6 +146,7 @@ awk '
     END { if (!done) { print "ERROR: partner-charts stage not found" > "/dev/stderr"; exit 1 } }
 ' package/Dockerfile > package/Dockerfile.cube
 mv package/Dockerfile.cube package/Dockerfile
+fi
 # fetch-or-build.sh rejects cached images without this label.
 STUB_LABEL=io.bigstack.rancher.partner-charts=stub
 
@@ -183,6 +194,7 @@ podman build \
   --build-arg "CATTLE_RANCHER_WEBHOOK_VERSION=$CATTLE_RANCHER_WEBHOOK_VERSION" \
   --build-arg "CATTLE_REMOTEDIALER_PROXY_VERSION=$CATTLE_REMOTEDIALER_PROXY_VERSION" \
   --build-arg "CATTLE_RANCHER_PROVISIONING_CAPI_VERSION=$CATTLE_RANCHER_PROVISIONING_CAPI_VERSION" \
+  --build-arg "CATTLE_RANCHER_TURTLES_VERSION=$CATTLE_RANCHER_TURTLES_VERSION" \
   --build-arg "CATTLE_CSP_ADAPTER_MIN_VERSION=$CATTLE_CSP_ADAPTER_MIN_VERSION" \
   --build-arg "CATTLE_FLEET_VERSION=$CATTLE_FLEET_VERSION" \
   --label "$STUB_LABEL" \
@@ -206,6 +218,7 @@ podman build \
   --build-arg "RANCHER_REPO=$REPO" \
   --build-arg "CATTLE_RANCHER_WEBHOOK_VERSION=$CATTLE_RANCHER_WEBHOOK_VERSION" \
   --build-arg "CATTLE_RANCHER_PROVISIONING_CAPI_VERSION=$CATTLE_RANCHER_PROVISIONING_CAPI_VERSION" \
+  --build-arg "CATTLE_RANCHER_TURTLES_VERSION=$CATTLE_RANCHER_TURTLES_VERSION" \
   --label "$STUB_LABEL" \
   -t "$AGENT_IMAGE" \
   .
@@ -221,11 +234,13 @@ cp -rf chart "$CHART_SRC"
 
 shell_name=${CATTLE_DEFAULT_SHELL_VERSION%:*}
 shell_tag=${CATTLE_DEFAULT_SHELL_VERSION##*:}
-sed -i -e "s/%VERSION%/${TAG#v}/g" -e "s/%APP_VERSION%/${TAG}/g" "$CHART_SRC/Chart.yaml"
+# 2.16 renamed the chart version placeholder from %VERSION% to 0.0.0-VERSION.
+sed -i -e "s/%VERSION%/${TAG#v}/g" -e "s/0\.0\.0-VERSION/${TAG#v}/g" \
+       -e "s/%APP_VERSION%/${TAG}/g" "$CHART_SRC/Chart.yaml"
 sed -i -e "s@%POST_DELETE_IMAGE_NAME%@${shell_name}@g" \
        -e "s/%POST_DELETE_IMAGE_TAG%/${shell_tag}/g" "$CHART_SRC/values.yaml"
 
-if grep -rn '%[A-Z_]*%' "$CHART_SRC/Chart.yaml" "$CHART_SRC/values.yaml"; then
+if grep -rnE '%[A-Z_]+%|0\.0\.0-VERSION' "$CHART_SRC/Chart.yaml" "$CHART_SRC/values.yaml"; then
     die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
     die "unsubstituted placeholder left in the chart -- upstream added one; check scripts/chart/build at $TAG"
 fi
