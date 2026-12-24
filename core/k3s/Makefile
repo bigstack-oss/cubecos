@@ -19,11 +19,6 @@ define IMGS
 endef
 export IMGS
 
-.dapper:
-	$(Q)curl -sL https://releases.rancher.com/dapper/v0.6.0/dapper-$$(uname -s)-$$(uname -m) > .dapper.tmp
-	$(Q)chmod +x .dapper.tmp
-	$(Q)mv .dapper.tmp .dapper
-
 $(K3S_SRC_DIR):
 	$(call RUN_CMD_TIMED,git clone --depth 1 -b $(VERSION) $(K3S_REPO) $(K3S_SRC_DIR),"  CLONE   k3s $(VERSION)")
 
@@ -33,16 +28,16 @@ $(K3S_SRC_DIR):
 # of ours. fetch-or-build.sh exits non-zero on any miss -- unset, unreachable, absent, bad
 # checksum, wrong version -- and the build falls through to k3s-from-source below.
 #
-# Worth caching because the dapper build is the most expensive step in the whole build (4876 s in
-# prod #750) and reruns every time: the jail container is recreated per build, so its podman
-# storage goes with it. It is also the most fragile -- prod #146 died inside it on an Alpine apk
-# fetch -- so skipping it buys reliability as well as time. See cubecos#1350.
+# Worth caching because the source build was the most expensive step in the whole build (4876 s
+# in prod #750, through dapper then) and reruns every time: the jail container is recreated per
+# build, so its podman storage goes with it. It is also the most fragile -- prod #146 died inside
+# it on an Alpine apk fetch -- so skipping it buys reliability as well as time. See cubecos#1350.
 K3S_CACHE ?=
 
 # Only stdout is silenced when VERBOSE=0, so the probe's routine chatter obeys VERBOSE like every
 # other step and leaves one labelled line on a hit. Not $(QEND), which is `>/dev/null 2>&1`: the
 # script puts routine misses on stdout but anomalies (bad checksum, wrong version) on stderr, and
-# dropping those turns a poisoned cache entry into a silent 81-min source build on every single
+# dropping those turns a poisoned cache entry into a silent source build on every single
 # run with nothing in the log saying why. Not RUN_CMD_TIMED either: that swallows its command's
 # output into a tmpfile, which would also swallow the source build's own per-step labels on the
 # fallback path below.
@@ -67,55 +62,29 @@ $(BIN):
 K3S_GO_REPLACE := golang.org/x/net=golang.org/x/net@v0.62.0 golang.org/x/crypto=golang.org/x/crypto@v0.58.0 golang.org/x/sys=golang.org/x/sys@v0.49.0
 K3S_GO_GET := golang.org/x/text@v0.43.0 github.com/klauspost/compress@v1.20.3 github.com/go-jose/go-jose/v4@v4.1.6
 
-# k3s up to 1.32 refuses to start unless runtime.Version() equals the UpstreamGolang it was linked
-# with, which version.sh takes from kubernetes' build/dependencies.yaml (go1.24.13 for 1.32.13, a
-# dead Go line). We build with a newer Go, so record the Go we actually build with, as the
-# Alpine, NixOS and Yocto k3s packages do. 1.33 dropped the check and the line with it. Fail
-# loudly if a release still has the check but upstream moved the line.
-# Both TAG and DRONE_TAG: 1.32 and later take their version from $TAG (scripts/git_version.sh), the
-# ladder releases up to 1.31 from $DRONE_TAG (scripts/version.sh or git_version.sh). Without the one
-# a release reads, the binary calls itself e.g. v1.32.13+k3s-<commit> instead of v1.32.13+k3s1.
-#
-# k3s 1.33 dropped dapper: `make binary` is a `docker buildx build` of the release's own Dockerfile
-# (podman's buildx in the jail), which writes dist/artifacts/k3s back into the checkout. A release
-# that ships a Dockerfile.dapper (1.32 and older) still builds through dapper with ours. That
-# Dockerfile takes its Go image as ARG GOLANG; point it at the one build/Dockerfile.dapper names, so
-# every release builds with the same Go and cache-key.sh's hash of that file covers both paths. Its
-# base images are short names, and podman refuses a short name it has no alias for when there is no
-# terminal (tonistiigi/xx), so both are qualified with docker.io.
+# The Go every k3s release is built with, in place of the one its Dockerfile names (ARG GOLANG).
+# cache-key.sh hashes this line, so a new Go builds new binaries instead of restoring the old ones.
+K3S_GO_IMAGE := docker.io/library/golang:1.27.3-alpine3.23
+
+# `make binary` in a k3s checkout is a `docker buildx build` of the release's own Dockerfile
+# (podman's buildx in the jail), which writes dist/artifacts/k3s back into the checkout. The
+# Dockerfile takes its Go image as ARG GOLANG. Its base images are short names, and podman refuses
+# a short name it has no alias for when there is no terminal (tonistiigi/xx), so xx is qualified
+# with docker.io as K3S_GO_IMAGE is. scripts/git_version.sh takes the version from $TAG before it
+# looks for a tag at HEAD.
 .PHONY: $(BIN)-from-source
-$(BIN)-from-source: $(K3S_SRC_DIR) .dapper
+$(BIN)-from-source: $(K3S_SRC_DIR)
 	$(Q)rm -rf $(K3S_SRC_DIR)/build $(K3S_SRC_DIR)/dist $(K3S_SRC_DIR)/bin
-	$(Q)if [ -f $(K3S_SRC_DIR)/Dockerfile.dapper ]; then \
-		cp $(SRCDIR)/build/Dockerfile.dapper $(K3S_SRC_DIR)/Dockerfile.dapper && \
-		chmod +x $(K3S_SRC_DIR)/scripts/ci; \
-	else \
-		goimg=$$(sed -n 's/^ARG GOLANG=//p' $(SRCDIR)/build/Dockerfile.dapper) && [ -n "$$goimg" ] && \
-		grep -q '^ARG GOLANG=' $(K3S_SRC_DIR)/Dockerfile && grep -q '^ARG XX=' $(K3S_SRC_DIR)/Dockerfile && \
-		sed -i -e "s|^ARG GOLANG=.*|ARG GOLANG=docker.io/library/$$goimg|" \
-			-e 's|^ARG XX=\([^/.]*/[^/]*\)$$|ARG XX=docker.io/\1|' $(K3S_SRC_DIR)/Dockerfile; \
-	fi
-	$(Q)if grep -q '^VERSION_GOLANG=' $(K3S_SRC_DIR)/scripts/version.sh; then \
-		sed -i 's/^VERSION_GOLANG=.*/VERSION_GOLANG="$$(go version | cut -d" " -f3)"/' $(K3S_SRC_DIR)/scripts/version.sh; \
-	elif grep -rqs UpstreamGolang $(K3S_SRC_DIR)/pkg/version; then \
-		echo "k3s $(VERSION): checks UpstreamGolang, but scripts/version.sh sets no VERSION_GOLANG" >&2; exit 1; \
-	fi
+	$(Q)grep -q '^ARG GOLANG=' $(K3S_SRC_DIR)/Dockerfile && grep -q '^ARG XX=' $(K3S_SRC_DIR)/Dockerfile
+	$(Q)sed -i -e 's|^ARG GOLANG=.*|ARG GOLANG=$(K3S_GO_IMAGE)|' \
+		-e 's|^ARG XX=\([^/.]*/[^/]*\)$$|ARG XX=docker.io/\1|' $(K3S_SRC_DIR)/Dockerfile
 	$(call RUN_CMD_TIMED,cd $(K3S_SRC_DIR) && \
 		export GOTOOLCHAIN=local GOFLAGS=-mod=mod && \
 		sh $(SRCDIR)/build/raise-modules.sh "$(K3S_GO_REPLACE)" "$(K3S_GO_GET)", \
 		"  GOMOD   k3s $(VERSION)")
 	$(call RUN_CMD_TIMED,cd $(K3S_SRC_DIR) && \
-		export PODMAN_IGNORE_CGROUPSV1_WARNING=1 \
-		TAG=$(VERSION) \
-		DRONE_TAG=$(VERSION) \
-		SKIP_VALIDATE=1 \
-		SKIP_IMAGE=1 \
-		SKIP_AIRGAP=1 && \
-		if [ -f Dockerfile.dapper ]; then \
-			mkdir -p build/data && make download && make; \
-		else \
-			make binary; \
-		fi, \
+		export PODMAN_IGNORE_CGROUPSV1_WARNING=1 TAG=$(VERSION) && \
+		make binary, \
 		"  BUILD   k3s $(VERSION)")
 	$(Q)cp $(K3S_SRC_DIR)/dist/artifacts/k3s $(K3S_OUT)
 
@@ -142,9 +111,8 @@ $(BIN)-from-source: $(K3S_SRC_DIR) .dapper
 # This rule is not part of the cache key: it only says which versions to build and where to put
 # them. Everything that changes a binary is in k3s-from-source, which the key already covers.
 #
-# The source directory swaps the + for a -: dapper names its image after the basename of the
-# directory it runs in, and + is not allowed in an image name. Each binary must report exactly
-# its version: sdk_k3s.sh compares that with the directory name to pick the next step.
+# Each binary must report exactly its version: sdk_k3s.sh compares that with the directory name to
+# pick the next step.
 LADDER_VERSIONS := v1.33.13+k3s2 v1.34.13+k3s1
 LADDER_DIR := ladder
 
@@ -157,7 +125,7 @@ $(LADDER_DIR):
 			echo "  K3S     $$v restored from cache"; \
 		else \
 			$(MAKE) $(BIN)-from-source VERSION=$$v K3S_OUT=$$out \
-				K3S_SRC_DIR=$(K3S_SRC_DIR)-$$(echo $$v | tr + -); \
+				K3S_SRC_DIR=$(K3S_SRC_DIR)-$$v; \
 		fi; \
 		got=$$($$out --version | awk 'NR == 1 {print $$3}'); \
 		[ "$$got" = "$$v" ] || { echo "k3s ladder: $$out reports '$$got', not $$v" >&2; exit 1; }; \
@@ -272,7 +240,7 @@ clean:: testclean
 
 
 BUILD += $(BIN) $(INSTALL_SCRIPT) $(LADDER_DIR) helm build-image
-BUILDCLEAN += .dapper and $(K3S_SRC_DIR) $(K3S_SRC_DIR)-* $(HELM_SRC)
+BUILDCLEAN += $(K3S_SRC_DIR) $(K3S_SRC_DIR)-* $(HELM_SRC)
 DISTCLEAN += $(BIN) $(INSTALL_SCRIPT) $(LADDER_DIR) helm
 
 SUBDIRS += ingress-nginx
