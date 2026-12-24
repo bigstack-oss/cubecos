@@ -30,5 +30,5 @@ LACHESIS_RPM_SHA256       ?=
 
 # no prebuilt rpm: skyline-console is a wheel built into the rootfs; cube-cos-driver ships
 # binaries, not an rpm. RC and non-RC builds both build these from _REF.
-SKYLINE_CONSOLE_REF       ?= master
+SKYLINE_CONSOLE_REF       ?= feat/2389-gazpacho
 CUBE_COS_DRIVER_REF       ?= develop
