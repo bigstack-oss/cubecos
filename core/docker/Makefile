@@ -18,13 +18,12 @@ REGISTRY_STAMP := .registry-copied
 $(REGISTRY_STAMP): $(REGISTRY_TAR) \
                    $(COREDIR)/appctl/images/list.txt \
                    $(COREDIR)/rancher/images.txt \
-                   $(COREDIR)/rancher/rancher-images.txt \
                    $(COREDIR)/k3s/images.txt
 	$(Q)make build-image -C ../k3s
 	$(call RUN_CMD_TIMED, make run-registry,"  RUN     docker registry")
 	$(Q)make copy-image -C ../k3s
 	$(Q)make copy-image -C ../keycloak
-	$(Q)make copy-image -C ../rancher FULL=$(FULL)
+	$(Q)make copy-image -C ../rancher
 	$(Q)make copy-image -C ../appctl
 	$(Q)make rm-registry
 	$(Q)touch $@
@@ -32,10 +31,6 @@ $(REGISTRY_STAMP): $(REGISTRY_TAR) \
 registry: $(REGISTRY_STAMP)
 
 CLEAN += $(REGISTRY_STAMP)
-
-k8s-full-registry.tar:
-	$(Q)make registry FULL=true
-	$(Q)tar -cvf $@ ./registry/
 
 .PHONY: run-registry
 run-registry: $(REGISTRY_TAR)
@@ -81,6 +76,5 @@ clean:: testclean
 
 BUILD += registry registry@2.tar
 BUILDCLEAN += registry registry@2.tar
-DISTCLEAN += k8s-full-registry.tar
 
 include $(HEX_MAKEDIR)/hex_sdk.mk

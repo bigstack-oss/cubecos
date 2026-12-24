@@ -22,9 +22,6 @@ CLI_TGZ     := rancher-linux-amd64-v$(CLI_VERSION).tar.gz
 CLI_SHA256  := 9f7a8004a34afce78f474014f77cb42fdb6db45543b59c062d430e8c64b6291e
 
 IMG_LIST := $(shell cat $(SRCDIR)/images.txt $(SRCDIR)/ladder-images.txt)
-ifeq ($(FULL),true)
-	IMG_LIST += $(shell cat $(SRCDIR)/rancher-images.txt)
-endif
 
 CLI_BIN := rancher
 CHART   := rancher-$(APP_VERSION).tgz
