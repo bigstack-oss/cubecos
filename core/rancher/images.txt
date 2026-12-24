@@ -6,7 +6,7 @@ containers-storage:localhost/rancher/rancher-agent:v2.16.0
 containers-storage:localhost/rancher/rancher-assets:v2.16-20261126T1714Z
 docker.io/rancher/shell:v0.9.1
 docker.io/rancher/system-upgrade-controller:v0.21.1
-docker.io/rancher/k3s-upgrade:v1.32.13-k3s1
+docker.io/rancher/k3s-upgrade:v1.35.12-k3s1
 docker.io/rancher/cluster-api-controller:v1.14.4_turtles.3
 docker.io/rancher/turtles:v0.28.0
 docker.io/rancher/machine:v0.15.0-rancher146

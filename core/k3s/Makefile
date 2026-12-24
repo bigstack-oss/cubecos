@@ -4,7 +4,7 @@ include ../../build.mk
 
 include $(SRCDIR)/k3s.mk
 
-VERSION     := v1.32.13+k3s1
+VERSION     := v1.35.12+k3s1
 K3S_REPO    := https://github.com/k3s-io/k3s.git
 K3S_SRC_DIR := k3s-source
 
@@ -52,16 +52,18 @@ $(BIN):
 		&& echo "  K3S     $(VERSION) restored from cache" \
 		|| $(MAKE) $(BIN)-from-source
 
-# k3s 1.32.13 pins x/net, x/crypto and x/sys with replace directives, and requires an x/text, all
-# older than the releases the other Go rebuilds here take (docker.mk, influxdb.mk). Raise them in
-# the clone before the build. Upstream's maintained branches still replace the same three, at newer
-# versions, so the replaces are raised rather than dropped. klauspost/compress is raised to its
-# fixed release as well: 1.32.13 and every ladder release require an older one. So is go-jose, which
-# the server links: it sits in the data archive the k3s binary embeds, which the SBOM's scan does
-# not open, so no report shows it. build/raise-modules.sh raises each one only where a release is
-# older: 1.35.12 already carries compress 1.20.5, x/text 0.44.0 and x/sys 0.50.0. cache-key.sh
-# hashes these lines and that script, so a change here builds a new binary instead of restoring the
-# old one from the cache.
+# The k3s releases built here pin x/net, x/crypto and x/sys with replace directives, and require an
+# x/text, older than the releases the other Go rebuilds here take (docker.mk, influxdb.mk). Raise
+# them in the clone before the build. Upstream's maintained branches still replace the same three,
+# at newer versions, so the replaces are raised rather than dropped. klauspost/compress is raised to
+# its fixed release as well: every ladder release requires an older one. So is go-jose, which the
+# server links: it sits in the data archive the k3s binary embeds, which the SBOM's scan does not
+# open, so no report shows it. build/raise-modules.sh raises each one only where a release is older:
+# 1.35.12 already carries compress 1.20.5, x/text 0.44.0 and x/sys 0.50.0, and replaces only x/net
+# and x/crypto below the pins. From 1.34 on, k3s's own build carries the replaces into the
+# containerd-shim, runc and CNI binaries it embeds as well; 1.33 and older leave those at the
+# releases they require. cache-key.sh hashes these lines and that script, so a change here builds
+# a new binary instead of restoring the old one from the cache.
 K3S_GO_REPLACE := golang.org/x/net=golang.org/x/net@v0.62.0 golang.org/x/crypto=golang.org/x/crypto@v0.58.0 golang.org/x/sys=golang.org/x/sys@v0.49.0
 K3S_GO_GET := golang.org/x/text@v0.43.0 github.com/klauspost/compress@v1.20.3 github.com/go-jose/go-jose/v4@v4.1.6
 
@@ -117,9 +119,17 @@ $(BIN)-from-source: $(K3S_SRC_DIR) .dapper
 		"  BUILD   k3s $(VERSION)")
 	$(Q)cp $(K3S_SRC_DIR)/dist/artifacts/k3s $(K3S_OUT)
 
-# Releases an in-place upgrade steps through on its way from v1.26.6+k3s1, what every release so
-# far shipped, to VERSION: k3s upgrades one minor version at a time. k3s.mk installs them as
-# $(K3S_DIR)/ladder/<version>/k3s, and that directory is the list the upgrade reads.
+# Releases an in-place upgrade steps through on its way to VERSION from v1.26.6+k3s1, what the 3.1
+# releases ship, or from v1.32.13+k3s1, what 3.2.0 ships: k3s upgrades one minor version at a time.
+# k3s.mk installs them as $(K3S_DIR)/ladder/<version>/k3s, and that directory is the list the
+# upgrade reads.
+#
+# From 1.32 on, k3s_upgrade_ladder (sdk_k3s.sh) moves rancher between k3s steps, so rancher runs on
+# each of 1.32, 1.33 and 1.34 for a while, offline, and can hold there for as long as downstream
+# clusters take. The images each of them deploys (its k3s-images.txt, without klipper and traefik,
+# which we disable) are in ladder-images.txt and go into the registry with images.txt, which lists
+# VERSION's: without them a step rolls coredns, or the pause image every pod starts from, to an
+# image the registry does not have.
 #
 # Built from source with the same recipe, Go toolchain and module pins as VERSION, not taken from
 # upstream's release assets: those were built with the Go of their day, and these lines get no
@@ -134,7 +144,7 @@ $(BIN)-from-source: $(K3S_SRC_DIR) .dapper
 # The source directory swaps the + for a -: dapper names its image after the basename of the
 # directory it runs in, and + is not allowed in an image name. Each binary must report exactly
 # its version: sdk_k3s.sh compares that with the directory name to pick the next step.
-LADDER_VERSIONS := v1.27.16+k3s1 v1.28.15+k3s1 v1.29.15+k3s1 v1.30.14+k3s2 v1.31.14+k3s1
+LADDER_VERSIONS := v1.27.16+k3s1 v1.28.15+k3s1 v1.29.15+k3s1 v1.30.14+k3s2 v1.31.14+k3s1 v1.32.13+k3s1 v1.33.13+k3s2 v1.34.13+k3s1
 LADDER_DIR := ladder
 
 $(LADDER_DIR):
@@ -225,7 +235,7 @@ $(SHELL_IMAGE_STAMP): $(SRCDIR)/build/buildah-image.sh
 
 .PHONY: copy-image
 copy-image: build-image
-	$(call RUN_CMD_TIMED, sh -x $(COREDIR)/docker/copy-images.sh $(shell cat $(SRCDIR)/images.txt),"  COPY    k3s image")
+	$(call RUN_CMD_TIMED, sh -x $(COREDIR)/docker/copy-images.sh $(shell cat $(SRCDIR)/images.txt $(SRCDIR)/ladder-images.txt),"  COPY    k3s image")
 	$(call RUN_CMD_TIMED, sh -x $(COREDIR)/docker/copy-images.sh containers-storage:localhost/bigstack/shell,"  COPY    shell image")
 
 gw-off:
