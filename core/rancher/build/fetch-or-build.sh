@@ -80,18 +80,32 @@ if ! ( cd "$OUTDIR" && helm pull "oci://$CACHE/rancher" --version "$VERSION" >/d
     build_from_source
 fi
 
-# The chart's rancherImage default is the one thing a wrongly-packaged chart gets silently wrong:
-# a chart built with REGISTRY=registry.rancher.com bakes in the Prime image path, which we cannot
+# The chart's server image default is the one thing a wrongly-packaged chart gets silently wrong:
+# a chart built with REGISTRY=registry.rancher.com points at the Prime image, which we cannot
 # redistribute. Fail here rather than ship it -- this is the one case where a configured cache can
 # make the build fail instead of falling back, and that is deliberate: a cache serving an
 # unredistributable chart is a problem to fix, not to paper over with a silent source build.
 #
+# 2.11 bakes REGISTRY into rancherImage. From 2.12 the chart takes image.repository instead
+# (rancher/rancher, rancher/rancher-server from 2.16) and REGISTRY lands in systemDefaultRegistry.
+#
 # Remove it first. $(CHART) is a bare file target with no prerequisites and the tree sets no
 # .DELETE_ON_ERROR, so a rejected chart left on disk is reported up to date by the next
 # incremental make, and install: would ship the very chart this check just refused.
-if ! tar xzOf "$CHART" rancher/values.yaml | grep -qE '^rancherImage: *rancher/rancher$' ; then
-    echo "ERROR: cached chart's rancherImage is not the community rancher/rancher:" >&2
-    tar xzOf "$CHART" rancher/values.yaml | grep -E '^rancherImage:' >&2 || true
+server_image=$(tar xzOf "$CHART" rancher/values.yaml | awk '
+    { gsub(/"/, "") }
+    /^rancherImage:/ { print $2; exit }
+    /^image:/ { in_image = 1; next }
+    in_image && /^[^ #]/ { in_image = 0 }
+    in_image && $1 == "repository:" { print $2; exit }')
+default_registry=$(tar xzOf "$CHART" rancher/values.yaml | awk '{ gsub(/"/, "") } /^systemDefaultRegistry:/ { print $2 }')
+case "$server_image" in
+    rancher/rancher|rancher/rancher-server) community=$([ -z "$default_registry" ] && echo yes) ;;
+    *) community= ;;
+esac
+if [ -z "$community" ] ; then
+    echo "ERROR: cached chart's server image is not a community one:" \
+         "image ${server_image:-unset}, systemDefaultRegistry ${default_registry:-empty}" >&2
     rm -f "$CHART"
     exit 1
 fi
