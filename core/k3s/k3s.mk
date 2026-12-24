@@ -9,7 +9,7 @@ heavy_components_install::
 	$(Q)chroot $(ROOTDIR) mkdir -p $(K3S_DIR)
 	$(Q)(cd $(TOP_BLDDIR)/core/k3s/ && cp -f k3s install.sh $(ROOTDIR)/$(K3S_DIR)/)
 	$(Q)rm -rf $(ROOTDIR)/$(K3S_DIR)/ladder && cp -r $(TOP_BLDDIR)/core/k3s/ladder $(ROOTDIR)/$(K3S_DIR)/
-	$(Q)cp -f $(COREDIR)/k3s/registries.yaml $(COREDIR)/k3s/remove_node.sh $(ROOTDIR)/$(K3S_DIR)/
+	$(Q)cp -f $(COREDIR)/k3s/registries.yaml $(COREDIR)/k3s/remove_node.sh $(COREDIR)/k3s/upgrade-precheck.sh $(ROOTDIR)/$(K3S_DIR)/
 	$(Q)cp -f $(TOP_BLDDIR)/core/k3s/helm $(ROOTDIR)/usr/local/bin/
 #	ingress-nginx
 	$(Q)chroot $(ROOTDIR) mkdir -p $(INGRESS_NGINX_DIR)
