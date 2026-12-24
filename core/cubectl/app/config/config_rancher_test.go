@@ -220,3 +220,21 @@ func TestRancherTerraformVars(t *testing.T) {
 	}
 	assert.Equal(t, []string{"cube_controller=192.0.2.100", "public_host=cos.example.test"}, rancherTerraformVars())
 }
+
+func TestRancherLeavesUpgradeToLadder(t *testing.T) {
+	for _, c := range []struct {
+		deployed, shipped string
+		want              bool
+	}{
+		{"rancher-2.11.19", "rancher-2.16.0", true}, // minors apart: the ladder
+		{"rancher-2.15.5", "rancher-2.16.0", true},  // one minor is still the ladder's
+		{"rancher-2.16.0", "rancher-2.16.1", false}, // a patch upgrades here
+		{"rancher-2.16.0", "rancher-2.16.0", false}, // nothing to move
+		{"rancher-2.17.0", "rancher-2.16.0", false}, // newer than the image: left to helm as before
+		{"", "rancher-2.16.0", false},               // fresh install
+		{"rancher-2.11.19", "", false},              // no shipped chart
+		{"cattle-2.11.19", "rancher-2.16.0", false}, // not a rancher chart
+	} {
+		assert.Equal(t, c.want, rancherLeavesUpgradeToLadder(c.deployed, c.shipped), "%s -> %s", c.deployed, c.shipped)
+	}
+}
