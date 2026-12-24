@@ -17,10 +17,9 @@ APP_VERSION := 2.16.0
 # the jail container is recreated each time and podman's storage goes with it -- for a version
 # that only moves on a deliberate bump. See cubecos#1350.
 RANCHER_CACHE ?=
-CLI_VERSION := 2.11.19
-
-CLI_REPO    := https://github.com/rancher/cli.git
-CLI_SRC_DIR := rancher-cli-source
+CLI_VERSION := 2.16.1
+CLI_TGZ     := rancher-linux-amd64-v$(CLI_VERSION).tar.gz
+CLI_SHA256  := 9f7a8004a34afce78f474014f77cb42fdb6db45543b59c062d430e8c64b6291e
 
 IMG_LIST := $(shell cat $(SRCDIR)/images.txt $(SRCDIR)/ladder-images.txt)
 ifeq ($(FULL),true)
@@ -42,21 +41,19 @@ CHART   := rancher-$(APP_VERSION).tgz
 LADDER_VERSIONS := 2.12.17 2.13.13 2.14.9 2.15.5
 LADDER_DIR      := ladder
 
-$(CLI_SRC_DIR):
-	$(call RUN_CMD_TIMED,git clone -b v$(CLI_VERSION) $(CLI_REPO) $(CLI_SRC_DIR),"  CLONE   rancher-cli")
+# Upstream's release binary, a GitHub release asset mirrored for the build network like the
+# others ($(GITHUB_DL_BASE)). It was built from source to clear scanner findings (cubecos#978)
+# while no release for the server's line had the Go 2026-10 security release's fixes; v2.16.1
+# is built with go1.27.5, x/net 0.64.0 and x/text 0.44.0, newer than that source build gave.
+$(CLI_TGZ):
+	$(Q)wget -q $(GITHUB_DL_BASE)/rancher/cli/releases/download/v$(CLI_VERSION)/$(CLI_TGZ) -O $@.part
+	$(Q)echo "$(CLI_SHA256)  $@.part" | sha256sum -c - >/dev/null
+	$(Q)mv $@.part $@
 
-# Built from source only to clear scanner findings (cubecos#978). Raises x/net and x/text past
-# the Go 2026-10 security release's fixes; return to upstream's release tarball once one for a
-# CLI line that matches the server is built with go >= 1.27.2 and x/net >= 0.62.0 (v2.15.2 is
-# go1.26.6, x/net 0.58.0).
-$(CLI_BIN): $(CLI_SRC_DIR)
-	$(call RUN_CMD_TIMED,cd $(CLI_SRC_DIR) && go get golang.org/x/net@v0.62.0 golang.org/x/text@v0.43.0 && go mod tidy,"  UPDATE  rancher-cli")
-	$(call RUN_CMD_TIMED,cd $(CLI_SRC_DIR) && \
-		CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
-		go build \
-		-ldflags="-s -w -X main.VERSION=v$(CLI_VERSION) -extldflags '-static'" \
-		-o ../$(CLI_BIN) ., \
-		"  BUILD   rancher-cli")
+$(CLI_BIN): $(CLI_TGZ)
+	$(Q)tar xzf $(CLI_TGZ) --strip-components=2 ./rancher-v$(CLI_VERSION)/rancher
+	$(Q)[ "$$(./$(CLI_BIN) --version)" = "rancher version v$(CLI_VERSION)" ] || { echo "rancher-cli: $(CLI_TGZ) holds no v$(CLI_VERSION)" >&2; rm -f $@; exit 1; }
+	$(Q)touch $@
 
 # One source build emits both the chart and the upstream server image; see
 # build/build-from-source.sh for why neither is pulled prebuilt any more.
@@ -140,7 +137,7 @@ clean:: testclean
 	$(Q)podman images -q localhost/rancher/rancher-assets | xargs -r podman image rm -f 2>/dev/null || true
 
 BUILD += $(CLI_BIN) $(CHART) $(LADDER_DIR)
-BUILDCLEAN += $(CLI_BIN) $(CLI_SRC_DIR) $(CHART) $(LADDER_DIR) $(RANCHER_DIR)
+BUILDCLEAN += $(CLI_BIN) $(CLI_TGZ) $(CHART) $(LADDER_DIR) $(RANCHER_DIR)
 
 SUBDIRS += cpo
 
