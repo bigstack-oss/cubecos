@@ -368,6 +368,51 @@ k3sEnableAdminDirectControl(int argc, const char** argv)
     return CLI_SUCCESS;
 }
 
+// Where k3s and rancher stand against the releases this image runs, and what the next step
+// of k3s_upgrade_ladder (sdk_k3s.sh) is or what holds it.
+static int
+k3sUpgradeStatusMain(int argc, const char** argv)
+{
+    if (argc > 1) {
+        return CLI_INVALID_ARGS;
+    }
+
+    if (HexSpawn(0, HEX_SDK, "k3s_upgrade_ladder", "plan", NULL) != 0) {
+        return CLI_FAILURE;
+    }
+
+    return CLI_SUCCESS;
+}
+
+// Carry on with the k3s and rancher upgrade once the downstream clusters that held it are
+// upgraded. "force" goes on without them.
+static int
+k3sUpgradeContinueMain(int argc, const char** argv)
+{
+    if (argc > 2 /* [1]="force" */) {
+        return CLI_INVALID_ARGS;
+    }
+
+    std::string force;
+    if (argc > 1) {
+        if (std::string(argv[1]) != "force") {
+            CliPrintf("The argument, if given, must be the word 'force'.");
+            return CLI_INVALID_ARGS;
+        }
+        force = argv[1];
+        CliPrintf("Warning: force upgrades rancher past the downstream clusters that hold it. They keep running, on a Kubernetes release the new rancher no longer supports, and it may no longer upgrade or manage them.\n");
+        if (!CliReadConfirmation()) {
+            return CLI_SUCCESS;
+        }
+    }
+
+    if (HexSpawn(0, HEX_SDK, "k3s_upgrade_continue", force.c_str(), NULL) != 0) {
+        return CLI_FAILURE;
+    }
+
+    return CLI_SUCCESS;
+}
+
 CLI_MODE(CLI_TOP_MODE, "k3s", "Work with K3S.",
     !HexStrictIsErrorState() && !FirstTimeSetupRequired() && CubeSysCommitAll());
 
@@ -410,6 +455,14 @@ CLI_MODE_COMMAND("k3s", "user_update", k3sUserUpdateMain, NULL,
 CLI_MODE_COMMAND("k3s", "user_delete", k3sUserDeleteMain, NULL,
                  "Delete a K3S user.",
                  "user_delete [username]");
+
+CLI_MODE_COMMAND("k3s", "upgrade_status", k3sUpgradeStatusMain, NULL,
+                 "Show where k3s and rancher stand in their upgrade to this release, and what holds it.",
+                 "upgrade_status");
+
+CLI_MODE_COMMAND("k3s", "upgrade_continue", k3sUpgradeContinueMain, NULL,
+                 "Continue the k3s and rancher upgrade once the downstream clusters holding it are upgraded; force goes on without them.",
+                 "upgrade_continue [force]");
 
 CLI_MODE_COMMAND("k3s", "admin_exec", k3sAdminExec, NULL,
                  "Direct control for K3S via native kubectl or helm. Please call enable_admin_exec to enable first.",
