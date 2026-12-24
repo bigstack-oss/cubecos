@@ -3,11 +3,11 @@
 
 BARBICAN_CONFDIR := $(ROOTDIR)/etc/barbican
 
-# barbican runs out of the gazpacho venv, python 3.13, not the epoxy one it shares with
+# barbican runs out of the gazpacho venv, python 3.13, not the epoxy one it shared with
 # every other 2025.1 service. 22.0.0 is the 2026.1 release, and PyPI has no 22.0.x after it.
-# It cannot be bumped in place: 22.0.0 requires oslo.service[threading]>=4.2.0, and
-# os-epoxy-pip-upper-constraints.txt holds oslo.service at 4.1.2 for the services still
-# in the epoxy venv. So the service moves alone into $(OPENSTACK_HOME_DIR), the same
+# It could not be bumped in place: 22.0.0 requires oslo.service[threading]>=4.2.0, and
+# os-epoxy-pip-upper-constraints.txt held oslo.service at 4.1.2 for the services then
+# in the epoxy venv. So the service moved alone into $(OPENSTACK_HOME_DIR), the same
 # shape as its epoxy hop (#658), one release on.
 #
 # PyKMIP: the kmip_secret_store plugin imports it unconditionally, oslo-config-generator
@@ -57,9 +57,9 @@ rootfs_install::
 #
 # #632 was the first caracal hop to hit that, and #636 ended that split by moving the cli.
 # The epoxy hop opened it again (#658), and #662 ended it the same way. The gazpacho hop
-# opened it once more -- the service went to $(OPENSTACK_HOME_DIR) while the client
-# stayed with the cli in $(OPENSTACK_HOME_DIR) -- and #2390 ended it by moving the cli
-# and the client to $(OPENSTACK_HOME_DIR) as well. keystone, glance, cinder, nova and neutron never met it because
+# opened it once more -- the service went to the gazpacho venv while the client stayed
+# with the cli in the epoxy venv -- and #2390 ended it by moving the cli and the client
+# to gazpacho as well. keystone, glance, cinder, nova and neutron never met it because
 # `openstack identity|image|volume|server|network ...` are osc built-ins -- their clients
 # contribute no [openstack.cli.extension] at all. castellan and cinder both require
 # python-barbicanclient as well, so this line is a re-declaration in a fresh build; it is

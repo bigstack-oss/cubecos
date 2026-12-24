@@ -93,11 +93,11 @@ DESIGNAT_LOG_DIR := /var/log/designate
 # install designate into the gazpacho venv
 #
 # designate runs out of the gazpacho venv, not the epoxy one the other 2025.1 services
-# share. 22.0.1 is the newest 2026.1 release: 22.0.0 was the cycle's, and 22.0.1 adds
+# shared. 22.0.1 is the newest 2026.1 release: 22.0.0 was the cycle's, and 22.0.1 adds
 # fixes only, among them the cross-tenant and cross-pool zone ownership checks. It
-# cannot be bumped in place: 22.x requires oslo.service[threading]>=4.2.0, and
-# os-epoxy-pip-upper-constraints.txt holds oslo.service at 4.1.2 for every service
-# still in the epoxy venv. So the service moves alone into $(OPENSTACK_HOME_DIR),
+# could not be bumped in place: 22.x requires oslo.service[threading]>=4.2.0, and
+# os-epoxy-pip-upper-constraints.txt held oslo.service at 4.1.2 for every service
+# then in the epoxy venv. So the service moved alone into $(OPENSTACK_HOME_DIR),
 # the same shape as its epoxy hop (#660), one release on.
 #
 # Four packages have to be named because designate's requirements.txt asks for

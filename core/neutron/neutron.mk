@@ -69,9 +69,9 @@ OVN_PATCHDIR := $(COREDIR)/neutron/ovn_patch/$(HEX_DIST)
 NEUTRON_VPNAAS_DASHBOARD_VER := 14.0.0
 
 # neutron runs out of the gazpacho venv, not the epoxy one it shared with the 2025.1
-# services still there -- the same shape as its caracal (#628) and epoxy (#654) hops,
-# one release on. neutron 28.0.2 is the newest 2026.1 release, neutron-vpnaas 28.0.0
-# the only one, and networking-baremetal 7.3.0 the newest of the series. Resolved
+# services then still there -- the same shape as its caracal (#628) and epoxy (#654)
+# hops, one release on. neutron 28.0.2 is the newest 2026.1 release, neutron-vpnaas
+# 28.0.0 the only one, and networking-baremetal 7.3.0 the newest of the series. Resolved
 # against os-gazpacho-pip-upper-constraints.txt they change no version the venv
 # already holds.
 #

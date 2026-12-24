@@ -11,21 +11,21 @@
 # it from caracal to epoxy. There is still no server to move, so the client and the
 # /usr/bin/swift symlink below are the whole of it.
 #
-# In the gazpacho venv this is a real install, not a re-declaration: no component in
-# this tree installs python-swiftclient there, so the ===4.10.0 pinned in
-# os-gazpacho-pip-upper-constraints.txt:96 arrives from this line, with requests as its
-# only dependency. Once a library consumer that declares it moves to gazpacho, this
-# line goes back to being a re-declaration, as it was in the epoxy venv.
+# In the gazpacho venv this line is a re-declaration: cinder, openstack-heat,
+# python-heatclient, python-troveclient (via heat) and horizon all declare
+# python-swiftclient and install there, at the ===4.10.0 pinned in
+# os-gazpacho-pip-upper-constraints.txt:96. It is named for the cli, which nothing
+# else speaks for.
 #
-# The epoxy venv keeps its 4.7.1 (os-epoxy-pip-upper-constraints.txt:104), and nothing
-# removes it: cinder 26.3.0, openstack-heat 24.1.1, python-heatclient 4.1.0,
-# python-troveclient (via heat) and horizon 25.3.2 all declare python-swiftclient and
-# are installed there without --no-deps. They are also the ones that import it:
+# The epoxy venv kept its 4.7.1 (os-epoxy-pip-upper-constraints.txt:104), and nothing
+# removed it: cinder 26.3.0, openstack-heat 24.1.1, python-heatclient 4.1.0,
+# python-troveclient (via heat) and horizon 25.3.2 all declared python-swiftclient and
+# were installed there without --no-deps. They were also the ones that imported it:
 # cinder's SwiftBackupDriver, which is both the `cube-swift` backup type
 # (config_cinder.cpp:669-670) and the default (config_cinder.cpp:689-690), heat's
-# OS::Swift::Container, and horizon's Object Store panel. That copy is theirs now, not
-# this file's. Until they move, a bare "swift" is a different client from the one
-# cinder-backup, heat-engine and horizon import; both talk to the same rgw.
+# OS::Swift::Container, and horizon's Object Store panel. That copy was theirs, not
+# this file's. Until they moved, a bare "swift" was a different client from the one
+# cinder-backup, heat-engine and horizon imported; both talked to the same rgw.
 #
 # 4.8.0 to 4.10.0 change little an operator sees. The --debug token truncation and
 # --debug-with-secrets of 4.8.0 were already in 4.7.1. 4.9.0 passes the timeout on to
@@ -39,9 +39,9 @@
 # "swift" resolves to it.
 #
 # The keystone extra is named because the client's own requirements are only requests:
-# keystone v3 authentication -- what admin-openrc.sh sets up -- needs python-keystoneclient,
-# and in the gazpacho venv nothing else is guaranteed to bring it in before the services
-# that require keystonemiddleware have moved.
+# keystone v3 authentication -- what admin-openrc.sh sets up -- needs
+# python-keystoneclient. keystonemiddleware and the services in the gazpacho venv bring
+# it in as well; the extra keeps the cli from relying on them.
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/

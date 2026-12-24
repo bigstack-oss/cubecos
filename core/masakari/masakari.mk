@@ -44,8 +44,8 @@ rootfs_install::
 # the 2026.1 release of both, the same "last numeric revision of the series" rule
 # #639 and #665 used.
 #
-# Both services run out of the gazpacho venv, not the epoxy one they share with the
-# 2025.1 services still there, and move together, the same shape as their caracal
+# Both services run out of the gazpacho venv, not the epoxy one they shared with the
+# 2025.1 services then still there, and moved together, the same shape as their caracal
 # (#639) and epoxy (#665) hops. 21.0.0 moves the alembic head from 8bdf5929c5a6 to
 # 13adff5efb9a, which migrate_masakari_db's db sync applies. Of masakari's six
 # carried patches only compute/nova.py's and engine/manager.py's upstream files moved,
@@ -59,7 +59,7 @@ rootfs_install::
 #   (instancemonitor/instance.py). Upstream removed it from requirements.txt in
 #   12.0.0 ("Note to packagers"), and when nova left the antelope venv without it,
 #   instancemonitor crash-looped on ModuleNotFoundError (#1347). The gazpacho
-#   constraints pin it at 12.0.0; nova, still on epoxy, keeps 11.10.0 there.
+#   constraints pin it at 12.0.0; nova, then still on epoxy, kept 11.10.0 there.
 # PyMySQL: config_masakari.cpp writes a mysql+pymysql:// connection
 # oslo.messaging[kafka]: config_masakari.cpp points the notification transport at
 #   kafka://

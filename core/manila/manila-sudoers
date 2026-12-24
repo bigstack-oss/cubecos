@@ -5,8 +5,8 @@ manila ALL = (root) NOPASSWD: /usr/bin/manila-rootwrap /etc/manila/rootwrap.conf
 # There is no /usr/bin/privsep-helper any more -- it pointed at the antelope venv until
 # #639 took the last service that needed it to caracal -- so the path is spelled out
 # rather than left to sudo's secure_path. It is the gazpacho venv's since #2383: the
-# epoxy helper stays installed for the services still on epoxy, but it cannot import a
-# manila that is no longer in its venv.
+# epoxy helper stayed installed for the services then on epoxy, but it could not
+# import a manila that was no longer in its venv.
 # Only the lvm and glusterfs drivers reach privsep, and config_manila.cpp pins the
 # backend to generic, so this is a safety net.
 manila ALL = (root) NOPASSWD: /opt/openstack-gazpacho/bin/privsep-helper *

@@ -97,10 +97,10 @@ WATCHER_DASHBOARD_VER := 15.0.0
 
 # install watcher into the gazpacho venv
 #
-# watcher runs out of the gazpacho venv, not the epoxy one it shares with the 2025.1
-# services still there. It cannot be bumped in place: 16.x requires
-# python-observabilityclient>=1.1.0, which os-epoxy-pip-upper-constraints.txt holds at
-# 0.4.0. So the service moves alone into $(OPENSTACK_HOME_DIR), the same shape
+# watcher runs out of the gazpacho venv, not the epoxy one it shared with the 2025.1
+# services then still there. It could not be bumped in place: 16.x requires
+# python-observabilityclient>=1.1.0, which os-epoxy-pip-upper-constraints.txt held at
+# 0.4.0. So the service moved alone into $(OPENSTACK_HOME_DIR), the same shape
 # as its caracal (#643) and epoxy (#670) hops. 16.0.3 moves the alembic head from
 # 609bec748f2a to 7150a7d8f228 through two revisions, which migrate_watcher_db's
 # upgrade applies.

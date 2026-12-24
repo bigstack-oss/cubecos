@@ -108,8 +108,8 @@ NOVA_SRCDIR := $(ROOTDIR)$(OPENSTACK_HOME_DIR)/lib/python$(PYTHON_VER)/site-pack
 NOVA_PATCHDIR := $(COREDIR)/nova/$(OPENSTACK_RELEASE)_patch
 
 # nova and placement run out of the gazpacho venv, not the epoxy one they shared with
-# the 2025.1 services still there -- the same shape as their caracal (#627) and epoxy
-# (#653) hops, one release on. nova 33.1.0 is the newest 2026.1 release and
+# the 2025.1 services then still there -- the same shape as their caracal (#627) and
+# epoxy (#653) hops, one release on. nova 33.1.0 is the newest 2026.1 release and
 # openstack-placement 15.0.0 the only one. Resolved against
 # os-gazpacho-pip-upper-constraints.txt they change no version the venv already holds.
 # nova 33.1.0 adds no alembic revision to nova, nova_api or
@@ -239,7 +239,7 @@ rootfs_install::
 #
 # nova names oslo.privsep in the gazpacho pip install above, and that one is its own:
 # config_nova.cpp pins four helper_command values at
-# $(OPENSTACK_HOME_DIR)/bin/privsep-helper, since the epoxy venv holds no nova any
+# $(OPENSTACK_HOME_DIR)/bin/privsep-helper, since the epoxy venv held no nova any
 # more.
 # Naming it rather than leaving it transitive is the same reasoning that names
 # python-designateclient in core/designate/designate.mk: a dependency nothing asks for

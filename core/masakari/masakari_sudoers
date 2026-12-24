@@ -9,6 +9,6 @@ Defaults:masakari !requiretty
 #
 # The path is the gazpacho venv's own helper. There is no /usr/bin/privsep-helper any
 # more -- it pointed at the antelope venv until #639 took masakari-monitors to caracal --
-# and the epoxy helper #665 named cannot import the masakarimonitors that moved to the
+# and the epoxy helper #665 named could not import the masakarimonitors that moved to the
 # python 3.13 venv with the gazpacho hop (#2384).
 masakari ALL = (root) NOPASSWD: /opt/openstack-gazpacho/bin/privsep-helper *

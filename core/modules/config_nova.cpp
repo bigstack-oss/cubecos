@@ -74,9 +74,9 @@ static const char OPENRC[] = "/etc/admin-openrc.sh";
  * *antelope* venv, for the services that were still living there. #639 took the last of
  * them (masakari) to caracal, so nova.mk no longer creates it and the bare name resolves
  * to nothing at all. nova has moved on to the gazpacho venv, and the epoxy helper it
- * pinned until then cannot serve it: the epoxy venv holds no nova any more, so the
- * context would die with FailedToDropPrivileges. Naming the gazpacho helper explicitly
- * avoids that; /etc/sudoers.d/nova authorises exactly this path.
+ * pinned until then could not serve it: the epoxy venv held no nova any more, so the
+ * context would have died with FailedToDropPrivileges. Naming the gazpacho helper
+ * explicitly avoids that; /etc/sudoers.d/nova authorises exactly this path.
  */
 static const char PRIVSEP_HELPER[] = "sudo /opt/openstack-gazpacho/bin/privsep-helper";
 

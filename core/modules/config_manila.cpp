@@ -52,10 +52,10 @@ static const char OPENRC[] = "/etc/admin-openrc.sh";
  *
  * The pin therefore has to follow manila across every venv boundary: it moved to the
  * epoxy venv with manila (#664), and to the gazpacho venv with #2383. The epoxy helper
- * stays where it is -- the services still on epoxy pin it by absolute path in their own
- * config modules -- so leaving manila's pin behind would not fail at build time: the
- * epoxy venv holds no manila any more, and the failure would only surface the first
- * time a driver reached privsep.
+ * stayed where it was -- the services then on epoxy pinned it by absolute path in their
+ * own config modules -- so leaving manila's pin behind would not have failed at build
+ * time: the epoxy venv held no manila any more, and the failure would only have
+ * surfaced the first time a driver reached privsep.
  *
  * Only the lvm and glusterfs drivers reach privsep and enabled_share_backends is pinned
  * to generic, so this never fires today -- it is here so it does not become a latent bug

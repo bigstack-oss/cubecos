@@ -81,12 +81,12 @@ static const char OPENRC[] = "/etc/admin-openrc.sh";
  *
  * The pin therefore has to follow cinder across every venv boundary: it moved to the
  * epoxy venv with cinder (#655), and to the gazpacho venv with #2370. The epoxy helper
- * stays installed for the services still on epoxy, so leaving the pin behind would
- * not fail at build time: cinder.privsep.sys_admin_pctxt would die with
- * FailedToDropPrivileges on a fresh build, whose epoxy venv holds no cinder, or import
+ * stayed installed for the services then on epoxy, so leaving the pin behind would
+ * not have failed at build time: cinder.privsep.sys_admin_pctxt would have died with
+ * FailedToDropPrivileges on a fresh build, whose epoxy venv held no cinder, or imported
  * a stale 26.3.0 on a node upgraded in place, and os_brick.privileged.default would
- * silently pair a python 3.13 cinder on os-brick 7.0.0 with a python 3.12 helper on
- * 6.11.1. /etc/sudoers.d/cinder authorises exactly this path, so the two move
+ * have silently paired a python 3.13 cinder on os-brick 7.0.0 with a python 3.12 helper
+ * on 6.11.1. /etc/sudoers.d/cinder authorises exactly this path, so the two move
  * together.
  */
 static const char PRIVSEP_HELPER[] = "sudo /opt/openstack-gazpacho/bin/privsep-helper";

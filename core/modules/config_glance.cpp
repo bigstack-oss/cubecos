@@ -59,9 +59,9 @@ static const char OPENRC[] = "/etc/admin-openrc.sh";
  *
  * The pin therefore has to follow glance across every venv boundary: it moved to the
  * epoxy venv with glance (#656), and to the gazpacho venv with #2369. The epoxy helper
- * stays installed for the services still on epoxy, so leaving glance's pin behind
- * would not fail at build time: it would pair a python 3.13 glance-api on os-brick
- * 7.0.0 with a 3.12 helper on 6.11.1, the silent pairing, on every node.
+ * stayed installed for the services then on epoxy, so leaving glance's pin behind
+ * would not have failed at build time: it would have paired a python 3.13 glance-api
+ * on os-brick 7.0.0 with a 3.12 helper on 6.11.1, the silent pairing, on every node.
  * /etc/sudoers.d/glance authorises exactly this path, so the two move together.
  *
  * helper_command is what takes rootwrap out of the path -- oslo.privsep documents

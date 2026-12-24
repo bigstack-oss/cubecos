@@ -3,11 +3,11 @@
 
 ROOTFS_DNF += qemu-img
 
-# glance runs out of the gazpacho venv, not the epoxy one it shares with the 2025.1
-# services still there. Resolved against os-gazpacho-pip-upper-constraints.txt,
+# glance runs out of the gazpacho venv, not the epoxy one it shared with the 2025.1
+# services then still there. Resolved against os-gazpacho-pip-upper-constraints.txt,
 # glance 32.0.0 takes glance-store 5.4.1, os-brick 7.0.0 and oslo.privsep 3.10.1,
-# which the epoxy constraints hold at 4.9.1, 6.11.1 and 3.6.0 for the services still
-# on 2025.1, so the image service moves alone into /opt/openstack-gazpacho -- the same
+# which the epoxy constraints held at 4.9.1, 6.11.1 and 3.6.0 for the services then
+# on 2025.1, so the image service moved alone into /opt/openstack-gazpacho -- the same
 # shape as its caracal (#630) and epoxy (#656) hops. 32.0.0 is the newest 2026.1
 # release.
 #

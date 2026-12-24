@@ -23,7 +23,7 @@
 #
 # The epoxy hop split them again: #667 moved the service to the epoxy venv and left
 # the client in the caracal one, next to /usr/bin/openstack, in a block of its own.
-# #662 moved the CLI to epoxy, so that block installs the client there now. The
+# #662 moved the CLI to epoxy, so that block installed the client there instead. The
 # gazpacho hop split them once more -- the service moved to the gazpacho venv and the
 # client stayed in epoxy with /usr/bin/openstack -- and #2390 closed it by moving the
 # CLI and the client to gazpacho too: 3.13.0 against the 18.0.1 api.
@@ -37,8 +37,8 @@
 # octavia-dashboard wheel installed further down. It was dropped when octavia moved
 # to pip because Horizon still ran on the system python 3.9 and could not import a
 # package from a venv; #609 moved Horizon into the antelope venv, so the Load Balancer
-# panel came back, #636 moved both to caracal and #662 to epoxy. It stays in epoxy
-# with the served horizon when the service moves to gazpacho. Registering it is
+# panel came back, #636 moved both to caracal and #662 to epoxy. It stayed in epoxy
+# with the served horizon when the service moved to gazpacho. Registering it is
 # core/horizon's job, where every dashboard action lives.
 #
 # The octavia user and group are carried statically by
