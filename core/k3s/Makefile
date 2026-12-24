@@ -119,17 +119,18 @@ $(BIN)-from-source: $(K3S_SRC_DIR) .dapper
 		"  BUILD   k3s $(VERSION)")
 	$(Q)cp $(K3S_SRC_DIR)/dist/artifacts/k3s $(K3S_OUT)
 
-# Releases an in-place upgrade steps through on its way to VERSION from v1.26.6+k3s1, what the 3.1
-# releases ship, or from v1.32.13+k3s1, what 3.2.0 ships: k3s upgrades one minor version at a time.
-# k3s.mk installs them as $(K3S_DIR)/ladder/<version>/k3s, and that directory is the list the
-# upgrade reads.
+# Releases an in-place upgrade steps through on its way to VERSION from v1.32.13+k3s1, what 3.2.0
+# ships and the oldest k3s this image upgrades from: k3s upgrades one minor version at a time. A
+# server on an older k3s, a 3.1 one or a 3.2.0 one whose own k3s upgrade did not finish, is refused
+# before the update is staged (upgrade-precheck.sh) and again at its migration boot (k3sPickBinary
+# in cubectl), so it finishes on 3.2.0 first. k3s.mk installs them as
+# $(K3S_DIR)/ladder/<version>/k3s, and that directory is the list the upgrade reads.
 #
-# From 1.32 on, k3s_upgrade_ladder (sdk_k3s.sh) moves rancher between k3s steps, so rancher runs on
-# each of 1.32, 1.33 and 1.34 for a while, offline, and can hold there for as long as downstream
-# clusters take. The images each of them deploys (its k3s-images.txt, without klipper and traefik,
-# which we disable) are in ladder-images.txt and go into the registry with images.txt, which lists
-# VERSION's: without them a step rolls coredns, or the pause image every pod starts from, to an
-# image the registry does not have.
+# k3s_upgrade_ladder (sdk_k3s.sh) moves rancher between k3s steps, so rancher runs on 1.33 and 1.34
+# for a while, offline, and can hold there for as long as downstream clusters take. The images
+# each of them deploys (its k3s-images.txt, without klipper and traefik, which we disable) and
+# VERSION's do not are in ladder-images.txt, and go into the registry with images.txt: without them
+# a step rolls coredns to an image the registry does not have. Both use VERSION's pause.
 #
 # Built from source with the same recipe, Go toolchain and module pins as VERSION, not taken from
 # upstream's release assets: those were built with the Go of their day, and these lines get no
@@ -144,7 +145,7 @@ $(BIN)-from-source: $(K3S_SRC_DIR) .dapper
 # The source directory swaps the + for a -: dapper names its image after the basename of the
 # directory it runs in, and + is not allowed in an image name. Each binary must report exactly
 # its version: sdk_k3s.sh compares that with the directory name to pick the next step.
-LADDER_VERSIONS := v1.27.16+k3s1 v1.28.15+k3s1 v1.29.15+k3s1 v1.30.14+k3s2 v1.31.14+k3s1 v1.32.13+k3s1 v1.33.13+k3s2 v1.34.13+k3s1
+LADDER_VERSIONS := v1.33.13+k3s2 v1.34.13+k3s1
 LADDER_DIR := ladder
 
 $(LADDER_DIR):
