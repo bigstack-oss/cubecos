@@ -126,7 +126,8 @@ echo "  data.json: $(wc -c < ./data.json) bytes"
 # Replace the bundled partner-charts catalog with an empty repo: its charts need
 # internet images, and an empty valid repo keeps Rancher from cloning it.
 # From 2.16 the image bundles no catalog at all: the chart's init container
-# copies them from the rancher-assets image (build.yaml defaultAssetsImage).
+# copies them from the rancher-assets image (build.yaml defaultAssetsImage),
+# which build-assets.sh stubs the same way.
 step "Stub out the bundled partner-charts catalog"
 if ! grep -q '^FROM .* AS partner-charts$' package/Dockerfile && grep -q '^defaultAssetsImage:' build.yaml; then
     echo "  none in this tag: catalogs come from $(by defaultAssetsImage)"
