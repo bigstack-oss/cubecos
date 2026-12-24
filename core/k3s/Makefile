@@ -58,15 +58,18 @@ $(BIN):
 # versions, so the replaces are raised rather than dropped. klauspost/compress is raised to its
 # fixed release as well: 1.32.13 and every ladder release require an older one. So is go-jose, which
 # the server links: it sits in the data archive the k3s binary embeds, which the SBOM's scan does
-# not open, so no report shows it. cache-key.sh hashes these lines, so a change here builds a new
-# binary instead of restoring the old one from the cache.
+# not open, so no report shows it. build/raise-modules.sh raises each one only where a release is
+# older: 1.35.12 already carries compress 1.20.5, x/text 0.44.0 and x/sys 0.50.0. cache-key.sh
+# hashes these lines and that script, so a change here builds a new binary instead of restoring the
+# old one from the cache.
 K3S_GO_REPLACE := golang.org/x/net=golang.org/x/net@v0.62.0 golang.org/x/crypto=golang.org/x/crypto@v0.58.0 golang.org/x/sys=golang.org/x/sys@v0.49.0
 K3S_GO_GET := golang.org/x/text@v0.43.0 github.com/klauspost/compress@v1.20.3 github.com/go-jose/go-jose/v4@v4.1.6
 
-# k3s refuses to start unless runtime.Version() equals the UpstreamGolang it was linked with,
-# which version.sh takes from kubernetes' build/dependencies.yaml (go1.24.13 for 1.32.13, a
+# k3s up to 1.32 refuses to start unless runtime.Version() equals the UpstreamGolang it was linked
+# with, which version.sh takes from kubernetes' build/dependencies.yaml (go1.24.13 for 1.32.13, a
 # dead Go line). We build with a newer Go, so record the Go we actually build with, as the
-# Alpine, NixOS and Yocto k3s packages do. Fail loudly if upstream moves the line.
+# Alpine, NixOS and Yocto k3s packages do. 1.33 dropped the check and the line with it. Fail
+# loudly if a release still has the check but upstream moved the line.
 # Both TAG and DRONE_TAG: 1.32 takes its version from $TAG (scripts/git_version.sh), the ladder
 # releases up to 1.31 from $DRONE_TAG (scripts/version.sh or git_version.sh). Without the one a
 # release reads, the binary calls itself e.g. v1.32.13+k3s-<commit> instead of v1.32.13+k3s1.
@@ -74,14 +77,15 @@ K3S_GO_GET := golang.org/x/text@v0.43.0 github.com/klauspost/compress@v1.20.3 gi
 $(BIN)-from-source: $(K3S_SRC_DIR) .dapper
 	$(Q)rm -rf $(K3S_SRC_DIR)/build $(K3S_SRC_DIR)/dist $(K3S_SRC_DIR)/bin
 	$(Q)cp $(SRCDIR)/build/Dockerfile.dapper $(K3S_SRC_DIR)/Dockerfile.dapper
-	$(Q)grep -q '^VERSION_GOLANG=' $(K3S_SRC_DIR)/scripts/version.sh
-	$(Q)sed -i 's/^VERSION_GOLANG=.*/VERSION_GOLANG="$$(go version | cut -d" " -f3)"/' $(K3S_SRC_DIR)/scripts/version.sh
+	$(Q)if grep -q '^VERSION_GOLANG=' $(K3S_SRC_DIR)/scripts/version.sh; then \
+		sed -i 's/^VERSION_GOLANG=.*/VERSION_GOLANG="$$(go version | cut -d" " -f3)"/' $(K3S_SRC_DIR)/scripts/version.sh; \
+	elif grep -rqs UpstreamGolang $(K3S_SRC_DIR)/pkg/version; then \
+		echo "k3s $(VERSION): checks UpstreamGolang, but scripts/version.sh sets no VERSION_GOLANG" >&2; exit 1; \
+	fi
 	$(Q)chmod +x $(K3S_SRC_DIR)/scripts/ci
 	$(call RUN_CMD_TIMED,cd $(K3S_SRC_DIR) && \
 		export GOTOOLCHAIN=local GOFLAGS=-mod=mod && \
-		go mod edit $(addprefix -replace ,$(K3S_GO_REPLACE)) && \
-		go get $(K3S_GO_GET) && \
-		go mod tidy, \
+		sh $(SRCDIR)/build/raise-modules.sh "$(K3S_GO_REPLACE)" "$(K3S_GO_GET)", \
 		"  GOMOD   k3s $(VERSION)")
 	$(call RUN_CMD_TIMED,cd $(K3S_SRC_DIR) && \
 		export PODMAN_IGNORE_CGROUPSV1_WARNING=1 \
