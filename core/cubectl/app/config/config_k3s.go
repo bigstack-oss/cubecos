@@ -1009,7 +1009,8 @@ func commitK3s() error {
 		}
 
 		// The migration boot moved k3s one minor up. A single node has no other server to
-		// wait for, so take the rest of the way now; the ingress below then sees the final
+		// wait for, so take the rest of the way now, rancher's with it as far as its
+		// downstream clusters allow; the ingress below upgrades if k3s got to the final
 		// release. On HA the roll's end does it (power_roll_advance).
 		if migration && !cubeSettings.IsHA() {
 			if _, outErr, err := util.ExecCmd("hex_sdk", "k3s_upgrade_ladder", "nocommit"); err != nil {
