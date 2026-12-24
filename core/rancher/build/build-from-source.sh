@@ -63,12 +63,26 @@ cd "$WORKDIR/rancher"
 # The server and agent are compiled from this checkout, so raising modules here
 # is what clears scanner findings on /usr/bin/agent: v2.11.19 pins go-jose
 # v4.1.4, x/net v0.61.0 and klauspost/compress v1.18.7.  go.mod's replace lines
-# for containerd and docker are left alone.  Recheck on every bump: go get
-# downgrades a module the new tag already pins higher.
+# for containerd and docker are left alone.  A floor already met by the tag is
+# skipped: go get would downgrade it, and the downgrade cascades (on v2.12.17,
+# x/net v0.64.0 -> v0.62.0 dragged the operators back and removed shepherd).
 GO_RAISE="github.com/go-jose/go-jose/v4@v4.1.6 golang.org/x/net@v0.62.0 github.com/klauspost/compress@v1.20.3"
 step "Raise Go modules: $GO_RAISE"
-go get $GO_RAISE
-go mod tidy
+raise=
+for m in $GO_RAISE; do
+    have=$(go list -m -f '{{.Version}}' "${m%@*}" 2>/dev/null || true)
+    if [ -z "$have" ]; then
+        echo "  ${m%@*}: not required, skipped"
+    elif [ "$(printf '%s\n' "$have" "${m#*@}" | sort -V | tail -1)" = "$have" ]; then
+        echo "  ${m%@*}: $have already meets ${m#*@}"
+    else
+        raise="$raise $m"
+    fi
+done
+if [ -n "$raise" ]; then
+    go get $raise
+    go mod tidy
+fi
 
 # Every value below is read out of the checkout, the same way upstream's
 # dev-scripts/quick does it -- do not hardcode them, they move per tag.
