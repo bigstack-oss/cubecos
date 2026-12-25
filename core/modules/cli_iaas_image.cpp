@@ -270,15 +270,15 @@ MetadataMain(int argc, const char** argv)
 
     cmd = std::string(HEX_SDK) + " os_volume_image_list";
     descCmd = std::string(HEX_SDK) + " -v os_volume_image_list";
-    if (CliMatchCmdDescHelper(argc, argv, 1, cmd, descCmd, &index, &vol_id, "Select volume ID: ") != CLI_SUCCESS) {
-        CliPrintf("Invalid instance");
+    if (CliMatchCmdDescHelper(argc, argv, 1, cmd, descCmd, &index, &vol_id, "Select a volume or image ID: ") != CLI_SUCCESS) {
+        CliPrintf("Invalid volume or image ID");
         return CLI_INVALID_ARGS;
     }
 
     cmd = std::string(HEX_SDK) + " os_volume_image_metadata " + vol_id.c_str();
     descCmd = std::string(HEX_SDK) + " -v os_volume_image_metadata " + vol_id.c_str();
     if (CliMatchCmdDescHelper(argc, argv, 2, cmd, descCmd, &index, &metadata_key, "Select a metadata key:value to change: ") != CLI_SUCCESS) {
-        CliPrintf("Invalid metadata_key/val");
+        CliPrintf("Invalid metadata key");
         return CLI_INVALID_ARGS;
     }
 
