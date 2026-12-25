@@ -110,8 +110,21 @@ CliPrintf(const char *format, ...)
     printf("\n");
 }
 
-// Not exercised by any command under test here (only EnrollMain reads a
-// prompt), so a fixed "no input" answer is enough to let the file link.
+void
+CliPrint(const char *line)
+{
+    printf("%s\n", line);
+}
+
+// Unenroll's prompt; no command under test here reaches it.
+bool
+CliReadConfirmation()
+{
+    return false;
+}
+
+// Not exercised by any command under test here (the sdk reads the
+// enrolment token), so a fixed "no input" answer is enough to let the file link.
 bool
 CliReadLine(const char * /*prompt*/, std::string & /*line*/)
 {
@@ -154,6 +167,7 @@ extern int (*g_TargetsMain)(int, const char**);
 extern int (*g_TargetSetMain)(int, const char**);
 extern int (*g_TargetUnsetMain)(int, const char**);
 extern int (*g_StatusMain)(int, const char**);
+extern int (*g_EnrollMain)(int, const char**);
 
 int
 main(int argc, char **argv)
@@ -174,5 +188,11 @@ main(int argc, char **argv)
         return g_TargetUnsetMain(subArgc, subArgv);
     if (strcmp(argv[1], "status") == 0)
         return g_StatusMain(subArgc, subArgv);
+    // As hex_cli -c: the command's return value is dropped and the process
+    // exits 0, so only an explicit exit() reaches the caller.
+    if (strcmp(argv[1], "enroll") == 0) {
+        g_EnrollMain(subArgc, subArgv);
+        return 0;
+    }
     return 2;
 }
