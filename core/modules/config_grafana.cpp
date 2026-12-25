@@ -87,8 +87,16 @@ WriteConfig(const std::string& sharedId, const std::string& fqdn, const std::str
     else
         fprintf(fout, "root_url = https://%s/grafana\n", fqdn.c_str());
     fprintf(fout, "\n");
+    // no usage report or update check: nodes do not call grafana.com
+    fprintf(fout, "[analytics]\n");
+    fprintf(fout, "reporting_enabled = false\n");
+    fprintf(fout, "check_for_updates = false\n");
+    fprintf(fout, "check_for_plugin_updates = false\n");
+    fprintf(fout, "\n");
     fprintf(fout, "[security]\n");
     fprintf(fout, "allow_embedding = true\n");
+    // avatars are not fetched from gravatar.com
+    fprintf(fout, "disable_gravatar = true\n");
     // only seeds a new database; an existing one is reset in Commit()
     fprintf(fout, "admin_password = %s\n", adminPass.c_str());
     fprintf(fout, "\n");
@@ -115,6 +123,8 @@ WriteConfig(const std::string& sharedId, const std::string& fqdn, const std::str
     // scan of the image has seen.
     fprintf(fout, "[plugins]\n");
     fprintf(fout, "preinstall_disabled = true\n");
+    // plugin signatures are checked with the key built into grafana, not one from grafana.com
+    fprintf(fout, "public_key_retrieval_disabled = true\n");
 
     fclose(fout);
 
