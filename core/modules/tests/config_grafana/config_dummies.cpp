@@ -48,6 +48,7 @@ CONFIG_MODULE(net, NULL, NULL, NULL, NULL, NULL);
 CONFIG_MODULE(cubesys, NULL, NULL, NULL, NULL, NULL);
 CONFIG_MODULE(influxdb, NULL, NULL, NULL, NULL, NULL);
 
-// config_grafana takes CONFIG_GLOBAL_STR_REF(SHARED_ID); the real definition lives in
-// config_cube_scan.cpp, which is not linked into this test binary.
+// config_grafana takes CONFIG_GLOBAL_STR_REF(SHARED_ID) and (FQDN); the real definitions live
+// in config_cube_scan.cpp, which is not linked into this test binary.
 CONFIG_GLOBAL_STR(SHARED_ID)("10.99.99.99");
+CONFIG_GLOBAL_STR(FQDN)("");

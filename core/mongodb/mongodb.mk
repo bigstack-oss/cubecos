@@ -28,3 +28,4 @@ rootfs_install::
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/mongodb/mongodb.service ./lib/systemd/system
 	$(Q)chroot $(ROOTDIR) mv /etc/mongod.conf /etc/mongod.conf.org
 	$(Q)$(INSTALL_DATA) -f $(ROOTDIR) $(COREDIR)/mongodb/mongod.conf.in ./etc/mongod.conf.in
+	$(Q)$(INSTALL_DATA) -f $(ROOTDIR) $(COREDIR)/mongodb/mongosh.conf ./etc/mongosh.conf

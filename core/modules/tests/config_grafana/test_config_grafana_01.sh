@@ -1,6 +1,7 @@
 #
 # TEST - config_grafana binds to loopback and sets a per-cluster admin password
-#   1. fresh node, no saltkey    -> loopback bind, basic auth off, default password in the ini
+#   1. fresh node, no saltkey    -> loopback bind, basic auth off, default password in the ini,
+#                                   no call to grafana.com or gravatar.com
 #   2. saltkey on, seed A        -> the password is salted with the seed
 #   3. commit again              -> the same password
 #   4. saltkey on, seed B        -> another cluster, another password
@@ -49,6 +50,11 @@ grep -qx "root_url = http://10.99.99.99/grafana" $CONF || fail "fresh: root_url 
 grep -A1 -x "\[auth.basic\]" $CONF | grep -qx "enabled = false" || fail "fresh: basic auth is not off"
 grep -A1 -x "\[auth.anonymous\]" $CONF | grep -qx "enabled = true" || fail "fresh: anonymous access was turned off"
 grep -q "^org_role" $CONF && fail "fresh: anonymous org_role is set"
+grep -A3 -x "\[analytics\]" $CONF | grep -qx "reporting_enabled = false" || fail "fresh: usage reporting is on"
+grep -A3 -x "\[analytics\]" $CONF | grep -qx "check_for_updates = false" || fail "fresh: update check is on"
+grep -A3 -x "\[analytics\]" $CONF | grep -qx "check_for_plugin_updates = false" || fail "fresh: plugin update check is on"
+grep -qx "disable_gravatar = true" $CONF || fail "fresh: gravatar is on"
+grep -qx "public_key_retrieval_disabled = true" $CONF || fail "fresh: plugin key download is on"
 [ "$(stat -c %a $CONF)" = "640" ] || fail "fresh: $CONF mode is $(stat -c %a $CONF)"
 check_pass fresh $DEFAULT
 echo "  ok  fresh              -> loopback, basic auth off, default password"
