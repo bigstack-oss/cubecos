@@ -1,5 +1,7 @@
 // CUBE SDK
 
+#include <fcntl.h>
+
 #include <hex/log.h>
 #include <hex/pidfile.h>
 #include <hex/filesystem.h>
@@ -20,6 +22,7 @@ static const char SETUP_MARK[] = "/etc/appliance/state/swift_done";
 static const char SETUP_S3_MARK[] = "/etc/appliance/state/s3_done";
 
 static const char OPENRC[] = "/etc/admin-openrc.sh";
+static const char S3FD_CRON[] = "/etc/cron.d/s3_front_door_sync";
 
 static ConfigString s_hostname;
 
@@ -45,12 +48,14 @@ CONFIG_TUNING_BOOL(SWIFT_ENABLED, "swift.enabled", TUNING_UNPUB, "Set to true to
 CONFIG_TUNING_SPEC(NET_HOSTNAME);
 CONFIG_TUNING_SPEC_STR(CUBESYS_ROLE);
 CONFIG_TUNING_SPEC_STR(CUBESYS_REGION);
+CONFIG_TUNING_SPEC_STR(CUBESYS_CONTROL_ADDRS);
 CONFIG_TUNING_SPEC_BOOL(CUBESYS_HA);
 
 // parse tunings
 PARSE_TUNING_BOOL(s_enabled, SWIFT_ENABLED);
 PARSE_TUNING_X_STR(s_cubeRole, CUBESYS_ROLE, 1);
 PARSE_TUNING_X_STR(s_cubeRegion, CUBESYS_REGION, 1);
+PARSE_TUNING_X_STR(s_ctrlAddrs, CUBESYS_CONTROL_ADDRS, 1);
 PARSE_TUNING_X_BOOL(s_ha, CUBESYS_HA, 1);
 
 static bool
@@ -200,6 +205,53 @@ Parse(const char *name, const char *value, bool isNew)
     return r;
 }
 
+// The S3 front door forwards to every RGW, not to the VIP: haproxy behind the VIP would show
+// RGW the controller's address for every caller, inside or outside (cubecos#2508).
+static std::string
+S3FrontDoorRgws()
+{
+    return s_ha ? s_ctrlAddrs.newValue() : G(SHARED_ID);
+}
+
+static std::string
+S3FrontDoorSyncCommand()
+{
+    return std::string(HEX_SDK) + " os_s3_front_door_sync " + S3FrontDoorRgws() + " " + s_cubeRegion.newValue();
+}
+
+// The front door is OpenStack resources, synced by the master alone. Octavia may not be ready
+// at cluster_start and the networks change later, so cron syncs it again.
+static bool
+WriteS3FrontDoorCron()
+{
+    if (!IsControl(s_eCubeRole) || !G(IS_MASTER)) {
+        unlink(S3FD_CRON);
+        return true;
+    }
+
+    int fd = open(S3FD_CRON, O_CREAT | O_WRONLY | O_TRUNC, S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
+    if (fd == -1) {
+        HexLogError("Unable to open file %s", S3FD_CRON);
+        return false;
+    }
+    FILE *fout = fdopen(fd, "w");
+    if (!fout) {
+        close(fd);
+        HexLogError("Unable to write the s3 front door sync-er: %s", S3FD_CRON);
+        return false;
+    }
+
+    fprintf(fout, "*/15 * * * * root timeout -k 10 3600 %s >/dev/null 2>&1\n", S3FrontDoorSyncCommand().c_str());
+    fclose(fout);
+
+    if (HexSetFileMode(S3FD_CRON, "root", "root", 0644) != 0) {
+        HexLogError("Unable to set file %s mode/permission", S3FD_CRON);
+        return false;
+    }
+
+    return true;
+}
+
 static bool
 CommitCheck(bool modified, int dryLevel)
 {
@@ -219,8 +271,14 @@ Commit(bool modified, int dryLevel)
     // todo: remove this if support dry run
     HEX_DRYRUN_BARRIER(dryLevel, true);
 
-    if (IsUndef(s_eCubeRole) || !CommitCheck(modified, dryLevel))
+    if (IsUndef(s_eCubeRole))
         return true;
+
+    // Written on every commit, so a cluster upgraded with nothing else changed gets it too.
+    bool cronWritten = WriteS3FrontDoorCron();
+
+    if (!CommitCheck(modified, dryLevel))
+        return cronWritten;
 
     std::string sharedId = G(SHARED_ID);
     std::string external = G(EXTERNAL);
@@ -243,7 +301,21 @@ Commit(bool modified, int dryLevel)
     if (s_bS3EndpointChanged)
         UpdateS3Endpoint(sharedId, external, s_cubeRegion.newValue());
 
-    return true;
+    return cronWritten;
+}
+
+static int
+ClusterStartMain(int argc, char **argv)
+{
+    if (argc != 1)
+        return EXIT_FAILURE;
+
+    if (!IsControl(s_eCubeRole) || !G(IS_MASTER))
+        return EXIT_SUCCESS;
+
+    HexUtilSystemF(0, 0, "timeout -k 10 3600 %s >/dev/null 2>&1 &", S3FrontDoorSyncCommand().c_str());
+
+    return EXIT_SUCCESS;
 }
 
 CONFIG_MODULE(swift, 0, Parse, 0, 0, Commit);
@@ -255,4 +327,6 @@ CONFIG_OBSERVES(swift, cubesys, ParseCube, NotifyCube);
 
 CONFIG_MIGRATE(swift, SETUP_MARK);
 CONFIG_MIGRATE(swift, SETUP_S3_MARK);
+
+CONFIG_TRIGGER_WITH_SETTINGS(swift, "cluster_start", ClusterStartMain);
 
