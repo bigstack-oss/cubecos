@@ -152,7 +152,7 @@ static int CephSwitchCache(int argc, const char** argv)
         int index;
         std::string optCmd = std::string(HEX_SDK) + " ceph_cacheable_backpool_list";
         std::string descCmd = std::string(HEX_SDK) + " -v ceph_cacheable_backpool_list";
-        if (CliMatchCmdDescHelper(argc, argv, 1, optCmd, descCmd, &index, &backPool, "Enter index of back pool to create cache for: ") != CLI_SUCCESS) {
+        if (CliMatchCmdDescHelper(argc, argv, 1, optCmd, descCmd, &index, &backPool, "Enter index of back pool to switch its cache on or off: ") != CLI_SUCCESS) {
             CliPrintf("No cache tier available or invalid index chosen");
             return CLI_SUCCESS;
         }
@@ -365,7 +365,7 @@ static int CephCacheFlush(int argc, const char** argv)
         int index;
         std::string optCmd = std::string(HEX_SDK) + " ceph_backpool_cache_list";
         std::string descCmd = std::string(HEX_SDK) + " -v ceph_backpool_cache_list";
-        if (CliMatchCmdDescHelper(argc, argv, 1, optCmd, descCmd, &index, &backPool, "Enter index of back pool to create cache for: ") != CLI_SUCCESS) {
+        if (CliMatchCmdDescHelper(argc, argv, 1, optCmd, descCmd, &index, &backPool, "Enter index of back pool to flush its cache: ") != CLI_SUCCESS) {
             CliPrintf("No cache tier available or invalid index chosen");
             return CLI_SUCCESS;
         }
