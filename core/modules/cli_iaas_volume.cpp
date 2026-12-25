@@ -25,7 +25,7 @@ ResetMain(int argc, const char** argv)
     std::string descCmd = std::string(HEX_SDK) + " -v os_cinder_volume_list";
 
     if (CliMatchCmdDescHelper(argc, argv, 1, optCmd, descCmd, &index, &uuid, "Select a volume to be reset: ") != CLI_SUCCESS) {
-        CliPrintf("instance name is missing or not found");
+        CliPrintf("volume ID is missing or not found");
         return CLI_INVALID_ARGS;
     }
 

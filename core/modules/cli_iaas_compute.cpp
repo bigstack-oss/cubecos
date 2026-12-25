@@ -152,7 +152,7 @@ FsckMain(int argc, const char** argv)
         std::string optCmd = HEX_SDK " os_nova_server_list";
         std::string descCmd = HEX_SDK " -v os_nova_server_list";
 
-        if (CliMatchCmdDescHelper(argc, argv, 1, optCmd, descCmd, &index, &uuid, "Select an instance to be reset: ") != CLI_SUCCESS) {
+        if (CliMatchCmdDescHelper(argc, argv, 1, optCmd, descCmd, &index, &uuid, "Select an instance to check its filesystems: ") != CLI_SUCCESS) {
             CliPrintf("instance name is missing or not found");
             return CLI_INVALID_ARGS;
         }
