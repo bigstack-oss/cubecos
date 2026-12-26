@@ -116,6 +116,7 @@ pxeserver_ramdisk_install::
 		cp -f $(TOP_BLDDIR)/core/phone-home-agent/cube-cos-driver $(ROOTDIR)/usr/local/bin/ && \
 		chmod 755 $(ROOTDIR)/usr/local/bin/cube-cos-driver && \
 		cp -f $(COREDIR)/phone-home-agent/cube-cos-driver.service $(ROOTDIR)/usr/lib/systemd/system/ && \
+		sed -i "s/@PXESERVER_IP@/$(PXESERVER_IP)/" $(ROOTDIR)/usr/lib/systemd/system/cube-cos-driver.service && \
 		chroot $(ROOTDIR) systemctl enable cube-cos-driver.service ; \
 	else echo "  WARN    cube-cos-driver not built; pxeserver ships without the zero-touch driver" ; fi
 
@@ -132,6 +133,7 @@ pxeserver_iso_ramdisk_install::
 		cp -f $(TOP_BLDDIR)/core/phone-home-agent/cube-cos-driver $(ROOTDIR)/usr/local/bin/ && \
 		chmod 755 $(ROOTDIR)/usr/local/bin/cube-cos-driver && \
 		cp -f $(COREDIR)/phone-home-agent/cube-cos-driver.service $(ROOTDIR)/usr/lib/systemd/system/ && \
+		sed -i "s/@PXESERVER_IP@/$(PXESERVER_IP)/" $(ROOTDIR)/usr/lib/systemd/system/cube-cos-driver.service && \
 		chroot $(ROOTDIR) systemctl enable cube-cos-driver.service ; \
 	else echo "  WARN    cube-cos-driver not built; pxeserver ships without the zero-touch driver" ; fi
 
