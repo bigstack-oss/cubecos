@@ -96,11 +96,11 @@ LicenseImportMain(int argc, const char** argv)
     ret = HexSpawnNoSig(UnInterruptibleHdr, (int)true, 0,
                         HEX_SDK, "license_cluster_import_check", dir.c_str(), file.c_str(), NULL);
 
-    // FIXME: -1  (65280) = (65536 - 256),
-    //        -2  (65024) = (65536 - 512),
-    //        ...
-    //        -10 (62976) = (65536 - 2560)
-    if (ret > 62900) {
+    // license_cluster_import_check exits 0 only when every node accepts the license,
+    // 2 when the file cannot be staged (not a zip, or no .dat/.sig pair), and 255 when
+    // a node rejects it. HexSpawnNoSig returns the raw wait status (exit code << 8),
+    // or -1 if the spawn fails, so anything but 0 means: do not offer to install.
+    if (ret != 0) {
         CliPrintf("\nThis is NOT a valid license!");
         return CLI_SUCCESS;
     }
