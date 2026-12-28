@@ -526,8 +526,6 @@ power_bootup_mark()
     /usr/sbin/hex_log_event -e CLU00009I "interface=system,host=$HOSTNAME,category=cluster,sub=cluster_bootup,action=phase,phase=$phase"
     # one time: amphorae from older images get the VIP re-announce timer
     [ "$phase" = done ] && setsid $HEX_SDK migrate_octavia_amphora_vip_advertise >/dev/null 2>&1 </dev/null &
-    # copy back the events the kapacitor relay dropped while this node was down
-    [ "$phase" = done ] && setsid $HEX_SDK stats_events_catchup >/dev/null 2>&1 </dev/null &
     return 0
 }
 
