@@ -163,7 +163,7 @@ CompMap s_comps = {
     { "prometheus", { 0, Q } },
     { "thanos", { 0, Q } },
     { "influxdb", { 0, Q } },
-    { "kapacitor", { 0, Q } },
+    { "alertmanager", { 0, Q } },
     { "grafana", { 0, Q } },
     { "filebeat", { 0, Q } },
     { "auditbeat", { 0, Q } },
@@ -213,11 +213,11 @@ CheckRepairItem s_services[] = {
     { S[DataPipe], "zookeeper,kafka", true },
     { S[Metrics], "telegraf,grafana,lachesis", true },
     // The metric persistence layer, kept apart from Metrics (collection/visualisation).
-    // influxdb and kapacitor stay under Notifications for now: kapacitor is a write
-    // proxy and alerting engine here, not only storage, so moving them is its own call.
+    // influxdb stays under Notifications until it is removed (#674); alertmanager, which
+    // sends the notifications, is there with it.
     { S[MetricsDb], "prometheus,thanos", true },
     { S[LogAnalytics], "filebeat,auditbeat,logstash,opensearch,opensearch-dashboards", true },
-    { S[Notifications], "influxdb,kapacitor", true },
+    { S[Notifications], "influxdb,alertmanager", true },
     { S[Node], "node", true, R_ALL, BLVL_STD }
 };
 

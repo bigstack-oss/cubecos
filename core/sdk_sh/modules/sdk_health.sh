@@ -4241,42 +4241,37 @@ health_influxdb_repair()
     done
 }
 
-health_kapacitor_report()
+health_alertmanager_report()
 {
     _health_report ${FUNCNAME[0]}
 }
 
-health_kapacitor_check()
+# Alertmanager runs on every control, moderators included (config_alertmanager.cpp), and
+# answers /-/ready once its config is loaded and, clustered, once the gossip has settled.
+health_alertmanager_check()
 {
     for node in "${CUBE_NODE_CONTROL_HOSTNAMES[@]}" ; do
-        # like influxdb, kapacitor does not run on a moderator (config_kapacitor.cpp)
-        remote_run $node $HEX_SDK is_moderator_node >/dev/null 2>&1 && continue
-        if ! ssh root@$node ps ax 2>/dev/null | grep -v grep | grep -q /usr/bin/kapacitord ; then
+        if ! is_remote_running $node prometheus-alertmanager ; then
             ERR_CODE=1
-            ERR_MSG+="kapacitor on $node is not running\n"
-            ERR_LOG="journalctl -n $ERR_LOGSIZE -u kapacitor"
+            ERR_MSG+="alertmanager on $node is not running\n"
+            ERR_LOG="journalctl -n $ERR_LOGSIZE -u prometheus-alertmanager"
+            continue
         fi
-        $CURL -sf http://$node:9092 >/dev/null
-        if [ $? -eq 7 ] ; then
+        if ! $CURL -sf -m 5 -o /dev/null http://$node:9093/-/ready ; then
             ERR_CODE=2
-            ERR_MSG+="kapacitor on $node doesn't respond\n"
-            ERR_LOG="netstat -tunpl | grep 8086"
+            ERR_MSG+="alertmanager on $node is not ready\n"
+            ERR_LOG="journalctl -n $ERR_LOGSIZE -u prometheus-alertmanager"
         fi
     done
 
     _health_fail_log
 }
 
-health_kapacitor_repair()
+health_alertmanager_repair()
 {
     for node in "${CUBE_NODE_CONTROL_HOSTNAMES[@]}" ; do
-        remote_run $node $HEX_SDK is_moderator_node >/dev/null 2>&1 && continue
-        if ! ssh root@$node ps ax 2>/dev/null | grep -v grep | grep -q /usr/bin/kapacitord ; then
-            remote_systemd_restart $node kapacitor
-        fi
-        $CURL -sf http://$node:9092 >/dev/null
-        if [ $? -eq 7 ] ; then
-            remote_systemd_restart $node kapacitor
+        if ! is_remote_running $node prometheus-alertmanager || ! $CURL -sf -m 5 -o /dev/null http://$node:9093/-/ready ; then
+            remote_systemd_restart $node prometheus-alertmanager
         fi
     done
 }
@@ -4773,11 +4768,11 @@ _health_datapipe_deep_repair()
     fi
     echo "$_dp_now" > "$_dp_marker" 2>/dev/null
 
-    cmd -c systemctl stop zookeeper kafka logstash kapacitor influxdb telegraf
+    cmd -c systemctl stop zookeeper kafka logstash influxdb telegraf
     Quiet -n sleep 10
     cmd -c "rm -rf /tmp/zookeeper/* /var/lib/kafka/* /var/lib/logstash/*"
 
-    cmd -c  systemctl stop zookeeper kafka logstash kapacitor influxdb telegraf
+    cmd -c  systemctl stop zookeeper kafka logstash influxdb telegraf
     Quiet -n sleep 10
     cmd -c  rm -rf /tmp/zookeeper/* /var/lib/kafka/* /var/lib/logstash/*
 
@@ -4786,9 +4781,6 @@ _health_datapipe_deep_repair()
     # a node bootstrapped before the quorum formed may have lost its broker
     cmd -c  systemctl start zookeeper kafka
     cmd -c  $HEX_CFG bootstrap logstash
-    # kapacitor exits at startup without its influxdb
-    cmd -c  systemctl start influxdb
-    cmd -c  $HEX_CFG bootstrap kapacitor
     local _dp_i
     for _dp_i in $(seq 9) ; do
         _health_datapipe_up && break
@@ -4796,7 +4788,7 @@ _health_datapipe_deep_repair()
     done
     Quiet -n $HEX_CFG update_kafka_topics
     cmd -c  systemctl reset-failed
-    cmd -c  systemctl start kapacitor influxdb telegraf
+    cmd -c  systemctl start influxdb telegraf
     cmd -c  systemctl restart httpd
     # octavia's jobboard sessions predate the wipe: zookeeper refuses them
     if systemctl -q is-active octavia-worker && grep -qs '^jobboard_backend_driver *= *zookeeper' /etc/octavia/octavia.conf ; then

@@ -411,7 +411,8 @@ DEEPLOG=$(mktemp) DEEPMARK=$(mktemp -u)
 )
 L() { grep -n -x -F -- "$1" "$DEEPLOG" | head -1 | cut -d: -f1; }
 ck "$(sed -n 1,2p "$DEEPLOG" | tr '\n' ' ')" "--seeded --cooldown " "2429 deep: first call seeds, second is in cooldown"
-ck "$([ "$(L 'systemctl start influxdb')" -lt "$(L 'hexcfg bootstrap kapacitor')" ] && echo y)" y "2429 deep: influxdb started before kapacitor's bootstrap"
+ck "$(grep -c kapacitor "$DEEPLOG")" 0 "767 deep: kapacitor is neither stopped nor started"
+ck "$([ "$(L 'hexcfg bootstrap logstash')" -lt "$(L 'systemctl start influxdb telegraf')" ] && echo y)" y "767 deep: influxdb and telegraf started after logstash's bootstrap"
 ck "$([ "$(L 'hexcfg bootstrap kafka')" -lt "$(L 'systemctl start zookeeper kafka')" ] && echo y)" y "2429 deep: zookeeper and kafka started after kafka's bootstrap"
 ck "$(sed '/^--no-octavia$/q' "$DEEPLOG" | grep -c 'rm -rf /tmp/zookeeper/\* /var/lib/kafka/\*')" 2 "2429 deep: zookeeper and kafka data (incl. meta.properties) wiped"
 ck "$(sed -n '/^--no-octavia$/,/^--octavia$/p' "$DEEPLOG" | command grep -c 'restart octavia-worker')" 0 "2429 deep: octavia-worker left alone when it is not running"

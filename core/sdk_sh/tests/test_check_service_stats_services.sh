@@ -70,7 +70,7 @@ done
 
 # ---- 2. the existing monitoring services are still there ----
 EDGE=1 round
-for s in zookeeper kafka telegraf influxdb kapacitor grafana filebeat auditbeat logstash ; do
+for s in zookeeper kafka telegraf influxdb alertmanager grafana filebeat auditbeat logstash ; do
     ck "$(has $s)" yes "round still runs health_${s}_check"
 done
 
