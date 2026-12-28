@@ -54,7 +54,8 @@ has() { case " $CALLED " in *" $1 "*) echo yes ;; *) echo no ;; esac; }
 
 OUTF=$(mktemp)
 BASE_SRC=$(mktemp)
-trap 'rm -f "$OUTF" "$BASE_SRC"' EXIT
+CHECK_SERVICE_STATE=$(mktemp -d)
+trap 'rm -rf "$OUTF" "$BASE_SRC" "$CHECK_SERVICE_STATE"' EXIT
 # run in this shell (not $( )) so the stub's CALLED survives
 round() { CALLED="" ; check_service_stats > "$OUTF" ; OUT="$(cat "$OUTF")"; }
 
@@ -84,7 +85,28 @@ for s in $CALLED ; do
     grep -q "^health_${s}_check()" "$MODS"/*.sh || { fail=$((fail+1)); echo "FAIL: no health_${s}_check for round service $s"; }
 done
 
-# ---- 5. negative control: the round before the fix skips prometheus ----
+# ---- 5. a replaced description is reported once more with status 0 (#767) ----
+# telegraf keeps serving the old series at its last status, and the alert rules take the
+# highest status of a service as its current one.
+rm -rf "$CHECK_SERVICE_STATE"/*
+NOVA_RC=0
+fake_nova_sdk() {
+    case "$1" in
+        health_nova_check) return $NOVA_RC ;;
+        health_errcode_lookup) [ "$3" = 0 ] && echo -n ok || echo -n "$3 nova-api is down" ;;
+    esac
+}
+HEX_SDK=fake_nova_sdk
+nova_rows() { check_service nova | sed 's/ //g; s/,$//' ; }
+ck "$(nova_rows)" '{"host":"cc1","service":"nova","status":0,"description":"ok"}' "first round: one row"
+NOVA_RC=3
+ck "$(nova_rows | tr '\n' '|')" '{"host":"cc1","service":"nova","status":0,"description":"ok"}|{"host":"cc1","service":"nova","status":3,"description":"3nova-apiisdown"}|' "degraded: the previous description at 0, then the current"
+ck "$(nova_rows | wc -l)" 1 "still degraded: one row"
+NOVA_RC=0
+ck "$(nova_rows | tr '\n' '|')" '{"host":"cc1","service":"nova","status":0,"description":"3nova-apiisdown"}|{"host":"cc1","service":"nova","status":0,"description":"ok"}|' "recovered: the degraded description cleared to 0"
+HEX_SDK=fake_sdk
+
+# ---- 6. negative control: the round before the fix skips prometheus ----
 BASE_REF=5fcaa461
 if git -C "$DIR" show "$BASE_REF:core/main/proj_functions" > "$BASE_SRC" 2>/dev/null; then
     load "$BASE_SRC" check_service_stats

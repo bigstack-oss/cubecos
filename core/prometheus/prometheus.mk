@@ -88,3 +88,9 @@ rootfs_install::
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/prometheus/prometheus-restart.conf ./etc/systemd/system/prometheus.service.d/
 	$(Q)chroot $(ROOTDIR) systemctl disable prometheus
 	$(Q)mv -f $(ROOTDIR)/etc/prometheus/prometheus.yml $(ROOTDIR)/etc/prometheus/prometheus.yml.org
+
+# The alert rules (#767), which config_prometheus points rule_files at. tests/ holds their promtool
+# unit tests, which stay out of the image.
+rootfs_install::
+	$(Q)mkdir -p $(ROOTDIR)/etc/prometheus/rules
+	$(Q)install -m 0644 $(COREDIR)/prometheus/rules/cube-alerts.yml $(ROOTDIR)/etc/prometheus/rules/

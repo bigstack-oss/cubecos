@@ -1,0 +1,426 @@
+# Unit tests for core/prometheus/rules/cube-alerts.yml:
+#   promtool test rules core/prometheus/tests/cube-alerts.test.yml
+# promtool comes with the prometheus rpm (and the build's rebuilt one, under ARCS_DIR/prometheus-go/bin).
+
+rule_files:
+  - ../rules/cube-alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+
+# A level fires on entering its band and holds until its reset; a jump past a band skips it.
+- interval: 1m
+  external_labels: {replica: c1}
+  input_series:
+  # used 70 80 90 70 60 50
+  - series: 'cpu_usage_idle{job="telegraf", cpu="cpu-total", host="n1", instance="n1"}'
+    values: '30 20 10 30 40 50'
+  # used 0 95: straight into the warning band
+  - series: 'cpu_usage_idle{job="telegraf", cpu="cpu-total", host="n2", instance="n2"}'
+    values: '100 5 5 5 5 5'
+  alert_rule_test:
+  - eval_time: 1m
+    alertname: CPU00001I
+    exp_alerts:
+    - exp_labels: {host: n1, kind: threshold, alert_type: host, category: CPU, severity: I, key: CPU00001I}
+      exp_annotations:
+        message: 'host "n1" cpu usage 80% exceeds threshold 75%'
+        metadata: '{ "category": "cpu", "host": "n1" }'
+  - eval_time: 2m
+    alertname: CPU00002W
+    exp_alerts:
+    - exp_labels: {host: n1, kind: threshold, alert_type: host, category: CPU, severity: W, key: CPU00002W}
+      exp_annotations:
+        message: 'host "n1" cpu usage 90% exceeds threshold 85%'
+        metadata: '{ "category": "cpu", "host": "n1" }'
+    - exp_labels: {host: n2, kind: threshold, alert_type: host, category: CPU, severity: W, key: CPU00002W}
+      exp_annotations:
+        message: 'host "n2" cpu usage 95% exceeds threshold 85%'
+        metadata: '{ "category": "cpu", "host": "n2" }'
+  # 90 is above the info band, but info holds until 65
+  - eval_time: 2m
+    alertname: CPU00001I
+    exp_alerts:
+    - exp_labels: {host: n1, kind: threshold, alert_type: host, category: CPU, severity: I, key: CPU00001I}
+      exp_annotations:
+        message: 'host "n1" cpu usage 90% exceeds threshold 75%'
+        metadata: '{ "category": "cpu", "host": "n1" }'
+  # 70: the warning resets (<= 75), the info holds (> 65)
+  - eval_time: 3m
+    alertname: CPU00002W
+    exp_alerts:
+    - exp_labels: {host: n2, kind: threshold, alert_type: host, category: CPU, severity: W, key: CPU00002W}
+      exp_annotations:
+        message: 'host "n2" cpu usage 95% exceeds threshold 85%'
+        metadata: '{ "category": "cpu", "host": "n2" }'
+  - eval_time: 3m
+    alertname: CPU00001I
+    exp_alerts:
+    - exp_labels: {host: n1, kind: threshold, alert_type: host, category: CPU, severity: I, key: CPU00001I}
+      exp_annotations:
+        message: 'host "n1" cpu usage 70% exceeds threshold 75%'
+        metadata: '{ "category": "cpu", "host": "n1" }'
+  - eval_time: 4m
+    alertname: CPU00001I
+    exp_alerts: []
+
+# Host memory and disk from node_exporter, an external device's from its own telegraf.
+- interval: 1m
+  external_labels: {replica: c1}
+  input_series:
+  - series: 'node_memory_MemTotal_bytes{job="node", instance="n1", fqdn="n1"}'
+    values: '100'
+  - series: 'node_memory_MemAvailable_bytes{job="node", instance="n1", fqdn="n1"}'
+    values: '3.5'
+  - series: 'mem_used_percent{job="devices", host="dev1"}'
+    values: '86.9'
+  # used 90 of the 95 users can have: 94.7%, floored
+  - series: 'node_filesystem_size_bytes{job="node", instance="n1", mountpoint="/", device="/dev/sda1", fstype="xfs"}'
+    values: '100'
+  - series: 'node_filesystem_free_bytes{job="node", instance="n1", mountpoint="/", device="/dev/sda1", fstype="xfs"}'
+    values: '10'
+  - series: 'node_filesystem_avail_bytes{job="node", instance="n1", mountpoint="/", device="/dev/sda1", fstype="xfs"}'
+    values: '5'
+  - series: 'node_filesystem_size_bytes{job="node", instance="n1", mountpoint="/boot", device="/dev/sda2", fstype="xfs"}'
+    values: '100'
+  - series: 'node_filesystem_free_bytes{job="node", instance="n1", mountpoint="/boot", device="/dev/sda2", fstype="xfs"}'
+    values: '0'
+  - series: 'node_filesystem_avail_bytes{job="node", instance="n1", mountpoint="/boot", device="/dev/sda2", fstype="xfs"}'
+    values: '0'
+  alert_rule_test:
+  - eval_time: 0m
+    alertname: MEM00003C
+    exp_alerts:
+    - exp_labels: {host: n1, kind: threshold, alert_type: host, category: MEM, severity: C, key: MEM00003C}
+      exp_annotations:
+        message: 'host "n1" mem usage 96% exceeds threshold 95%'
+        metadata: '{ "category": "mem", "host": "n1" }'
+  - eval_time: 0m
+    alertname: MEM00002W
+    exp_alerts:
+    - exp_labels: {host: dev1, kind: threshold, alert_type: host, category: MEM, severity: W, key: MEM00002W}
+      exp_annotations:
+        message: 'host "dev1" mem usage 86% exceeds threshold 85%'
+        metadata: '{ "category": "mem", "host": "dev1" }'
+  - eval_time: 0m
+    alertname: DSK00002W
+    exp_alerts:
+    - exp_labels: {host: n1, kind: threshold, alert_type: host, category: DSK, severity: W, key: DSK00002W}
+      exp_annotations:
+        message: 'host "n1" disk usage 94% exceeds threshold 85%'
+        metadata: '{ "category": "disk", "host": "n1" }'
+
+# ceph: per OSD and the cluster; the host is the evaluating control's.
+- interval: 1m
+  external_labels: {replica: c2}
+  input_series:
+  - series: 'ceph_osd_stat_bytes_used{job="ceph", instance="vip:9285", ceph_daemon="osd.0"}'
+    values: '80.4'
+  - series: 'ceph_osd_stat_bytes{job="ceph", instance="vip:9285", ceph_daemon="osd.0"}'
+    values: '100'
+  - series: 'ceph_cluster_total_used_raw_bytes{job="ceph", instance="vip:9285"}'
+    values: '855'
+  - series: 'ceph_cluster_total_bytes{job="ceph", instance="vip:9285"}'
+    values: '1000'
+  alert_rule_test:
+  - eval_time: 0m
+    alertname: CEP00003I
+    exp_alerts:
+    - exp_labels: {_component: osd.0, kind: threshold, alert_type: system, category: CEP, severity: I, key: CEP00003I}
+      exp_annotations:
+        tag_host: c2
+        message: 'host "c2" osd "osd.0" usage 80% exceeds threshold 75%'
+        metadata: '{ "category": "cep", "host": "c2" }'
+  - eval_time: 0m
+    alertname: CEP00004W
+    exp_alerts:
+    - exp_labels: {_component: cluster, kind: threshold, alert_type: system, category: CEP, severity: W, key: CEP00004W}
+      exp_annotations:
+        tag_host: c2
+        message: 'host "c2" osd "cluster" usage 86% exceeds threshold 85%'
+        metadata: '{ "category": "cep", "host": "c2" }'
+
+# Reachability: down only when no reporter reaches it.
+- interval: 1m
+  external_labels: {replica: c1}
+  input_series:
+  - series: 'node_health_status{job="telegraf", host="c1", instance="c1", node="n3"}'
+    values: '1 0 0'
+  - series: 'node_health_status{job="telegraf", host="c2", instance="c2", node="n3"}'
+    values: '1 1 0'
+  - series: 'ipmi_sensor_resp{job="telegraf", host="c1", instance="c1", name="ping_checker", hostname="bmc1", ip="192.0.2.7"}'
+    values: '-1'
+  alert_rule_test:
+  - eval_time: 1m
+    alertname: NET00002W
+    exp_alerts: []
+  - eval_time: 2m
+    alertname: NET00002W
+    exp_alerts:
+    - exp_labels: {node: n3, kind: threshold, alert_type: system, category: NET, severity: W, key: NET00002W}
+      exp_annotations:
+        message: 'node "n3" is unreachable'
+        metadata: '{ "category": "net", "node": "n3" }'
+  - eval_time: 0m
+    alertname: DEV00002W
+    exp_alerts:
+    - exp_labels: {hostname: bmc1, ip: 192.0.2.7, kind: threshold, alert_type: host, category: DEV, severity: W, key: DEV00002W}
+      exp_annotations:
+        message: 'device "bmc1" at 192.0.2.7 is unreachable'
+        metadata: '{ "category": "dev", "hostname": "bmc1", "ip": "192.0.2.7" }'
+
+# Services: check_service_stats reports a replaced description once more with status 0.
+- interval: 1m
+  external_labels: {replica: c1}
+  input_series:
+  - series: 'system_services_status{job="telegraf", instance="c1", host="c1", service="nova", description="ok"}'
+    values: '0 0 0 0'
+  - series: 'system_services_status{job="telegraf", instance="c1", host="c1", service="nova", description="3 nova-api is down"}'
+    values: '_ 3 3 0'
+  alert_rule_test:
+  - eval_time: 0m
+    alertname: SRV00001I
+    exp_alerts:
+    - exp_labels: {host: c1, service: nova, kind: threshold, alert_type: system, category: SRV, severity: I, key: SRV00001I}
+      exp_annotations:
+        message: 'c1 detects service "nova" healthy'
+        metadata: '{ "category": "service", "service": "nova" }'
+  - eval_time: 1m
+    alertname: SRV00001I
+    exp_alerts: []
+  - eval_time: 1m
+    alertname: SRV00002W
+    exp_alerts:
+    - exp_labels: {host: c1, service: nova, kind: threshold, alert_type: system, category: SRV, severity: W, key: SRV00002W}
+      exp_annotations:
+        message: 'c1 detects service "nova" degraded with status 3 (3 nova-api is down)'
+        metadata: '{ "category": "service", "service": "nova" }'
+  - eval_time: 3m
+    alertname: SRV00002W
+    exp_alerts: []
+  - eval_time: 3m
+    alertname: SRV00001I
+    exp_alerts:
+    - exp_labels: {host: c1, service: nova, kind: threshold, alert_type: system, category: SRV, severity: I, key: SRV00001I}
+      exp_annotations:
+        message: 'c1 detects service "nova" healthy'
+        metadata: '{ "category": "service", "service": "nova" }'
+
+# A telegraf reload or restart empties its outputs until each input runs again (node.health every
+# 5 minutes here): an alert holds through the gap, as Kapacitor's did, so no second record, and
+# ends once telegraf would have expired the series, 35 minutes after its last sample.
+- interval: 5m
+  external_labels: {replica: c1}
+  input_series:
+  - series: 'node_health_status{job="telegraf", host="c1", instance="c1", node="n4"}'
+    values: '1 stale 1 stale stale stale stale stale stale stale stale'
+  - series: 'system_services_status{job="telegraf", instance="c1", host="c1", service="glance", description="ok"}'
+    values: '0 stale stale stale'
+  - series: 'system_services_status{job="telegraf", instance="c1", host="c1", service="glance", description="1 glance-api is down"}'
+    values: '1 stale stale stale'
+  alert_rule_test:
+  - eval_time: 5m
+    alertname: NET00001I
+    exp_alerts:
+    - exp_labels: {node: n4, kind: threshold, alert_type: system, category: NET, severity: I, key: NET00001I}
+      exp_annotations:
+        message: 'node "n4" is reachable'
+        metadata: '{ "category": "net", "node": "n4" }'
+  - eval_time: 40m
+    alertname: NET00001I
+    exp_alerts:
+    - exp_labels: {node: n4, kind: threshold, alert_type: system, category: NET, severity: I, key: NET00001I}
+      exp_annotations:
+        message: 'node "n4" is reachable'
+        metadata: '{ "category": "net", "node": "n4" }'
+  - eval_time: 50m
+    alertname: NET00001I
+    exp_alerts: []
+  - eval_time: 15m
+    alertname: SRV00002W
+    exp_alerts:
+    - exp_labels: {host: c1, service: glance, kind: threshold, alert_type: system, category: SRV, severity: W, key: SRV00002W}
+      exp_annotations:
+        message: 'c1 detects service "glance" degraded with status 1 (1 glance-api is down)'
+        metadata: '{ "category": "service", "service": "glance" }'
+
+# #482: 3 probes without a reply in a row (for: 10m), at once for an instance on a dead compute,
+# and the recovery only after a warning; never "reachable" for an instance that never warned.
+- interval: 1m
+  external_labels: {replica: c1}
+  input_series:
+  - series: 'vm_health_resp{job="telegraf", instance="c1", host="c1", proto="arping", id="vm1", ip="10.0.0.5"}'
+    values: '0.8 -1x11 0.9 0.9'
+  - series: 'vm_health_resp{job="telegraf", instance="c1", host="c1", proto="arping", id="vm2", ip="10.0.0.6"}'
+    values: '0.7 -2 -2 0.7 0.7'
+  # the previous VIP holder's last view: reachable, which never raises anything
+  - series: 'vm_health_resp{job="telegraf", instance="c2", host="c2", proto="arping", id="vm3", ip="10.0.0.7"}'
+    values: '0.5x14'
+  alert_rule_test:
+  - eval_time: 0m
+    alertname: NET00003I
+    exp_alerts: []
+  - eval_time: 10m
+    alertname: NET00004W
+    exp_alerts: []
+  - eval_time: 11m
+    alertname: NET00004W
+    exp_alerts:
+    - exp_labels: {id: vm1, ip: 10.0.0.5, kind: threshold, alert_type: system, category: NET, severity: W, key: NET00004W}
+      exp_annotations:
+        message: 'instance "vm1" at 10.0.0.5 is unreachable'
+        metadata: '{ "category": "net", "id": "vm1", "ip": "10.0.0.5" }'
+  - eval_time: 1m
+    alertname: NET00004W_compute
+    exp_alerts:
+    - exp_labels: {id: vm2, ip: 10.0.0.6, kind: threshold, alert_type: system, category: NET, severity: W, key: NET00004W}
+      exp_annotations:
+        message: 'instance "vm2" at 10.0.0.6 is unreachable: its compute node does not answer'
+        metadata: '{ "category": "net", "id": "vm2", "ip": "10.0.0.6" }'
+  - eval_time: 3m
+    alertname: NET00003I
+    exp_alerts:
+    - exp_labels: {id: vm2, ip: 10.0.0.6, kind: threshold, alert_type: system, category: NET, severity: I, key: NET00003I}
+      exp_annotations:
+        message: 'instance "vm2" at 10.0.0.6 is reachable'
+        metadata: '{ "category": "net", "id": "vm2", "ip": "10.0.0.6" }'
+  - eval_time: 4m
+    alertname: NET00003I
+    exp_alerts: []
+  - eval_time: 13m
+    alertname: NET00003I
+    exp_alerts:
+    - exp_labels: {id: vm1, ip: 10.0.0.5, kind: threshold, alert_type: system, category: NET, severity: I, key: NET00003I}
+      exp_annotations:
+        message: 'instance "vm1" at 10.0.0.5 is reachable'
+        metadata: '{ "category": "net", "id": "vm1", "ip": "10.0.0.5" }'
+  - eval_time: 14m
+    alertname: NET00003I
+    exp_alerts: []
+
+# #1959: "is normal" once usage is under 50 after a raised level, never for an idle new instance.
+- interval: 1m
+  external_labels: {replica: c1}
+  input_series:
+  # free 80 80 10 10 30 80 80: used 20 20 90 90 70 20 20
+  - series: 'cube_instance_memory_usable_mb{job="node", instance="cmp1", resource="vm1", project="p1", project_name="P1", name="v1"}'
+    values: '800 800 100 100 300 800 800'
+  - series: 'cube_instance_memory_visible_mb{job="node", instance="cmp1", resource="vm1", project="p1", project_name="P1", name="v1"}'
+    values: '1000x6'
+  alert_rule_test:
+  - eval_time: 1m
+    alertname: MEM00007I
+    exp_alerts: []
+  - eval_time: 2m
+    alertname: MEM00005W
+    exp_alerts:
+    - exp_labels: {instance: vm1, tenant: p1, vm_name: v1, _tenant_name: P1, kind: threshold, alert_type: instance, category: MEM, severity: W, key: MEM00005W}
+      exp_annotations:
+        message: 'project "P1" instance "v1" memory usage 90% exceeds threshold 85%'
+        metadata: '{ "category": "mem", "tenant": "p1", "instance": "vm1" }'
+  # 70: the warning has reset, but usage is not under 50 yet
+  - eval_time: 4m
+    alertname: MEM00007I
+    exp_alerts: []
+  - eval_time: 5m
+    alertname: MEM00007I
+    exp_alerts:
+    - exp_labels: {instance: vm1, tenant: p1, vm_name: v1, _tenant_name: P1, kind: threshold, alert_type: instance, category: MEM, severity: I, key: MEM00007I}
+      exp_annotations:
+        message: 'project "P1" instance "v1" memory usage 20% is normal'
+        metadata: '{ "category": "mem", "tenant": "p1", "instance": "vm1" }'
+  - eval_time: 6m
+    alertname: MEM00007I
+    exp_alerts: []
+
+# VM cpu from the vcpu-time counter, and a VM disk: guest filesystems where the agent answers,
+# block disks only for an instance without them.
+- interval: 1m
+  external_labels: {replica: c1}
+  input_series:
+  # 0.9e9 ns of vcpu time a second on 1 vcpu: 90%
+  - series: 'cube_instance_vcpu_time{job="node", instance="cmp1", resource="vm1", project="p1", project_name="P1", name="v1"}'
+    values: '0+54e9x10'
+  - series: 'ceilometer_vcpus{job="node", instance="cmp1", resource="vm1", project="p1", project_name="P1", name="v1"}'
+    values: '1x10'
+  - series: 'cube_instance_fs_used_percent{job="node", instance="cmp1", resource="vm1", project="p1", project_name="P1", name="v1", mountpoint="/", device="vda1"}'
+    values: '96.5x10'
+  - series: 'cube_storage_disk_allocated_bytes{job="node", instance="c1", resource="vm1", project="p1", project_name="P1", name="v1", backend="ceph", pool="vms", kind="root", disk_id="d1"}'
+    values: '99x10'
+  - series: 'cube_storage_disk_provisioned_bytes{job="node", instance="c1", resource="vm1", project="p1", project_name="P1", name="v1", backend="ceph", pool="vms", kind="root", disk_id="d1"}'
+    values: '100x10'
+  - series: 'cube_storage_disk_allocated_bytes{job="node", instance="c1", resource="vm2", project="p1", project_name="P1", name="v2", backend="ceph", pool="vms", kind="root", disk_id="d2"}'
+    values: '87x10'
+  - series: 'cube_storage_disk_provisioned_bytes{job="node", instance="c1", resource="vm2", project="p1", project_name="P1", name="v2", backend="ceph", pool="vms", kind="root", disk_id="d2"}'
+    values: '100x10'
+  promql_expr_test:
+  - expr: cube:instance_disk:used
+    eval_time: 5m
+    exp_samples:
+    - labels: 'cube:instance_disk:used{instance="vm1", tenant="p1", vm_name="v1", _tenant_name="P1", _mountpoint="/", _source="guest"}'
+      value: 96
+    - labels: 'cube:instance_disk:used{instance="vm2", tenant="p1", vm_name="v2", _tenant_name="P1", _mountpoint="d2", _source="block"}'
+      value: 87
+  alert_rule_test:
+  - eval_time: 5m
+    alertname: CPU00005W
+    exp_alerts:
+    - exp_labels: {instance: vm1, tenant: p1, vm_name: v1, _tenant_name: P1, kind: threshold, alert_type: instance, category: CPU, severity: W, key: CPU00005W}
+      exp_annotations:
+        message: 'project "P1" instance "v1" cpu usage 90% exceeds threshold 85%'
+        metadata: '{ "category": "cpu", "tenant": "p1", "instance": "vm1" }'
+  - eval_time: 5m
+    alertname: DSK00006C
+    exp_alerts:
+    - exp_labels: {instance: vm1, tenant: p1, vm_name: v1, _tenant_name: P1, _mountpoint: /, _source: guest, kind: threshold, alert_type: instance, category: DSK, severity: C, key: DSK00006C}
+      exp_annotations:
+        message: 'project "P1" instance "v1" filesystem "/" disk usage 96% exceeds threshold 95%'
+        metadata: '{ "category": "disk", "tenant": "p1", "instance": "vm1", "mountpoint": "/", "source": "guest" }'
+  - eval_time: 5m
+    alertname: DSK00005W
+    exp_alerts:
+    - exp_labels: {instance: vm2, tenant: p1, vm_name: v2, _tenant_name: P1, _mountpoint: d2, _source: block, kind: threshold, alert_type: instance, category: DSK, severity: W, key: DSK00005W}
+      exp_annotations:
+        message: 'project "P1" instance "v2" filesystem "d2" disk usage 87% exceeds threshold 85%'
+        metadata: '{ "category": "disk", "tenant": "p1", "instance": "vm2", "mountpoint": "d2", "source": "block" }'
+
+# vrouter sessions, and the metric pipeline watchdog per control.
+- interval: 1m
+  external_labels: {replica: c3}
+  input_series:
+  - series: 'vrouter_stats_sess_pcnt{job="telegraf", instance="n1", host="n1", router="r1"}'
+    values: '96 90 80'
+  - series: 'scrape_samples_scraped{job="node", instance="n1"}'
+    values: '5x12'
+  - series: 'scrape_samples_scraped{job="prometheus", instance="localhost:9091"}'
+    values: '900x12'
+  alert_rule_test:
+  - eval_time: 0m
+    alertname: VRT00003C
+    exp_alerts:
+    - exp_labels: {router: r1, kind: threshold, alert_type: system, category: VRT, severity: C, key: VRT00003C}
+      exp_annotations:
+        message: 'router "r1" session usage 96% exceeds threshold 95%'
+        metadata: '{ "category": "vrouter", "router": "r1" }'
+  # 90: the critical resets (<= 95), and 90 is in the warning's band
+  - eval_time: 1m
+    alertname: VRT00003C
+    exp_alerts: []
+  - eval_time: 1m
+    alertname: VRT00002W
+    exp_alerts:
+    - exp_labels: {router: r1, kind: threshold, alert_type: system, category: VRT, severity: W, key: VRT00002W}
+      exp_annotations:
+        message: 'router "r1" session usage 90% exceeds threshold 85%'
+        metadata: '{ "category": "vrouter", "router": "r1" }'
+  - eval_time: 9m
+    alertname: SRV00003C
+    exp_alerts: []
+  - eval_time: 10m
+    alertname: SRV00003C
+    exp_alerts:
+    - exp_labels: {host: c3, kind: threshold, alert_type: system, category: SRV, severity: C, key: SRV00003C}
+      exp_annotations:
+        message: 'low metrics throughput. please check telemetry components'
+        metadata: '{ "category": "service", "host": "c3" }'

@@ -37,6 +37,10 @@ static const char NAME[] = "prometheus";
 #define SCRAPE_INTERVAL "60s"
 #define EVA_INTERVAL "60s"
 #define QUERY_LOG "/var/log/prometheus/query.log"
+// core/prometheus/rules, installed by prometheus.mk
+#define RULES_DIR "/etc/prometheus/rules"
+// config_alertmanager's listener on each control's management address
+#define ALERTMANAGER_PORT "9093"
 
 // Thanos. The sidecar exports the local Prometheus over the Store API; the querier fans
 // out to every control node's sidecar and deduplicates by the replica external label, so
@@ -286,6 +290,26 @@ WriteConf(bool ha, const std::string& sharedId, const std::string& ctrlAddrs,
     fprintf(fout, "  scrape_interval: " SCRAPE_INTERVAL "\n");
     fprintf(fout, "  evaluation_interval: " EVA_INTERVAL "\n");
     fprintf(fout, "  query_log_file: " QUERY_LOG "\n");
+
+    // The alert rules (#767), the same on every control, and every control's Alertmanager to
+    // send to. Each control's Prometheus evaluates them on the same series, so each alert
+    // reaches Alertmanager three times; the replica label is dropped so the three copies are
+    // one alert to it. The rules' own uses of it ($externalLabels.replica) are already made.
+    fprintf(fout, "rule_files:\n");
+    fprintf(fout, "  - " RULES_DIR "/*.yml\n");
+    fprintf(fout, "alerting:\n");
+    fprintf(fout, "  alert_relabel_configs:\n");
+    fprintf(fout, "  - action: labeldrop\n");
+    fprintf(fout, "    regex: " THANOS_REPLICA_LABEL "\n");
+    fprintf(fout, "  alertmanagers:\n");
+    fprintf(fout, "  - static_configs:\n");
+    fprintf(fout, "    - targets:\n");
+    auto amGroup = hex_string_util::split(ctrlAddrs, ',');
+    if (amGroup.empty())
+        amGroup.push_back("127.0.0.1");
+    for (const auto& addr : amGroup)
+        fprintf(fout, "      - '%s:" ALERTMANAGER_PORT "'\n", addr.c_str());
+
     fprintf(fout, "scrape_configs:\n");
     // metrics_path has to carry the route prefix. The --web.external-url set in
     // WriteDefaultConf ends in /prometheus/, and prometheus derives --web.route-prefix from

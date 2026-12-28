@@ -1184,6 +1184,17 @@ check_service()
     local r=$?
     local desc=$($HEX_SDK health_errcode_lookup $service $r)
 
+    # The description is a tag, so a new one is a new series, and telegraf's prometheus_client
+    # keeps serving the old one at its last status for its expiration_interval. So the previous
+    # description is reported once more with status 0, and the highest status of a service is its
+    # current one, which is what the alert rules read (core/prometheus/rules/cube-alerts.yml).
+    local state=${CHECK_SERVICE_STATE:-/run/cube/check_service}/$service
+    local prev=$(cat $state 2>/dev/null)
+    if [ -n "$prev" ] && [ "$prev" != "$desc" ] ; then
+        echo "  { \"host\": \"$HOSTNAME\", \"service\": \"$service\", \"status\": 0, \"description\": \"$prev\" },"
+    fi
+    mkdir -p ${state%/*} 2>/dev/null && echo -n "$desc" > $state 2>/dev/null
+
     echo "  { \"host\": \"$HOSTNAME\", \"service\": \"$service\", \"status\": $r, \"description\": \"$desc\" },"
 }
 

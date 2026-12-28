@@ -1,0 +1,482 @@
+# CubeCOS alert rules (#767): what the Kapacitor tasks of 3.2 checked, as Prometheus rules on the
+# series core/prometheus/influxdb-map.yaml maps them to. Every control's Prometheus evaluates them
+# and sends to every control's Alertmanager, which deduplicates the copies (config_prometheus drops
+# the replica label from alerts).
+#
+# A firing alert becomes an event record, as a Kapacitor alert's .post() did: Alertmanager sends
+# kind="threshold" alerts to cube-cos-api's records webhook, which writes one record per alert
+# (time startsAt) into the events collection, and the record then notifies like any other event.
+# The webhook builds the record from:
+#   alert_type    the record type (host, system or instance), Kapacitor's measurement
+#   labels        its tags, all but alertname, kind, alert_type and the ones starting with _
+#   tag_*         annotations adding tags no label can carry (a label would split the alert)
+#   message, metadata   annotations, in Kapacitor's exact wording
+#
+# Kapacitor's levels, as one rule each:
+# - A level fires on entering its band and holds until its reset: the rule ORs the band with
+#   "above the reset and already firing", the latter read from its own ALERTS series, which still
+#   holds the previous evaluation's state. So the thresholds and resets are the tasks' own, and a
+#   value that leaves the band upwards stays at its level, as under Kapacitor.
+# - Values are floored, as Kapacitor's int() truncated (ceph is rounded: ceph_check_usage rounded).
+# - for: 0s, as Kapacitor alerted on a single point, except where noted.
+# - What telegraf serves (jobs telegraf and devices) is read as last_over_time over its
+#   expiration_interval (35m on :9273, 5m on :9274): telegraf keeps a series that long between
+#   samples, but a reload or restart empties both outputs until each input runs again, up to 30
+#   minutes on, and every alert settings change reloads it. Read as served, each gap would end
+#   every alert of that data and start it again, a new record each time; Kapacitor kept its alert
+#   state through it. A series that stops for good ends its alerts when telegraf would expire it.
+# - A state level (reachable, healthy) fires for as long as the state holds; its record is written
+#   once, when it starts, as stateChangesOnly() did.
+#
+# An alert's identity is its label set, so labels carry only what identifies it: a label whose value
+# can change while the condition holds (a VM's project name, a service's description) would end the
+# alert and start another.
+
+groups:
+
+# ---- hosts and external devices: alert_host_{cpu,mem,disk}.tick ------------------------------
+# job devices: what external devices push to Kafka, served by the controls' telegraf. Kapacitor's
+# tasks read both from telegraf.def. A device's disk is its fullest filesystem, as the task grouped
+# by host only.
+
+- name: cube-host-cpu
+  rules:
+  - record: cube:host_cpu:used
+    expr: max by (host) (floor(100 - (last_over_time(cpu_usage_idle{job="telegraf", cpu="cpu-total"}[35m])
+      or last_over_time(cpu_usage_idle{job="devices", cpu="cpu-total"}[5m]))))
+  - alert: CPU00001I
+    expr: |
+      (cube:host_cpu:used > 75 and cube:host_cpu:used <= 85)
+      or (cube:host_cpu:used > 65 and on (host) ALERTS{alertname="CPU00001I", alertstate="firing"})
+    labels: {kind: threshold, alert_type: host, category: CPU, severity: I, key: CPU00001I}
+    annotations:
+      message: 'host "{{ $labels.host }}" cpu usage {{ $value }}% exceeds threshold 75%'
+      metadata: '{ "category": "cpu", "host": "{{ $labels.host }}" }'
+  - alert: CPU00002W
+    expr: |
+      (cube:host_cpu:used > 85 and cube:host_cpu:used <= 95)
+      or (cube:host_cpu:used > 75 and on (host) ALERTS{alertname="CPU00002W", alertstate="firing"})
+    labels: {kind: threshold, alert_type: host, category: CPU, severity: W, key: CPU00002W}
+    annotations:
+      message: 'host "{{ $labels.host }}" cpu usage {{ $value }}% exceeds threshold 85%'
+      metadata: '{ "category": "cpu", "host": "{{ $labels.host }}" }'
+  - alert: CPU00003C
+    expr: |
+      cube:host_cpu:used > 95
+      or (cube:host_cpu:used > 85 and on (host) ALERTS{alertname="CPU00003C", alertstate="firing"})
+    labels: {kind: threshold, alert_type: host, category: CPU, severity: C, key: CPU00003C}
+    annotations:
+      message: 'host "{{ $labels.host }}" cpu usage {{ $value }}% exceeds threshold 95%'
+      metadata: '{ "category": "cpu", "host": "{{ $labels.host }}" }'
+
+- name: cube-host-mem
+  rules:
+  - record: cube:host_mem:used
+    expr: |
+      max by (host) (label_replace(floor(100 * (node_memory_MemTotal_bytes{job="node"} - node_memory_MemAvailable_bytes{job="node"})
+        / node_memory_MemTotal_bytes{job="node"}), "host", "$1", "instance", "(.*)"))
+      or max by (host) (floor(last_over_time(mem_used_percent{job="devices"}[5m])))
+  - alert: MEM00001I
+    expr: |
+      (cube:host_mem:used > 75 and cube:host_mem:used <= 85)
+      or (cube:host_mem:used > 65 and on (host) ALERTS{alertname="MEM00001I", alertstate="firing"})
+    labels: {kind: threshold, alert_type: host, category: MEM, severity: I, key: MEM00001I}
+    annotations:
+      message: 'host "{{ $labels.host }}" mem usage {{ $value }}% exceeds threshold 75%'
+      metadata: '{ "category": "mem", "host": "{{ $labels.host }}" }'
+  - alert: MEM00002W
+    expr: |
+      (cube:host_mem:used > 85 and cube:host_mem:used <= 95)
+      or (cube:host_mem:used > 75 and on (host) ALERTS{alertname="MEM00002W", alertstate="firing"})
+    labels: {kind: threshold, alert_type: host, category: MEM, severity: W, key: MEM00002W}
+    annotations:
+      message: 'host "{{ $labels.host }}" mem usage {{ $value }}% exceeds threshold 85%'
+      metadata: '{ "category": "mem", "host": "{{ $labels.host }}" }'
+  - alert: MEM00003C
+    expr: |
+      cube:host_mem:used > 95
+      or (cube:host_mem:used > 85 and on (host) ALERTS{alertname="MEM00003C", alertstate="firing"})
+    labels: {kind: threshold, alert_type: host, category: MEM, severity: C, key: MEM00003C}
+    annotations:
+      message: 'host "{{ $labels.host }}" mem usage {{ $value }}% exceeds threshold 95%'
+      metadata: '{ "category": "mem", "host": "{{ $labels.host }}" }'
+
+- name: cube-host-disk
+  rules:
+  # telegraf's used_percent: used over what users can use, the root reserve counted as neither
+  - record: cube:host_disk:used
+    expr: |
+      max by (host) (label_replace(floor(100
+        * (node_filesystem_size_bytes{job="node", mountpoint="/"} - node_filesystem_free_bytes{job="node", mountpoint="/"})
+        / (node_filesystem_size_bytes{job="node", mountpoint="/"} - node_filesystem_free_bytes{job="node", mountpoint="/"}
+           + node_filesystem_avail_bytes{job="node", mountpoint="/"})), "host", "$1", "instance", "(.*)"))
+      or max by (host) (floor(last_over_time(disk_used_percent{job="devices"}[5m])))
+  - alert: DSK00001I
+    expr: |
+      (cube:host_disk:used > 75 and cube:host_disk:used <= 85)
+      or (cube:host_disk:used > 65 and on (host) ALERTS{alertname="DSK00001I", alertstate="firing"})
+    labels: {kind: threshold, alert_type: host, category: DSK, severity: I, key: DSK00001I}
+    annotations:
+      message: 'host "{{ $labels.host }}" disk usage {{ $value }}% exceeds threshold 75%'
+      metadata: '{ "category": "disk", "host": "{{ $labels.host }}" }'
+  - alert: DSK00002W
+    expr: |
+      (cube:host_disk:used > 85 and cube:host_disk:used <= 95)
+      or (cube:host_disk:used > 75 and on (host) ALERTS{alertname="DSK00002W", alertstate="firing"})
+    labels: {kind: threshold, alert_type: host, category: DSK, severity: W, key: DSK00002W}
+    annotations:
+      message: 'host "{{ $labels.host }}" disk usage {{ $value }}% exceeds threshold 85%'
+      metadata: '{ "category": "disk", "host": "{{ $labels.host }}" }'
+  - alert: DSK00003C
+    expr: |
+      cube:host_disk:used > 95
+      or (cube:host_disk:used > 85 and on (host) ALERTS{alertname="DSK00003C", alertstate="firing"})
+    labels: {kind: threshold, alert_type: host, category: DSK, severity: C, key: DSK00003C}
+    annotations:
+      message: 'host "{{ $labels.host }}" disk usage {{ $value }}% exceeds threshold 95%'
+      metadata: '{ "category": "disk", "host": "{{ $labels.host }}" }'
+
+# ---- ceph: alert_ceph_usage.tick -------------------------------------------------------------
+# The mgr's series carry no host. Kapacitor's record took the host of whichever control's telegraf
+# reported last; here it is the control that evaluated the rule, as an annotation, so the three
+# copies of one alert stay one alert.
+
+- name: cube-ceph-usage
+  rules:
+  - record: cube:ceph_usage:used
+    expr: |
+      max by (_component) (label_replace(
+        round(100 * ceph_osd_stat_bytes_used{job="ceph"} / ceph_osd_stat_bytes{job="ceph"}),
+        "_component", "$1", "ceph_daemon", "(.*)"))
+      or label_replace(max(round(100 * ceph_cluster_total_used_raw_bytes{job="ceph"} / ceph_cluster_total_bytes{job="ceph"})),
+        "_component", "cluster", "", "")
+  - alert: CEP00003I
+    expr: |
+      (cube:ceph_usage:used > 75 and cube:ceph_usage:used <= 85)
+      or (cube:ceph_usage:used > 65 and on (_component) ALERTS{alertname="CEP00003I", alertstate="firing"})
+    labels: {kind: threshold, alert_type: system, category: CEP, severity: I, key: CEP00003I}
+    annotations:
+      tag_host: '{{ $externalLabels.replica }}'
+      message: 'host "{{ $externalLabels.replica }}" osd "{{ $labels._component }}" usage {{ $value }}% exceeds threshold 75%'
+      metadata: '{ "category": "cep", "host": "{{ $externalLabels.replica }}" }'
+  - alert: CEP00004W
+    expr: |
+      cube:ceph_usage:used > 85
+      or (cube:ceph_usage:used > 75 and on (_component) ALERTS{alertname="CEP00004W", alertstate="firing"})
+    labels: {kind: threshold, alert_type: system, category: CEP, severity: W, key: CEP00004W}
+    annotations:
+      tag_host: '{{ $externalLabels.replica }}'
+      message: 'host "{{ $externalLabels.replica }}" osd "{{ $labels._component }}" usage {{ $value }}% exceeds threshold 85%'
+      metadata: '{ "category": "cep", "host": "{{ $externalLabels.replica }}" }'
+
+# ---- reachability and health: alert_device, alert_host, alert_host_services.tick ---------------
+# Several nodes report the same thing (every node pings the devices' BMCs it lists, every control
+# pings every node), so a target is down only when no reporter reaches it. A reporter that is itself
+# down is scraped as down, and its series go stale at once.
+
+- name: cube-device-ping
+  rules:
+  - record: cube:device_ping:resp
+    expr: max by (hostname, ip) (last_over_time(ipmi_sensor_resp{job="telegraf", name="ping_checker"}[35m]))
+  - alert: DEV00001I
+    expr: cube:device_ping:resp >= 0
+    labels: {kind: threshold, alert_type: host, category: DEV, severity: I, key: DEV00001I}
+    annotations:
+      message: 'device "{{ $labels.hostname }}" at {{ $labels.ip }} is reachable'
+      metadata: '{ "category": "dev", "hostname": "{{ $labels.hostname }}", "ip": "{{ $labels.ip }}" }'
+  - alert: DEV00002W
+    expr: cube:device_ping:resp < 0
+    labels: {kind: threshold, alert_type: host, category: DEV, severity: W, key: DEV00002W}
+    annotations:
+      message: 'device "{{ $labels.hostname }}" at {{ $labels.ip }} is unreachable'
+      metadata: '{ "category": "dev", "hostname": "{{ $labels.hostname }}", "ip": "{{ $labels.ip }}" }'
+
+- name: cube-node-health
+  rules:
+  - record: cube:node_health:status
+    expr: max by (node) (last_over_time(node_health_status{job="telegraf"}[35m]))
+  - alert: NET00001I
+    expr: cube:node_health:status == 1
+    labels: {kind: threshold, alert_type: system, category: NET, severity: I, key: NET00001I}
+    annotations:
+      message: 'node "{{ $labels.node }}" is reachable'
+      metadata: '{ "category": "net", "node": "{{ $labels.node }}" }'
+  - alert: NET00002W
+    expr: cube:node_health:status == 0
+    labels: {kind: threshold, alert_type: system, category: NET, severity: W, key: NET00002W}
+    annotations:
+      message: 'node "{{ $labels.node }}" is unreachable'
+      metadata: '{ "category": "net", "node": "{{ $labels.node }}" }'
+
+# check_service_stats tags each status with its description, which changes with the status, and
+# telegraf keeps a series it no longer writes for its expiration_interval. So when a service's
+# description changes it reports the previous one once more with status 0, and the highest status
+# of a (host, service) is the current one. The degraded message names the current description.
+- name: cube-host-services
+  rules:
+  - record: cube:service:status
+    expr: max by (host, service) (last_over_time(system_services_status{job="telegraf"}[35m]))
+  - alert: SRV00001I
+    expr: cube:service:status == 0
+    labels: {kind: threshold, alert_type: system, category: SRV, severity: I, key: SRV00001I}
+    annotations:
+      message: '{{ $labels.host }} detects service "{{ $labels.service }}" healthy'
+      metadata: '{ "category": "service", "service": "{{ $labels.service }}" }'
+  - alert: SRV00002W
+    expr: cube:service:status != 0
+    labels: {kind: threshold, alert_type: system, category: SRV, severity: W, key: SRV00002W}
+    annotations:
+      message: '{{ $labels.host }} detects service "{{ $labels.service }}" degraded with status {{ $value }} ({{ with printf "last_over_time(system_services_status{job=\"telegraf\",host=\"%s\",service=\"%s\"}[35m]) == %v" $labels.host $labels.service $value | query }}{{ . | first | label "description" }}{{ end }})'
+      metadata: '{ "category": "service", "service": "{{ $labels.service }}" }'
+
+# ---- instances: alert_instance_ping.tick (#482) -----------------------------------------------
+# os_nova_instance_ping, on the control holding the VIP every 5 minutes, probes the IPs of nova's
+# ACTIVE servers: resp is the arping time, -1 for no reply to 3 tries, -2 for a server whose compute
+# node does not answer ping (OVN keeps its ports up and answers ARP for it); a probe that cannot run
+# writes nothing. After a VIP move the previous holder's last values stay up to telegraf's
+# expiration_interval, so the newest view is not known: max, so a stale value never raises an alarm.
+# - NET00004W needs 3 probes in a row without a reply (for: 10m on 5-minute samples), per instance
+#   and IP; NET00004W_compute fires at once, since the instance is then down with its compute and
+#   masakari evacuates it within minutes.
+# - NET00003I records a recovery: reachable while one of the two was still firing at the previous
+#   evaluation, which it reads as it runs ahead of them. Kapacitor posted it on every change to
+#   reachable, so for every new instance, and the debounce would have made it post one per blip.
+
+- name: cube-instance-ping
+  rules:
+  - record: cube:instance_ping:resp
+    expr: max by (id, ip) (last_over_time(vm_health_resp{job="telegraf"}[35m]))
+  - alert: NET00003I
+    expr: |
+      cube:instance_ping:resp >= 0
+      and on (id, ip) ALERTS{alertname=~"NET00004W|NET00004W_compute", alertstate="firing"}
+    labels: {kind: threshold, alert_type: system, category: NET, severity: I, key: NET00003I}
+    annotations:
+      message: 'instance "{{ $labels.id }}" at {{ $labels.ip }} is reachable'
+      metadata: '{ "category": "net", "id": "{{ $labels.id }}", "ip": "{{ $labels.ip }}" }'
+  - alert: NET00004W
+    expr: cube:instance_ping:resp == -1
+    for: 10m
+    labels: {kind: threshold, alert_type: system, category: NET, severity: W, key: NET00004W}
+    annotations:
+      message: 'instance "{{ $labels.id }}" at {{ $labels.ip }} is unreachable'
+      metadata: '{ "category": "net", "id": "{{ $labels.id }}", "ip": "{{ $labels.ip }}" }'
+  - alert: NET00004W_compute
+    expr: cube:instance_ping:resp == -2
+    labels: {kind: threshold, alert_type: system, category: NET, severity: W, key: NET00004W}
+    annotations:
+      message: 'instance "{{ $labels.id }}" at {{ $labels.ip }} is unreachable: its compute node does not answer'
+      metadata: '{ "category": "net", "id": "{{ $labels.id }}", "ip": "{{ $labels.ip }}" }'
+
+# ---- vrouters: alert_vrouter_sess.tick -------------------------------------------------------
+# Its resets are the bands' lower edges, so each level holds while above it.
+
+- name: cube-vrouter-sessions
+  rules:
+  - record: cube:vrouter_sess:pcnt
+    expr: max by (router) (floor(last_over_time(vrouter_stats_sess_pcnt{job="telegraf"}[35m])))
+  - alert: VRT00001I
+    expr: |
+      (cube:vrouter_sess:pcnt > 75 and cube:vrouter_sess:pcnt <= 85)
+      or (cube:vrouter_sess:pcnt > 75 and on (router) ALERTS{alertname="VRT00001I", alertstate="firing"})
+    labels: {kind: threshold, alert_type: system, category: VRT, severity: I, key: VRT00001I}
+    annotations:
+      message: 'router "{{ $labels.router }}" session usage {{ $value }}% exceeds threshold 75%'
+      metadata: '{ "category": "vrouter", "router": "{{ $labels.router }}" }'
+  - alert: VRT00002W
+    expr: |
+      (cube:vrouter_sess:pcnt > 85 and cube:vrouter_sess:pcnt <= 95)
+      or (cube:vrouter_sess:pcnt > 85 and on (router) ALERTS{alertname="VRT00002W", alertstate="firing"})
+    labels: {kind: threshold, alert_type: system, category: VRT, severity: W, key: VRT00002W}
+    annotations:
+      message: 'router "{{ $labels.router }}" session usage {{ $value }}% exceeds threshold 85%'
+      metadata: '{ "category": "vrouter", "router": "{{ $labels.router }}" }'
+  - alert: VRT00003C
+    expr: cube:vrouter_sess:pcnt > 95
+    labels: {kind: threshold, alert_type: system, category: VRT, severity: C, key: VRT00003C}
+    annotations:
+      message: 'router "{{ $labels.router }}" session usage {{ $value }}% exceeds threshold 95%'
+      metadata: '{ "category": "vrouter", "router": "{{ $labels.router }}" }'
+
+# ---- VMs: tpl_alert_vm_{cpu,mem,disk}.tick, every project ----------------------------------
+# One group per metric covers every instance of every project; the per-project tasks are gone.
+# The labels become the records' tags: instance (resource), tenant (project), vm_name (name);
+# _tenant_name (project_name) is for the message only.
+#
+# *00007I "is normal" (#1959): written once usage is under 50 after the instance raised a level for
+# that metric (*00004I and above, usage over 75), never for an instance that has not. *_raised
+# holds from usage over 75 until it is under 50; the "normal" rule runs ahead of it, so it reads the
+# previous evaluation's *_raised and fires for the one evaluation in which usage dropped under 50.
+# Kapacitor's free-standing node posted it for every new instance, and never after a memory or disk
+# warning (its reset held it at INFO through the whole episode).
+
+- name: cube-instance-cpu
+  rules:
+  - record: cube:instance_cpu:used
+    expr: |
+      floor(max by (instance, tenant, vm_name, _tenant_name) (
+        label_replace(label_replace(label_replace(label_replace(
+          max by (resource, project, project_name, name) (
+            clamp_max(rate(cube_instance_vcpu_time{job="node"}[5m]) / 1e9 * 100 / ceilometer_vcpus{job="node"}, 100)),
+          "instance", "$1", "resource", "(.*)"), "tenant", "$1", "project", "(.*)"),
+          "vm_name", "$1", "name", "(.*)"), "_tenant_name", "$1", "project_name", "(.*)")))
+  - alert: CPU00007I
+    expr: |
+      cube:instance_cpu:used < 50
+      and on (instance) ALERTS{alertname="CPU00007I_raised", alertstate="firing"}
+    labels: {kind: threshold, alert_type: instance, category: CPU, severity: I, key: CPU00007I}
+    annotations:
+      message: 'project "{{ $labels._tenant_name }}" instance "{{ $labels.vm_name }}" cpu usage {{ $value }}% is normal'
+      metadata: '{ "category": "cpu", "tenant": "{{ $labels.tenant }}", "instance": "{{ $labels.instance }}" }'
+  - alert: CPU00007I_raised
+    expr: |
+      cube:instance_cpu:used > 75
+      or (cube:instance_cpu:used >= 50 and on (instance) ALERTS{alertname="CPU00007I_raised", alertstate="firing"})
+    labels: {kind: latch}
+  - alert: CPU00004I
+    expr: |
+      (cube:instance_cpu:used > 75 and cube:instance_cpu:used <= 85)
+      or (cube:instance_cpu:used > 65 and on (instance) ALERTS{alertname="CPU00004I", alertstate="firing"})
+    labels: {kind: threshold, alert_type: instance, category: CPU, severity: I, key: CPU00004I}
+    annotations:
+      message: 'project "{{ $labels._tenant_name }}" instance "{{ $labels.vm_name }}" cpu usage {{ $value }}% exceeds threshold 75%'
+      metadata: '{ "category": "cpu", "tenant": "{{ $labels.tenant }}", "instance": "{{ $labels.instance }}" }'
+  - alert: CPU00005W
+    expr: |
+      (cube:instance_cpu:used > 85 and cube:instance_cpu:used <= 95)
+      or (cube:instance_cpu:used > 75 and on (instance) ALERTS{alertname="CPU00005W", alertstate="firing"})
+    labels: {kind: threshold, alert_type: instance, category: CPU, severity: W, key: CPU00005W}
+    annotations:
+      message: 'project "{{ $labels._tenant_name }}" instance "{{ $labels.vm_name }}" cpu usage {{ $value }}% exceeds threshold 85%'
+      metadata: '{ "category": "cpu", "tenant": "{{ $labels.tenant }}", "instance": "{{ $labels.instance }}" }'
+  - alert: CPU00006C
+    expr: |
+      cube:instance_cpu:used > 95
+      or (cube:instance_cpu:used > 85 and on (instance) ALERTS{alertname="CPU00006C", alertstate="firing"})
+    labels: {kind: threshold, alert_type: instance, category: CPU, severity: C, key: CPU00006C}
+    annotations:
+      message: 'project "{{ $labels._tenant_name }}" instance "{{ $labels.vm_name }}" cpu usage {{ $value }}% exceeds threshold 95%'
+      metadata: '{ "category": "cpu", "tenant": "{{ $labels.tenant }}", "instance": "{{ $labels.instance }}" }'
+
+# The template took 100 - int(free_perc).
+- name: cube-instance-mem
+  rules:
+  - record: cube:instance_mem:used
+    expr: |
+      100 - floor(max by (instance, tenant, vm_name, _tenant_name) (
+        label_replace(label_replace(label_replace(label_replace(
+          max by (resource, project, project_name, name) (
+            100 * cube_instance_memory_usable_mb{job="node"} / cube_instance_memory_visible_mb{job="node"}),
+          "instance", "$1", "resource", "(.*)"), "tenant", "$1", "project", "(.*)"),
+          "vm_name", "$1", "name", "(.*)"), "_tenant_name", "$1", "project_name", "(.*)")))
+  - alert: MEM00007I
+    expr: |
+      cube:instance_mem:used < 50
+      and on (instance) ALERTS{alertname="MEM00007I_raised", alertstate="firing"}
+    labels: {kind: threshold, alert_type: instance, category: MEM, severity: I, key: MEM00007I}
+    annotations:
+      message: 'project "{{ $labels._tenant_name }}" instance "{{ $labels.vm_name }}" memory usage {{ $value }}% is normal'
+      metadata: '{ "category": "mem", "tenant": "{{ $labels.tenant }}", "instance": "{{ $labels.instance }}" }'
+  - alert: MEM00007I_raised
+    expr: |
+      cube:instance_mem:used > 75
+      or (cube:instance_mem:used >= 50 and on (instance) ALERTS{alertname="MEM00007I_raised", alertstate="firing"})
+    labels: {kind: latch}
+  - alert: MEM00004I
+    expr: |
+      (cube:instance_mem:used > 75 and cube:instance_mem:used <= 85)
+      or (cube:instance_mem:used > 65 and on (instance) ALERTS{alertname="MEM00004I", alertstate="firing"})
+    labels: {kind: threshold, alert_type: instance, category: MEM, severity: I, key: MEM00004I}
+    annotations:
+      message: 'project "{{ $labels._tenant_name }}" instance "{{ $labels.vm_name }}" memory usage {{ $value }}% exceeds threshold 75%'
+      metadata: '{ "category": "mem", "tenant": "{{ $labels.tenant }}", "instance": "{{ $labels.instance }}" }'
+  - alert: MEM00005W
+    expr: |
+      (cube:instance_mem:used > 85 and cube:instance_mem:used <= 95)
+      or (cube:instance_mem:used > 75 and on (instance) ALERTS{alertname="MEM00005W", alertstate="firing"})
+    labels: {kind: threshold, alert_type: instance, category: MEM, severity: W, key: MEM00005W}
+    annotations:
+      message: 'project "{{ $labels._tenant_name }}" instance "{{ $labels.vm_name }}" memory usage {{ $value }}% exceeds threshold 85%'
+      metadata: '{ "category": "mem", "tenant": "{{ $labels.tenant }}", "instance": "{{ $labels.instance }}" }'
+  - alert: MEM00006C
+    expr: |
+      cube:instance_mem:used > 95
+      or (cube:instance_mem:used > 85 and on (instance) ALERTS{alertname="MEM00006C", alertstate="firing"})
+    labels: {kind: threshold, alert_type: instance, category: MEM, severity: C, key: MEM00006C}
+    annotations:
+      message: 'project "{{ $labels._tenant_name }}" instance "{{ $labels.vm_name }}" memory usage {{ $value }}% exceeds threshold 95%'
+      metadata: '{ "category": "mem", "tenant": "{{ $labels.tenant }}", "instance": "{{ $labels.instance }}" }'
+
+# Per filesystem from the guest agent; where it does not answer, per disk from the block layer, the
+# disk's allocated share of its size (storage_usage_collect wrote these only for an instance with no
+# guest reading, or one disk would alarm twice).
+- name: cube-instance-disk
+  rules:
+  - record: cube:instance_disk:used
+    expr: |
+      max by (instance, tenant, vm_name, _tenant_name, _mountpoint, _source) (
+        label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(
+          max by (resource, project, project_name, name, mountpoint) (floor(cube_instance_fs_used_percent{job="node"})),
+          "_source", "guest", "", ""), "_mountpoint", "$1", "mountpoint", "(.*)"),
+          "instance", "$1", "resource", "(.*)"), "tenant", "$1", "project", "(.*)"),
+          "vm_name", "$1", "name", "(.*)"), "_tenant_name", "$1", "project_name", "(.*)"))
+      or max by (instance, tenant, vm_name, _tenant_name, _mountpoint, _source) (
+        label_replace(label_replace(label_replace(label_replace(label_replace(label_replace(
+          max by (resource, project, project_name, name, disk_id) (
+            floor(100 * cube_storage_disk_allocated_bytes{job="node"} / (cube_storage_disk_provisioned_bytes{job="node"} > 0)))
+          unless on (resource) cube_instance_fs_used_percent{job="node"},
+          "_source", "block", "", ""), "_mountpoint", "$1", "disk_id", "(.*)"),
+          "instance", "$1", "resource", "(.*)"), "tenant", "$1", "project", "(.*)"),
+          "vm_name", "$1", "name", "(.*)"), "_tenant_name", "$1", "project_name", "(.*)"))
+  - alert: DSK00007I
+    expr: |
+      cube:instance_disk:used < 50
+      and on (instance, _mountpoint, _source) ALERTS{alertname="DSK00007I_raised", alertstate="firing"}
+    labels: {kind: threshold, alert_type: instance, category: DSK, severity: I, key: DSK00007I}
+    annotations:
+      message: 'project "{{ $labels._tenant_name }}" instance "{{ $labels.vm_name }}" filesystem "{{ $labels._mountpoint }}" disk usage {{ $value }}% is normal'
+      metadata: '{ "category": "disk", "tenant": "{{ $labels.tenant }}", "instance": "{{ $labels.instance }}", "mountpoint": "{{ $labels._mountpoint }}", "source": "{{ $labels._source }}" }'
+  - alert: DSK00007I_raised
+    expr: |
+      cube:instance_disk:used > 75
+      or (cube:instance_disk:used >= 50 and on (instance, _mountpoint, _source) ALERTS{alertname="DSK00007I_raised", alertstate="firing"})
+    labels: {kind: latch}
+  - alert: DSK00004I
+    expr: |
+      (cube:instance_disk:used > 75 and cube:instance_disk:used <= 85)
+      or (cube:instance_disk:used > 65 and on (instance, _mountpoint, _source) ALERTS{alertname="DSK00004I", alertstate="firing"})
+    labels: {kind: threshold, alert_type: instance, category: DSK, severity: I, key: DSK00004I}
+    annotations:
+      message: 'project "{{ $labels._tenant_name }}" instance "{{ $labels.vm_name }}" filesystem "{{ $labels._mountpoint }}" disk usage {{ $value }}% exceeds threshold 75%'
+      metadata: '{ "category": "disk", "tenant": "{{ $labels.tenant }}", "instance": "{{ $labels.instance }}", "mountpoint": "{{ $labels._mountpoint }}", "source": "{{ $labels._source }}" }'
+  - alert: DSK00005W
+    expr: |
+      (cube:instance_disk:used > 85 and cube:instance_disk:used <= 95)
+      or (cube:instance_disk:used > 75 and on (instance, _mountpoint, _source) ALERTS{alertname="DSK00005W", alertstate="firing"})
+    labels: {kind: threshold, alert_type: instance, category: DSK, severity: W, key: DSK00005W}
+    annotations:
+      message: 'project "{{ $labels._tenant_name }}" instance "{{ $labels.vm_name }}" filesystem "{{ $labels._mountpoint }}" disk usage {{ $value }}% exceeds threshold 85%'
+      metadata: '{ "category": "disk", "tenant": "{{ $labels.tenant }}", "instance": "{{ $labels.instance }}", "mountpoint": "{{ $labels._mountpoint }}", "source": "{{ $labels._source }}" }'
+  - alert: DSK00006C
+    expr: |
+      cube:instance_disk:used > 95
+      or (cube:instance_disk:used > 85 and on (instance, _mountpoint, _source) ALERTS{alertname="DSK00006C", alertstate="firing"})
+    labels: {kind: threshold, alert_type: instance, category: DSK, severity: C, key: DSK00006C}
+    annotations:
+      message: 'project "{{ $labels._tenant_name }}" instance "{{ $labels.vm_name }}" filesystem "{{ $labels._mountpoint }}" disk usage {{ $value }}% exceeds threshold 95%'
+      metadata: '{ "category": "disk", "tenant": "{{ $labels.tenant }}", "instance": "{{ $labels.instance }}", "mountpoint": "{{ $labels._mountpoint }}", "source": "{{ $labels._source }}" }'
+
+# ---- the metric pipeline: alert_metric_write.tick (#2047) --------------------------------------
+# Kapacitor ran it once a day over InfluxDB's write requests, and every config apply restarted the
+# day. Here: what this control's Prometheus scraped from everything but itself, continuously. Each
+# control reports its own, so the host is a label.
+
+- name: cube-metric-pipeline
+  rules:
+  - alert: SRV00003C
+    expr: sum(scrape_samples_scraped{job!="prometheus"}) < 20
+    for: 10m
+    labels: {kind: threshold, alert_type: system, category: SRV, severity: C, key: SRV00003C, host: '{{ $externalLabels.replica }}'}
+    annotations:
+      message: 'low metrics throughput. please check telemetry components'
+      metadata: '{ "category": "service", "host": "{{ $externalLabels.replica }}" }'
