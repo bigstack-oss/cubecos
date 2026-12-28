@@ -25,9 +25,6 @@
 #define OS_EMP "/etc/logstash/conf.d/ops-event-mapper.conf"
 #define CE_EMP "/etc/logstash/conf.d/ceph-event-mapper.conf"
 #define KN_EMP "/etc/logstash/conf.d/kernel-event-mapper.conf"
-#define LG_TPR "/etc/logstash/conf.d/telegraf-persister.conf"
-#define LG_TPR_HC "/etc/logstash/conf.d/telegraf-hc-persister.conf"
-#define LG_TPR_EV "/etc/logstash/conf.d/telegraf-events-persister.conf"
 #define LOG_TPL "/etc/logstash/logs-ec-template.json"
 #define DEF_TPL "/etc/logstash/default-ec-template.json"
 
@@ -145,7 +142,6 @@ WriteConfigs(const std::string &kafkaHosts)
     fprintf(fout, "    - /var/log/ec235/*.log\n");
     fprintf(fout, "    - /var/log/grafana/*.log\n");
     fprintf(fout, "    - /var/log/influxdb/*.log\n");
-    fprintf(fout, "    - /var/log/kapacitor/*.log\n");
     fprintf(fout, "    - /var/log/telegraf/*.log\n");
     // take care with this one otherwise it causes log looping
     fprintf(fout, "    - /var/log/logstash/*.log\n");
@@ -265,30 +261,6 @@ WriteTemplateConfigs(bool ha, const std::string &hostname,
                    KN_EMP IN_EXT, KN_EMP) != 0)
     {
         HexLogError("failed to update %s", KN_EMP);
-        return false;
-    }
-
-    if (HexSystemF(0, "sed -e \"s/@KAFKA_HOSTS@/%s/\" -e \"s/@CUBE_SHARED_ID@/%s/\" -e \"s/@CUBE_HOST@/%s/\" %s > %s",
-                   kafkaHosts.c_str(), sharedId.c_str(), hostname.c_str(),
-                   LG_TPR IN_EXT, LG_TPR) != 0)
-    {
-        HexLogError("failed to update %s", LG_TPR);
-        return false;
-    }
-
-    if (HexSystemF(0, "sed -e \"s/@KAFKA_HOSTS@/%s/\" -e \"s/@CUBE_SHARED_ID@/%s/\" -e \"s/@CUBE_HOST@/%s/\" %s > %s",
-                       kafkaHosts.c_str(), sharedId.c_str(), hostname.c_str(),
-                       LG_TPR_HC IN_EXT, LG_TPR_HC) != 0)
-    {
-        HexLogError("failed to update %s", LG_TPR_HC);
-        return false;
-    }
-
-    if (HexSystemF(0, "sed -e \"s/@KAFKA_HOSTS@/%s/\" -e \"s/@CUBE_SHARED_ID@/%s/\" -e \"s/@CUBE_HOST@/%s/\" %s > %s",
-                       kafkaHosts.c_str(), sharedId.c_str(), hostname.c_str(),
-                       LG_TPR_EV IN_EXT, LG_TPR_EV) != 0)
-    {
-        HexLogError("failed to update %s", LG_TPR_EV);
         return false;
     }
 
@@ -486,9 +458,6 @@ CONFIG_MODULE(logstash, 0, 0, 0, 0, Commit);
 CONFIG_REQUIRES(logstash, kafka);
 // InstallTemplates() writes to opensearch, so commit after it is up
 CONFIG_REQUIRES(logstash, opensearch);
-// order logstash after its output sinks (influxdb/kapacitor)
-CONFIG_REQUIRES(logstash, influxdb);
-CONFIG_REQUIRES(logstash, kapacitor);
 // restart the JVM after /etc/localtime is relinked
 CONFIG_REQUIRES(logstash, time);
 

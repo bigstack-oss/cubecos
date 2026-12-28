@@ -39,12 +39,12 @@ LOGSTASH_PIPELINES_YML=$(mktemp)
 cat > "$LOGSTASH_PIPELINES_YML" <<'EOF'
 - pipeline.id: log-transformer
   path.config: "/etc/logstash/conf.d/log-transformer.conf"
-- pipeline.id: telegraf-persister
-  path.config: "/etc/logstash/conf.d/telegraf-persister.conf"
+- pipeline.id: ops-event-mapper
+  path.config: "/etc/logstash/conf.d/ops-event-mapper.conf"
 - pipeline.id: kernel-event-mapper
   path.config: "/etc/logstash/conf.d/kernel-event-mapper.conf"
 EOF
-ALL="log-transformer telegraf-persister kernel-event-mapper"
+ALL="log-transformer ops-event-mapper kernel-event-mapper"
 
 curl_stub() {
     [ "${UP[$NODE]}" = "-" ] && return 7
@@ -95,7 +95,7 @@ chk "5 stuck" "$ERR_CODE" 2
 # 6. up for a day, one pipeline gone: only that one is named
 healthy ; UP[c3]="log-transformer kernel-event-mapper" ; run
 chk "6 one code" "$ERR_CODE" 2
-chk "6 one msg" "$(echo -e "$ERR_MSG")" "logstash on c3 is not running pipelines: telegraf-persister (NRestarts=0)"
+chk "6 one msg" "$(echo -e "$ERR_MSG")" "logstash on c3 is not running pipelines: ops-event-mapper (NRestarts=0)"
 
 rm -f "$LOGSTASH_PIPELINES_YML"
 echo "----" ; echo "PASS=$pass FAIL=$fail"

@@ -6,12 +6,6 @@
   path.config: "/etc/logstash/conf.d/hex-event-mapper.conf"
 - pipeline.id: ops-event-mapper
   path.config: "/etc/logstash/conf.d/ops-event-mapper.conf"
-- pipeline.id: telegraf-persister
-  path.config: "/etc/logstash/conf.d/telegraf-persister.conf"
-- pipeline.id: telegraf-hc-persister
-  path.config: "/etc/logstash/conf.d/telegraf-hc-persister.conf"
-- pipeline.id: telegraf-events-persister
-  path.config: "/etc/logstash/conf.d/telegraf-events-persister.conf"
 - pipeline.id: ceph-event-mapper
   path.config: "/etc/logstash/conf.d/ceph-event-mapper.conf"
 - pipeline.id: kernel-event-mapper
