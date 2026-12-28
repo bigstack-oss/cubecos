@@ -67,20 +67,22 @@ spec:
     influxdb:
       port: 8086
   # The event ingest (#674): the callers that may write events, each with a password
-  # config_api derives from api.ingest.secret and the cluster seed. While InfluxDB still takes
-  # events, the lines of the callers whose writes went through Kapacitor are forwarded to it.
+  # config_api derives from api.ingest.secret and the cluster seed. The system, host and instance
+  # records of a caller marked notify go on to every control's Alertmanager as event alerts
+  # (#767). Alertmanager is a caller too: it posts the threshold alerts' records and the exec
+  # responses to the ingest's webhooks.
   ingest:
-    forward:
-      url: http://@SHARED_ID@:9092/write?db=events&rp=def
+    alertmanager:
+      urls: [@ALERTMANAGER_URLS@]
     callers:
       - name: hex_sdk
         password: @INGEST_HEX_SDK@
       - name: logstash
         password: @INGEST_LOGSTASH@
-        forward: true
-      - name: kapacitor
-        password: @INGEST_KAPACITOR@
-        forward: true
+        notify: true
+      - name: alertmanager
+        password: @INGEST_ALERTMANAGER@
+        notify: true
   observability:
     log:
       file: /var/log/cube-cos-api/cube-cos-api.log

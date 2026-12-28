@@ -76,8 +76,11 @@ rootfs_install:: $(ALERTMANAGER_GO_DIR)/alertmanager.built
 	$(Q)install -m 0755 $(ALERTMANAGER_GO_DIR)/bin/alertmanager $(ROOTDIR)/usr/bin/prometheus-alertmanager
 	$(Q)install -m 0755 $(ALERTMANAGER_GO_DIR)/bin/amtool $(ROOTDIR)/usr/bin/amtool
 
-# hex_config's alertmanager module starts it on the controls and writes its configuration.
+# hex_config's alertmanager module starts it on the controls and writes its configuration, and
+# prefix.tmpl beside cube.tmpl, the notifications' formats.
 rootfs_install::
 	$(Q)chroot $(ROOTDIR) systemctl disable prometheus-alertmanager
 	$(Q)mv -f $(ROOTDIR)/etc/prometheus/alertmanager.yml $(ROOTDIR)/etc/prometheus/alertmanager.yml.org
+	$(Q)mkdir -p $(ROOTDIR)/etc/prometheus/alertmanager
+	$(Q)install -m 0644 $(COREDIR)/alertmanager/cube.tmpl $(ROOTDIR)/etc/prometheus/alertmanager/cube.tmpl
 

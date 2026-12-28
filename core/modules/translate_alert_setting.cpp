@@ -23,40 +23,40 @@ Translate(const char* policy, FILE* settings)
     fprintf(settings, "\n# Alert Notification Settings\n");
 
     // title prefix
-    fprintf(settings, "kapacitor.alert.setting.titlePrefix = %s\n", config.titlePrefix.c_str());
+    fprintf(settings, "alertmanager.setting.titlePrefix = %s\n", config.titlePrefix.c_str());
 
     // sender email
-    fprintf(settings, "kapacitor.alert.setting.sender.email.host = %s\n", config.sender.email.host.c_str());
-    fprintf(settings, "kapacitor.alert.setting.sender.email.port = %s\n", config.sender.email.port.c_str());
-    fprintf(settings, "kapacitor.alert.setting.sender.email.username = %s\n", config.sender.email.username.c_str());
-    fprintf(settings, "kapacitor.alert.setting.sender.email.password = %s\n", config.sender.email.password.c_str());
-    fprintf(settings, "kapacitor.alert.setting.sender.email.from = %s\n", config.sender.email.from.c_str());
-    fprintf(settings, "kapacitor.alert.setting.sender.email.auth = %s\n", config.sender.email.auth.c_str());
-    fprintf(settings, "kapacitor.alert.setting.sender.email.tls = %s\n", config.sender.email.tls.c_str());
+    fprintf(settings, "alertmanager.setting.sender.email.host = %s\n", config.sender.email.host.c_str());
+    fprintf(settings, "alertmanager.setting.sender.email.port = %s\n", config.sender.email.port.c_str());
+    fprintf(settings, "alertmanager.setting.sender.email.username = %s\n", config.sender.email.username.c_str());
+    fprintf(settings, "alertmanager.setting.sender.email.password = %s\n", config.sender.email.password.c_str());
+    fprintf(settings, "alertmanager.setting.sender.email.from = %s\n", config.sender.email.from.c_str());
+    fprintf(settings, "alertmanager.setting.sender.email.auth = %s\n", config.sender.email.auth.c_str());
+    fprintf(settings, "alertmanager.setting.sender.email.tls = %s\n", config.sender.email.tls.c_str());
 
     // receiver email
     for (std::size_t i = 0; i < config.receiver.emails.size(); i++) {
-        fprintf(settings, "kapacitor.alert.setting.receiver.emails.%zu.address = %s\n", i, config.receiver.emails[i].address.c_str());
-        fprintf(settings, "kapacitor.alert.setting.receiver.emails.%zu.note = %s\n", i, config.receiver.emails[i].note.c_str());
+        fprintf(settings, "alertmanager.setting.receiver.emails.%zu.address = %s\n", i, config.receiver.emails[i].address.c_str());
+        fprintf(settings, "alertmanager.setting.receiver.emails.%zu.note = %s\n", i, config.receiver.emails[i].note.c_str());
     }
 
     // receiver slack
     for (std::size_t i = 0; i < config.receiver.slacks.size(); i++) {
-        fprintf(settings, "kapacitor.alert.setting.receiver.slacks.%zu.url = %s\n", i, config.receiver.slacks[i].url.c_str());
-        fprintf(settings, "kapacitor.alert.setting.receiver.slacks.%zu.username = %s\n", i, config.receiver.slacks[i].username.c_str());
-        fprintf(settings, "kapacitor.alert.setting.receiver.slacks.%zu.description = %s\n", i, config.receiver.slacks[i].description.c_str());
-        fprintf(settings, "kapacitor.alert.setting.receiver.slacks.%zu.workspace = %s\n", i, config.receiver.slacks[i].workspace.c_str());
-        fprintf(settings, "kapacitor.alert.setting.receiver.slacks.%zu.channel = %s\n", i, config.receiver.slacks[i].channel.c_str());
+        fprintf(settings, "alertmanager.setting.receiver.slacks.%zu.url = %s\n", i, config.receiver.slacks[i].url.c_str());
+        fprintf(settings, "alertmanager.setting.receiver.slacks.%zu.username = %s\n", i, config.receiver.slacks[i].username.c_str());
+        fprintf(settings, "alertmanager.setting.receiver.slacks.%zu.description = %s\n", i, config.receiver.slacks[i].description.c_str());
+        fprintf(settings, "alertmanager.setting.receiver.slacks.%zu.workspace = %s\n", i, config.receiver.slacks[i].workspace.c_str());
+        fprintf(settings, "alertmanager.setting.receiver.slacks.%zu.channel = %s\n", i, config.receiver.slacks[i].channel.c_str());
     }
 
     // receiver exec shell
     for (std::size_t i = 0; i < config.receiver.execs.shells.size(); i++) {
-        fprintf(settings, "kapacitor.alert.setting.receiver.execs.shells.%zu.name = %s\n", i, config.receiver.execs.shells[i].name.c_str());
+        fprintf(settings, "alertmanager.setting.receiver.execs.shells.%zu.name = %s\n", i, config.receiver.execs.shells[i].name.c_str());
     }
 
     // receiver exec bin
     for (std::size_t i = 0; i < config.receiver.execs.bins.size(); i++) {
-        fprintf(settings, "kapacitor.alert.setting.receiver.execs.bins.%zu.name = %s\n", i, config.receiver.execs.bins[i].name.c_str());
+        fprintf(settings, "alertmanager.setting.receiver.execs.bins.%zu.name = %s\n", i, config.receiver.execs.bins[i].name.c_str());
     }
 
     return true;

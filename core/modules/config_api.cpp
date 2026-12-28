@@ -14,6 +14,7 @@
 #include <hex/parse.h>
 #include <hex/process.h>
 #include <hex/process_util.h>
+#include <hex/string_util.h>
 #include <unistd.h>
 
 #define MARKER_API_IDP "/etc/appliance/state/api_idp_done"
@@ -45,6 +46,7 @@ static CubeRole_e s_eCubeRole;
 CONFIG_TUNING_SPEC_STR(CUBESYS_ROLE);
 CONFIG_TUNING_SPEC_STR(CUBESYS_SEED);
 CONFIG_TUNING_SPEC_BOOL(CUBESYS_SALTKEY);
+CONFIG_TUNING_SPEC_STR(CUBESYS_CONTROL_ADDRS);
 CONFIG_TUNING_SPEC_STR(MONGODB_DBPASS);
 
 // own tunings
@@ -60,6 +62,7 @@ CONFIG_TUNING_STR(API_INGEST_SECRET, "api.ingest.secret", TUNING_UNPUB, "Set the
 PARSE_TUNING_X_STR(s_cubeRole, CUBESYS_ROLE, 1);
 PARSE_TUNING_X_STR(s_seed, CUBESYS_SEED, 1);
 PARSE_TUNING_X_BOOL(s_saltkey, CUBESYS_SALTKEY, 1);
+PARSE_TUNING_X_STR(s_ctrlAddrs, CUBESYS_CONTROL_ADDRS, 1);
 PARSE_TUNING_X_STR(s_dbPass, MONGODB_DBPASS, 2);
 PARSE_TUNING_STR(s_s3Secret, API_S3_SECRET);
 PARSE_TUNING_STR(s_ingestSecret, API_INGEST_SECRET);
@@ -136,6 +139,27 @@ ReplaceAll(std::string& text, const std::string& from, const std::string& to)
     }
 }
 
+// Every control's Alertmanager (config_alertmanager listens on each management address), as a
+// YAML flow sequence: the ingest pushes each event alert to all of them, and their cluster
+// sends it once. A single control has no control.addrs and reaches its own on loopback, as
+// config_prometheus does.
+static std::string
+AlertmanagerUrls(const std::string& ctrlAddrs)
+{
+    auto addrs = hex_string_util::split(ctrlAddrs, ',');
+    if (addrs.empty()) {
+        addrs.push_back("127.0.0.1");
+    }
+
+    std::string urls;
+    for (const auto& addr : addrs) {
+        if (!addr.empty()) {
+            urls += std::string(urls.empty() ? "" : ", ") + "'http://" + addr + ":9093'";
+        }
+    }
+    return urls;
+}
+
 // The config holds the MongoDB admin password, the S3 secret and the event ingest callers'
 // passwords, so it is written readable by root only, and filled in here rather than by sed,
 // whose command line would show them to every local user.
@@ -152,10 +176,10 @@ WriteApiConf(const std::string& mongodbPass, const std::string& s3Secret)
     ReplaceAll(conf, "@MONGODB_ADMIN_ACCESS@", mongodbPass);
     ReplaceAll(conf, "@S3_ACCESS_KEY@", API_S3USER);
     ReplaceAll(conf, "@S3_SECRET_KEY@", s3Secret);
-    ReplaceAll(conf, "@SHARED_ID@", G(SHARED_ID));
+    ReplaceAll(conf, "@ALERTMANAGER_URLS@", AlertmanagerUrls(s_ctrlAddrs.newValue()));
     ReplaceAll(conf, "@INGEST_HEX_SDK@", IngestPassword(INGEST_CALLER_HEX_SDK));
     ReplaceAll(conf, "@INGEST_LOGSTASH@", IngestPassword(INGEST_CALLER_LOGSTASH));
-    ReplaceAll(conf, "@INGEST_KAPACITOR@", IngestPassword(INGEST_CALLER_KAPACITOR));
+    ReplaceAll(conf, "@INGEST_ALERTMANAGER@", IngestPassword(INGEST_CALLER_ALERTMANAGER));
 
     if (!WriteSecretFile(error, API_CONF, conf)) {
         HexLogError("failed to update %s: %s", API_CONF, error.c_str());

@@ -182,6 +182,7 @@ hex_config_MODULES += config_opensearch_dashboards.o
 hex_config_MODULES += config_logstash.o
 hex_config_MODULES += config_kafka.o
 hex_config_MODULES += config_prometheus.o
+hex_config_MODULES += config_alertmanager.o
 hex_config_MODULES += config_gpu.o
 hex_config_MODULES += config_lachesis.o
 hex_config_MODULES += config_advisor.o

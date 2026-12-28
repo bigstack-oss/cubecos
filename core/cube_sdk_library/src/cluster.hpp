@@ -81,6 +81,8 @@ GetSaltKey(
 static const char INGEST_CALLER_HEX_SDK[] = "hex_sdk";
 static const char INGEST_CALLER_LOGSTASH[] = "logstash";
 static const char INGEST_CALLER_KAPACITOR[] = "kapacitor";
+// Alertmanager's webhooks: the threshold alerts' records and the exec responses (#767)
+static const char INGEST_CALLER_ALERTMANAGER[] = "alertmanager";
 
 // The password an event ingest caller signs in with: the api.ingest.secret tuning and the
 // caller's name, salted with the cluster seed like the other generated passwords. Every node

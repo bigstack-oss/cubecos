@@ -341,6 +341,8 @@ _set_ipt_service_int()
     # OpenSearch Dashboards (5601) listens on loopback only
     iptables -A $chain -p tcp --match multiport --dports 7442,7443 -j DROP # drop the ceph dashboard (each mgr, and haproxy-ha's VIP listener), except for internal nodes
     iptables -A $chain -p tcp --match multiport --dports 8086,8890,9092 -j DROP # drop influxdb, the swift frontend and the kapacitor write proxy behind haproxy, except for internal nodes -- only cluster nodes call them
+    iptables -A $chain -p tcp --match multiport --dports 9093,9094 -j DROP # drop Alertmanager's API (no authentication) and its cluster port, except for internal nodes -- only prometheus, cube-cos-api and the other controls' Alertmanagers call them
+    iptables -A $chain -p udp --dport 9094 -j DROP # drop Alertmanager's cluster gossip, except for internal nodes
     iptables -A $chain -p udp --dport 5353 -j DROP # drop cube-cos-api's mDNS peer discovery, except for internal nodes -- go-micro joins its group on every interface
     iptables -A $chain -p tcp --dport 9090 -j DROP # drop lachesis's metrics, except for internal nodes
     iptables -A $chain -p tcp --match multiport --dports 953,5354 -j DROP # drop named's rndc and designate-mdns (zone transfers of every zone), except for internal nodes -- only the controls use them

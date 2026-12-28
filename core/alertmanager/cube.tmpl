@@ -1,0 +1,56 @@
+{{/*
+  The notifications Kapacitor's alert_events.tick made (#767), from an event alert cube-cos-api's
+  ingest pushed: labels kind="event", alert_type (system, host, instance), key, severity (I, W,
+  E, C), category and record; annotations message, metadata and reporter; startsAt the event's
+  time. config_alertmanager.cpp groups every alert alone, so .Alerts holds one, and defines
+  cube.prefix in prefix.tmpl.
+*/}}
+
+{{/* Kapacitor's levels: I is INFO, W WARNING, E and C CRITICAL */}}
+{{ define "cube.level" }}{{ with (index .Alerts 0).Labels.severity }}{{ if eq . "I" }}INFO{{ else if eq . "W" }}WARNING{{ else }}CRITICAL{{ end }}{{ end }}{{ end }}
+
+{{/* Kapacitor's message: an instance alert carries the prefix twice */}}
+{{ define "cube.subject" }}{{ with index .Alerts 0 }}({{ template "cube.prefix" }}) [{{ template "cube.level" $ }}] {{ if eq .Labels.alert_type "instance" }}{{ template "cube.prefix" }} {{ end }}{{ .Annotations.message }}{{ end }}{{ end }}
+
+{{ define "cube.alert_type" }}{{ with (index .Alerts 0).Labels.alert_type }}{{ if eq . "instance" }}Instance{{ else if eq . "host" }}Host{{ else }}System{{ end }}{{ end }}{{ end }}
+
+{{/* Kapacitor's Slack colors: warning, danger, and good for the rest */}}
+{{ define "cube.slack.color" }}{{ with (index .Alerts 0).Labels.severity }}{{ if eq . "W" }}warning{{ else if or (eq . "E") (eq . "C") }}danger{{ else }}good{{ end }}{{ end }}{{ end }}
+
+{{ define "cube.email.html" }}{{ with index .Alerts 0 }}
+<table align="left" border="1" cellpadding="4" cellspacing="0" style="border-color:#f8f8f8">
+<tbody>
+<tr>
+<td colspan="2" style="background-color:#36518d; text-align:center; width:120px"><span style="color:#ffffff">Cube Notification</span></td>
+</tr>
+<tr>
+<td style="background-color:#cfddf5; text-align:left; width:120px">Level</td>
+<td style="background-color:#f0f4f6">{{ template "cube.alert_type" $ }}</td>
+</tr>
+<tr>
+<td style="background-color:#cfddf5; text-align:left; width:120px">Event ID</td>
+<td style="background-color:#f0f4f6">{{ .Labels.key }}</td>
+</tr>
+<tr>
+<td style="background-color:#cfddf5; text-align:left; width:120px">Severity</td>
+<td style="background-color:#f0f4f6">{{ template "cube.level" $ }}</td>
+</tr>
+<tr>
+<td style="background-color:#cfddf5; text-align:left; width:120px">Occurred Time</td>
+<td style="background-color:#f0f4f6">{{ .StartsAt }}</td>
+</tr>
+<tr>
+<td style="background-color:#cfddf5; text-align:left; width:120px">Message</td>
+<td style="background-color:#f0f4f6">{{ .Annotations.message }}</td>
+</tr>
+<tr>
+<td style="background-color:#cfddf5; text-align:left; width:100px">Metadata</td>
+<td style="background-color:#f0f4f6">{{ .Annotations.metadata }}</td>
+</tr>
+<tr>
+<td style="background-color:#cfddf5; text-align:left; width:100px">Reporter</td>
+<td style="background-color:#f0f4f6">{{ .Annotations.reporter }}</td>
+</tr>
+</tbody>
+</table>
+{{ end }}{{ end }}
