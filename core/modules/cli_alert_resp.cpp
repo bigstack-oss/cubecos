@@ -1107,9 +1107,9 @@ CLI_MODE_COMMAND("notifications", "configure", NotifySettingMain, NULL,
     "            slack: <url> <username> [<description>] [<workspace>] [<channel>]\n"
     "            exec: <shell | bin> <usb | local> <file>\n"
     "The file needs to be in either the usb or /var/response (local) for exec.\n"
-    "    delete: <sender | receiver | exec>\n"
+    "    delete: <sender | receiver>\n"
     "        sender: email\n"
-    "        receiver: <email | slack>\n"
+    "        receiver: <email | slack | exec>\n"
     "            email: <address>\n"
     "            slack: <url>\n"
     "            exec: <file>");
