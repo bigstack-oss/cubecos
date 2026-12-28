@@ -25,8 +25,10 @@ CEPH_VERSION:=-20.2.5-2.el9s
 GPGKEY_DNF += $(COREDIR)/ceph/RPM-GPG-KEY-CentOS-SIG-Storage 74129C0B173B071A3775951AD4A2E50BE451E5B5
 # nfs-ganesha stays on 5.9: its ceph FSAL links libcephfs.so.2 and librados.so.2,
 # and tentacle's libcephfs2/librados2 still provide exactly those sonames, as squid's
-# did, so the ganesha packages are untouched by the major bump.
-GANESHA_VERSION:=-5.9-1.el9s
+# did, so the ganesha packages are untouched by the major bump. -2 is the SIG's rebuild
+# with an xattr memory leak fixed. Since 2026-12-24 the SIG's repodata lists only -2, so
+# dnf no longer finds -1, although its file is still in the repo.
+GANESHA_VERSION:=-5.9-2.el9s
 ROOTFS_DNF_NOARCH_P1 += python3-rados$(CEPH_VERSION) python3-rbd$(CEPH_VERSION)
 # The daemons are named rather than taken through the `ceph` metapackage. From squid
 # on it also requires luarocks (for RGW Lua packages, unused here) and rocksdb, and
