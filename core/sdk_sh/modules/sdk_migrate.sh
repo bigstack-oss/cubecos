@@ -270,6 +270,39 @@ migrate_ironic_inspector_retire()
     touch $STATE_DIR/ironic_inspector_retired
 }
 
+# Kapacitor's public alert tunings, under config_alertmanager's names (#767): hex_config hands a
+# setting to the module its first word names, and the kapacitor module is gone. The alert
+# settings and triggers need nothing, since every boot translates their policies again under the
+# new names. These four are kept as an operator set them, in the tuning policy, so they are
+# renamed there and in /etc/settings.txt, which this boot translated before the commit that calls
+# this: config_alertmanager renders them from node_start, which reads the settings afterwards.
+# The unpublished kapacitor.alert.default.* were never read; they keep their "Ignoring" warning.
+migrate_alertmanager_tunings()
+{
+    if [ -f $STATE_DIR/alertmanager_tunings_migrated ] ; then
+        return 0
+    fi
+
+    local names='kapacitor[.]alert[.](check[.](enabled|eventid|interval)|extra[.]prefix)'
+    local policy
+    for policy in $POLICY_DIR/tuning/*.yml ; do
+        [ -f "$policy" ] || continue
+        # yq -i rewrites even a policy it changes nothing in, adding "tunings: []" where there is
+        # no list, so a policy without the four is left as it is
+        RE="^$names\$" yq -e '[.tunings[]? | select(.name | test(strenv(RE)))] | length == 0' "$policy" >/dev/null 2>&1 && continue
+        RE="^$names\$" yq -i '(.tunings[] | select(.name | test(strenv(RE))) | .name) |= sub("^kapacitor[.]alert[.]", "alertmanager.")' "$policy" || {
+            log_warning "migrate_alertmanager_tunings: cannot rewrite $policy; retried on the next commit"
+            return 0
+        }
+    done
+    sed -i -E "s/^${names}([[:space:]]*=)/alertmanager.\\1\\3/" $SETTINGS_TXT || {
+        log_warning "migrate_alertmanager_tunings: cannot rewrite $SETTINGS_TXT; retried on the next commit"
+        return 0
+    }
+
+    touch $STATE_DIR/alertmanager_tunings_migrated
+}
+
 migrate_barbican_db()
 {
     if [ -f $STATE_DIR/barbican_db_migrated ] ; then
