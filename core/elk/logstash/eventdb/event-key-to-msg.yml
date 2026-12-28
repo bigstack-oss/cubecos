@@ -49,6 +49,11 @@ RUG00002I: evacuating instances for rolling upgrade
 RUG00003W: rolling upgrade aborted, evacuation failures
 RUG00004I: rebooting node for rolling upgrade
 
+IAM01001I: legacy _member_ role holders were granted the member role
+
+ETH00003W: a network bond of the host has stopped carrying traffic
+ETH00004I: a network bond of the host is carrying traffic again
+
 PLC00001I: cube node policy is successfully applied
 PLC00002I: cube cluster policy is successfully applied
 

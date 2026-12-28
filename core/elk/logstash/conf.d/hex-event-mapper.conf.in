@@ -55,10 +55,13 @@ filter {
     }
   }
 
+  # A key the dictionary lacks keeps its key as its message, rather than the literal
+  # %{[event][message]} the lines below would interpolate (#1967).
   translate {
     field => "[event][key]"
     destination => "[event][message]"
     dictionary_path => "/etc/logstash/eventdb/event-key-to-msg.yml"
+    fallback => "%{[event][key]}"
   }
   grok {
     patterns_dir => ["/etc/logstash/patterns.txt"]
