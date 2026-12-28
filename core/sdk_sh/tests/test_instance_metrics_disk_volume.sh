@@ -11,8 +11,7 @@
 # disk.device.read.latency and disk.device.write.latency, cumulative nanoseconds. Flushes have
 # no ceilometer meter, so they are cube_instance_*.
 #
-# Self-contained: sources the module (functions only) with the state path redirected, and
-# stubs libvirt, date and the shipper.
+# Self-contained: sources the module (functions only) and stubs libvirt.
 #   Run: bash test_instance_metrics_disk_volume.sh   (exit 0 = pass)
 #
 set -u
@@ -20,18 +19,15 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC="$DIR/../modules/sdk_instance.sh"
 T=$(mktemp -d)
 
-sed "s#/run/cube_instance_metrics.state#$T/state#" "$SRC" > $T/sdk_instance.sh
-PROG=test source $T/sdk_instance.sh
+PROG=test source "$SRC"
 type instance_metrics_collect >/dev/null 2>&1 || { echo "FAIL: instance_metrics_collect not loaded"; exit 1; }
 
 pass=0 fail=0
 chk() { if [ "$2" = "$3" ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL: $1: got [$2] want [$3]"; fi; }
 
 virsh() { :; }
-date() { echo 1000 ; }
 MakeTemp() { mktemp -p "$T" ; }
 RemoveTempFiles() { :; }
-_instance_metrics_ship() { cp "$1" "$T/lp" ; }
 _instance_l3_collect() { :; }
 
 U1=11111111-1111-1111-1111-111111111111
@@ -139,8 +135,6 @@ chk "4 write latency"        "$(val ceilometer_disk_device_write_latency $U1 sdb
 chk "4 flush requests"       "$(val cube_instance_disk_flush_requests $U1 sdb)"    "40"
 chk "4 flush time"           "$(val cube_instance_disk_flush_time $U1 sdb)"        "900000000"
 chk "4 counters typed"       "$(grep -c '^# TYPE \(ceilometer_disk_device_\(read\|write\)_latency\|cube_instance_disk_flush_\(requests\|time\)\) counter$' $PROM)" "4"
-# 5. the influx half is untouched: no volume tag on the UI's rate measurements
-chk "5 influx unchanged"     "$(grep -c volume $T/lp)" "0"
 
 rm -rf "$T"
 echo "pass=$pass fail=$fail"

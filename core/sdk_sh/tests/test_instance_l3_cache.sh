@@ -4,8 +4,8 @@
 # (../modules/sdk_instance.sh): resctrl mon group per running qemu, pruning, the summed
 # llc_occupancy as ceilometer_cpu_l3_cache, and silence on a CPU without CMT.
 #
-# Self-contained: fake /proc, /sys/fs/resctrl and /run/libvirt/qemu trees; libvirt, the
-# mount and the shipper are stubbed.
+# Self-contained: fake /proc, /sys/fs/resctrl and /run/libvirt/qemu trees; libvirt and the
+# mount are stubbed.
 #   Run: bash test_instance_l3_cache.sh   (exit 0 = pass)
 #
 set -u
@@ -13,8 +13,7 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC="$DIR/../modules/sdk_instance.sh"
 T=$(mktemp -d)
 
-sed "s#/run/cube_instance_metrics.state#$T/state#" "$SRC" > $T/sdk_instance.sh
-PROG=test source $T/sdk_instance.sh
+PROG=test source "$SRC"
 type _instance_l3_collect >/dev/null 2>&1 || { echo "FAIL: _instance_l3_collect not loaded"; rm -rf "$T"; exit 1; }
 
 pass=0 fail=0
@@ -29,10 +28,8 @@ mounts() { cat $T/mounts 2>/dev/null || echo 0; }
 _instance_l3_mount() { echo $(( $(mounts) + 1 )) > $T/mounts; mkdir -p $T/resctrl/info/L3_MON $T/resctrl/mon_groups
                        printf 'llc_occupancy\nmbm_total_bytes\n' > $T/resctrl/info/L3_MON/mon_features; }
 virsh() { :; }
-date() { echo 1000 ; }
 MakeTemp() { mktemp -p "$T" ; }
 RemoveTempFiles() { :; }
-_instance_metrics_ship() { :; }
 
 U1=11111111-1111-1111-1111-111111111111
 U2=22222222-2222-2222-2222-222222222222

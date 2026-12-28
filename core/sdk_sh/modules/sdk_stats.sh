@@ -21,9 +21,10 @@ stats_safe_echo()
 
 # Prunes per-VM series whose instance has stopped reporting. The per-VM measurements moved
 # from the monasca database to telegraf.def when monasca was removed (issue #672), and
-# `hex_sdk instance_metrics_collect` is what writes them now -- including
-# vm.host_alive_status, which exists precisely so this function has a liveness signal to key
-# on rather than having to know which of the per-VM measurements is the reliable one.
+# `hex_sdk instance_metrics_collect` wrote them until #767 removed Kapacitor, their way into
+# InfluxDB -- including vm.host_alive_status, which existed precisely so this function has a
+# liveness signal to key on rather than having to know which of the per-VM measurements is
+# the reliable one. Nothing writes them now, so each series goes once it is older than $1.
 #
 # `drop series where resource_id = ...` is database-wide: it spans every measurement and
 # every retention policy in the database, so moving these series out of a database monasca

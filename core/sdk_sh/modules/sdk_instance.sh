@@ -99,17 +99,18 @@ _instance_l3_collect()
 # the cost of two more services, another bus consumer and a second agent on every compute
 # node -- for twelve series that can be read out of libvirt directly.
 #
-# Four consumers, and they are why the shape is what it is:
+# Three consumers, and they are why the shape is what it is:
 #
-#   Watcher    ceilometer_cpu and ceilometer_memory_usage, through its prometheus
-#              datasource, for the workload_balance strategy; ceilometer_cpu_l3_cache
-#              (bytes, from _instance_l3_collect) for noisy_neighbor.
-#   Grafana    the Instance and Top Instances dashboards, both of which were monasca's.
-#   Kapacitor  the two per-project VM alert templates, which are fed the influx line
-#              protocol instance_metrics_publish derives from the same read.
-#   CubeCMP    the auto-scaling group rules (cpu, memory, inbound packets) and the usage
-#              graphs of an instance, which read that same influx half under the names they
-#              used to read out of the monasca database.
+#   Watcher       ceilometer_cpu and ceilometer_memory_usage, through its prometheus
+#                 datasource, for the workload_balance strategy; ceilometer_cpu_l3_cache
+#                 (bytes, from _instance_l3_collect) for noisy_neighbor.
+#   Grafana       the Instance and Top Instances dashboards, both of which were monasca's.
+#   Alertmanager  the VM CPU and memory alerts, Prometheus rules in cube-alerts.yml.
+#
+# Until #767 the same read also produced an influx half under monasca's measurement names
+# (vm.cpu.utilization_norm_perc, vm.mem.free_perc, vm.io.*, vm.net.*), posted to Kapacitor's
+# write proxy on :9092 for the per-project VM alert templates and CubeCMP. It went with
+# Kapacitor, which was its only way into InfluxDB.
 #
 # The names are Watcher's, not ours, and the two it reads are not negotiable. Its prometheus
 # datasource hardcodes instance_cpu_usage -> ceilometer_cpu and instance_ram_usage ->
@@ -148,8 +149,8 @@ _instance_l3_collect()
 #
 # The last two are outside the ceilometer family because ceilometer has no meter for
 # either: its `memory` is the flavor's RAM, not what the guest ended up seeing. They exist
-# because the human-facing consumers -- the Grafana gauge and the Kapacitor threshold --
-# are defined against monasca's vm.mem.free_perc, and that is `usable / available * 100`.
+# because the human-facing consumers -- the Grafana gauge and the VM memory alert -- are
+# defined against monasca's vm.mem.free_perc, and that is `usable / available * 100`.
 # Measured on the accept-3cc Cirros guest: available 112676 KiB, unused 83116, usable
 # 93064, so monasca reported 17.4% used where the ceilometer definition gives 26.2%.
 # Publishing one number and calling it both would either move every VM memory alert
@@ -168,54 +169,12 @@ _instance_l3_collect()
 # matters on a compute node, which holds no OpenStack credentials and should not need any to
 # report on the domains it is running.
 #
-# The influx half, posted to the Kapacitor write proxy on :9092 rather than to InfluxDB on
-# :8086. That is the only ingress that replicates -- kapacitor relays what it proxies out to
-# its peers, and it is also what feeds the stream tasks, so a point written straight to
-# InfluxDB would reach neither the other control nodes nor the alert that is the whole
-# reason for writing it. Same endpoint and same shape logstash's persisters use.
-#
-# A failure here is not a failure of the collection: the textfile is already on disk and
-# Prometheus will scrape it regardless, so this returns non-zero and the caller carries on.
-#
-# But it must not be invisible. This half failed on every run for five days on cube36 and
-# nothing said so, because Watcher and the Grafana instance dashboards read the textfile
-# half and looked fine (#1596). So the first failure is logged, once, and so is the
-# recovery; the runs in between only count, since the cron fires every minute.
-_instance_metrics_ship()
-{
-    local lp=$1
-    local target="http://$(shared_id):9092"
-    local failed=/run/cube_instance_metrics.ship_failures
-    local rc n
-
-    [ -s "$lp" ] || return 0
-
-    $CURL -sf -X POST --data-binary @"$lp" \
-        "$target/write?db=telegraf&rp=def&precision=s" >/dev/null 2>&1
-    rc=$?
-
-    if [ $rc -eq 0 ] ; then
-        if [ -e $failed ] ; then
-            log_info "instance_metrics_collect: shipping to $target recovered after $(cat $failed) failed runs"
-            rm -f $failed
-        fi
-        return 0
-    fi
-
-    n=$(( $(cat $failed 2>/dev/null || echo 0) + 1 ))
-    echo $n > $failed
-    [ $n -eq 1 ] && log_error "instance_metrics_collect: cannot ship to $target (curl rc $rc); the textfile half is unaffected, logging again only on recovery"
-    return $rc
-}
-
 # Usage: $PROG instance_metrics_collect [textfile_dir]
 instance_metrics_collect()
 {
     local dir=${1:-/var/lib/node_exporter/textfile}
     local out=$dir/cube_instance_metrics.prom
-    local state=/run/cube_instance_metrics.state
-    local now=$(date +%s)
-    local lp l3
+    local l3
 
     # Runs wherever node_exporter does, which is every role. A node with no hypervisor has
     # no virsh and produces nothing rather than an error -- the series simply do not exist
@@ -223,13 +182,9 @@ instance_metrics_collect()
     command -v virsh >/dev/null 2>&1 || return 0
     mkdir -p "$dir" || return 1
 
-    # One libvirt read, two outputs: the awk writes the textfile to OUT and the influx line
-    # protocol to stdout. Splitting this into two functions would mean walking every domain
-    # twice for the same numbers.
-    lp=$(MakeTemp)
     l3=$(MakeTemp)
     _instance_l3_collect > "$l3"
-    _instance_metrics_dump | awk -v OUT="$out.tmp" -v STATE="$state" -v NOW="$now" -v L3="$l3" '
+    _instance_metrics_dump | awk -v OUT="$out.tmp" -v L3="$l3" '
 function esc(v) {
     gsub(/\\/, "\\\\", v)
     gsub(/"/, "\\\"", v)
@@ -282,31 +237,13 @@ function emit(metric, extra, value) {
     printf "%s{resource=\"%s\",project=\"%s\",project_name=\"%s\",name=\"%s\"%s} %s\n",
            metric, esc(uuid), esc(project), esc(project_name), esc(name), extra, value > OUT
 }
-# Tag values in influx line protocol escape comma, equals and space, and nothing else --
-# a backslash is literal there, so unlike the Prometheus label above it is left alone. The
-# four-backslash replacements are awk gsub syntax: two produce one literal backslash in the
-# output, so the pair before the delimiter is what emits a single escaping backslash.
-function lpesc(v) {
-    gsub(/,/, "\\,", v)
-    gsub(/=/, "\\=", v)
-    gsub(/ /, "\\ ", v)
-    return v
-}
-# Per-second rate of a libvirt counter, from the previous run of this function. Empty
-# unless there are two samples and a positive interval -- a VM that booted since the last
-# run publishes its first rate one run later, which is what monasca did too. A counter
-# below its previous value means the domain was recreated, so the delta is meaningless.
-function rate(key, cur) {
-    if (cur == "" || dt <= 0 || !(key in prevv) || cur + 0 < prevv[key]) return ""
-    return (cur - prevv[key]) / dt
-}
 function reset() {
     uuid = ""; domname = ""; name = ""; project = ""; project_name = ""; vcpus = ""
     in_meta = 0 ; in_disk = 0
     delete st
     delete vol
 }
-function flush(   i, cnt, dev, extra, avail, unused, usable, tags, dtags, pct, r, vt) {
+function flush(   i, cnt, dev, extra, avail, unused, usable, vt) {
     if (uuid == "") return
     # A domain libvirt is running but nova did not create. Nothing in CubeCOS makes one,
     # but the label still has to be defined rather than left holding the previous domain.
@@ -373,77 +310,8 @@ function flush(   i, cnt, dev, extra, avail, unused, usable, tags, dtags, pct, r
         emit("ceilometer_network_outgoing_packets", extra, st["net." i ".tx.pkts"])
     }
 
-    # And the same read, as the two influx measurements the per-project Kapacitor VM alert
-    # templates stream from. Measurement names, tag names and the field name are exactly
-    # the ones monasca published, so re-sourcing those templates is a one-line dbrp change
-    # and every threshold an operator has tuned keeps meaning what it meant. Only the
-    # database moves.
-    tags = sprintf("resource_id=%s,tenant_id=%s,tenant_name=%s,vm_name=%s",
-                   lpesc(uuid), lpesc(project), lpesc(project_name), lpesc(name))
-
-    if (vt != "") {
-        r = rate("vcpu:" uuid, vt)
-        if (r != "" && vcpus + 0 > 0) {
-            pct = r / 1e9 * 100 / vcpus
-            if (pct > 100) pct = 100
-            printf "vm.cpu.utilization_norm_perc,%s value=%.6f %s\n", tags, pct, NOW
-        }
-        newst["vcpu:" uuid] = vt
-    }
-    # usable / available, the figure the monasca libvirt check publishes -- see the header.
-    if (avail + 0 > 0 && usable != "")
-        printf "vm.mem.free_perc,%s value=%.6f %s\n", tags, usable / avail * 100, NOW
-
-    # host_alive_status is what stats_inactive_vm_drop keys its pruning on: a resource_id
-    # that has stopped appearing is one whose series can go. Published for every running
-    # domain, which is the same statement monasca made with it.
-    printf "vm.host_alive_status,%s value=0 %s\n", tags, NOW
-
-    # The four per-second rates. Pre-divided, unlike their Prometheus counterparts, because
-    # InfluxQL has no rate operator worth using -- which is the reason monasca published them
-    # this way.
-    cnt = st["block.count"] + 0
-    for (i = 0; i < cnt; i++) {
-        dev = st["block." i ".name"]
-        if (dev == "") continue
-        dtags = tags sprintf(",device=%s", lpesc(dev))
-        r = rate("brd:" uuid ":" dev, st["block." i ".rd.bytes"])
-        if (r != "") printf "vm.io.read_bytes_sec,%s value=%.6f %s\n", dtags, r, NOW
-        r = rate("bwr:" uuid ":" dev, st["block." i ".wr.bytes"])
-        if (r != "") printf "vm.io.write_bytes_sec,%s value=%.6f %s\n", dtags, r, NOW
-        newst["brd:" uuid ":" dev] = st["block." i ".rd.bytes"]
-        newst["bwr:" uuid ":" dev] = st["block." i ".wr.bytes"]
-    }
-
-    cnt = st["net.count"] + 0
-    for (i = 0; i < cnt; i++) {
-        dev = st["net." i ".name"]
-        if (dev == "") continue
-        dtags = tags sprintf(",device=%s", lpesc(dev))
-        r = rate("nrx:" uuid ":" dev, st["net." i ".rx.bytes"])
-        if (r != "") printf "vm.net.in_bytes_sec,%s value=%.6f %s\n", dtags, r, NOW
-        r = rate("ntx:" uuid ":" dev, st["net." i ".tx.bytes"])
-        if (r != "") printf "vm.net.out_bytes_sec,%s value=%.6f %s\n", dtags, r, NOW
-        # The inbound packet rate is for CubeCMP: an auto-scaling group rule on inbound
-        # packets stores the measurement name, so the name has to be the one monasca used.
-        r = rate("nrxp:" uuid ":" dev, st["net." i ".rx.pkts"])
-        if (r != "") printf "vm.net.in_packets_sec,%s value=%.6f %s\n", dtags, r, NOW
-        newst["nrx:" uuid ":" dev] = st["net." i ".rx.bytes"]
-        newst["ntx:" uuid ":" dev] = st["net." i ".tx.bytes"]
-        newst["nrxp:" uuid ":" dev] = st["net." i ".rx.pkts"]
-    }
 }
 BEGIN {
-    # The previous sample of every counter that a consumer wants as a per-second rate. In
-    # /run rather than /var: a counter delta across a reboot is meaningless, so losing it
-    # there is correct, and the first run after boot simply publishes no rate.
-    while ((getline line < STATE) > 0) {
-        split(line, a, " ")
-        if (a[1] == "@") { prev_t = a[2] + 0 ; continue }
-        prevv[a[1]] = a[2] + 0
-    }
-    close(STATE)
-    dt = NOW - prev_t
     while ((getline line < L3) > 0) {
         split(line, a, " ")
         l3v[a[1]] = a[2]
@@ -514,19 +382,12 @@ in_disk && /<serial>/       { dserial = tagval($0, "serial") }
 in_disk && /<source / && dsrc == "" { dsrc = attrval($0, "name") attrval($0, "file") attrval($0, "dev") }
 in_disk && /<target /       { dtarget = attrval($0, "dev") }
 in_disk && /<\/disk>/       { if (dtarget != "") vol[dtarget] = volid(dserial, dsrc) ; in_disk = 0 }
-END {
-    printf "@ %s\n", NOW > STATE
-    for (k in newst)
-        printf "%s %s\n", k, newst[k] > STATE
-    close(STATE)
-}
-' > "$lp" || { rm -f "$out.tmp" ; RemoveTempFiles ; return 1 ; }
+' || { rm -f "$out.tmp" ; RemoveTempFiles ; return 1 ; }
 
     # node_exporter reads the whole directory on every scrape, so a half-written file is a
     # parse error that fails the entire textfile collector, not just these series. Rename
     # rather than write in place.
     mv -f "$out.tmp" "$out"
 
-    _instance_metrics_ship "$lp"
     RemoveTempFiles
 }
