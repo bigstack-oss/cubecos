@@ -463,7 +463,7 @@ NotifySettingMain(int argc, const char** argv)
     std::string action;
 
     if (CliMatchListHelper(argc, argv, 1, actions, &actionIndex, &action) != 0) {
-        CliPrint("action type <add|update|delete> is missing or invalid");
+        CliPrint("action type <add | update | delete> is missing or invalid");
         return CLI_INVALID_ARGS;
     }
 
@@ -480,7 +480,7 @@ NotifySettingMain(int argc, const char** argv)
     std::string role;
 
     if (CliMatchListHelper(argc, argv, 2, roles, &roleIndex, &role) != 0) {
-        CliPrint("role type <sender|receiver> is missing or invalid");
+        CliPrint("role type <sender | receiver> is missing or invalid");
         return CLI_INVALID_ARGS;
     }
 
@@ -558,12 +558,12 @@ NotifySettingMain(int argc, const char** argv)
             }
 
             if (CliMatchListHelper(argc, argv, 9, authOptions, &authIndex, &auth, LABEL_SENDER_EMAIL_AUTH) != 0) {
-                CliPrint("email sender auth <true|false> is missing or invalid");
+                CliPrint("email sender auth <true | false> is missing or invalid");
                 return CLI_INVALID_ARGS;
             }
 
             if (CliMatchListHelper(argc, argv, 10, tlsOptions, &tlsIndex, &tls, LABEL_SENDER_EMAIL_TLS) != 0) {
-                CliPrint("email sender tls <none|opportunistic|mandatory> is missing or invalid");
+                CliPrint("email sender tls <none | opportunistic | mandatory> is missing or invalid");
                 return CLI_INVALID_ARGS;
             }
 
@@ -973,7 +973,7 @@ NotifyTriggerMain(int argc, const char** argv)
     std::string action;
 
     if (CliMatchListHelper(argc, argv, 1, actions, &actionIndex, &action) != 0) {
-        CliPrint("action type <add|update|delete> is missing or invalid");
+        CliPrint("action type <add | update | delete> is missing or invalid");
         return CLI_INVALID_ARGS;
     }
 
@@ -1028,7 +1028,7 @@ NotifyTriggerMain(int argc, const char** argv)
         std::string enable;
 
         if (CliMatchListHelper(argc, argv, 3, enables, &enableIndex, &enable) != 0) {
-            CliPrint("<enable|disable> is missing or invalid");
+            CliPrint("<enable | disable> is missing or invalid");
             return CLI_INVALID_ARGS;
         }
 
@@ -1092,29 +1092,38 @@ CLI_MODE_COMMAND("notifications", "list", NotifyListMain, NULL,
 
 CLI_MODE_COMMAND("notifications", "configure", NotifySettingMain, NULL,
     "Configure notifications settings.",
-    "configure <add|update|delete>\n"
-    "    <add|update>: <sender|receiver>\n"
-    "        sender: email <host> <port> <username> <password> <from> <true|false> <none|opportunistic|mandatory>\n"
-    "            The last two are authentication and the TLS policy: none never upgrades\n"
-    "            to STARTTLS, opportunistic upgrades when the relay offers it and accepts\n"
-    "            any certificate, mandatory requires the upgrade and verifies the relay's\n"
-    "            certificate.\n"
-    "        receiver: <email|slack|exec>\n"
+    "configure <add | update | delete>\n"
+    "    <add | update>: <sender | receiver>\n"
+    "        sender: email <host> <port> <username> <password> <from>\n"
+    "                      <true | false> <none | opportunistic | mandatory>\n"
+    "            The last two are authentication and the TLS policy:\n"
+    "            none never upgrades to STARTTLS,\n"
+    "            opportunistic upgrades when the relay offers it\n"
+    "            and accepts any certificate,\n"
+    "            mandatory requires the upgrade\n"
+    "            and verifies the relay's certificate.\n"
+    "        receiver: <email | slack | exec>\n"
     "            email: <address> [<note>]\n"
     "            slack: <url> <username> [<description>] [<workspace>] [<channel>]\n"
-    "            exec: <shell|bin> <usb|local> <file>\n"
+    "            exec: <shell | bin> <usb | local> <file>\n"
     "The file needs to be in either the usb or /var/response (local) for exec.\n"
-    "    delete: <sender|receiver|exec>\n"
+    "    delete: <sender | receiver | exec>\n"
     "        sender: email\n"
-    "        receiver: <email|slack>\n"
+    "        receiver: <email | slack>\n"
     "            email: <address>\n"
     "            slack: <url>\n"
     "            exec: <file>");
 
 CLI_MODE_COMMAND("notifications", "set_trigger", NotifyTriggerMain, NULL,
     "Configure notifications triggers.",
-    "set_trigger <add|update|delete>\n"
-    "    <add|update>: <name>\n"
-    "        admin-notify: <enable|disable> [<email address 1, email address 2>] [<slack url 1, slack url 2>] [<exec shell 1, exec shell 2>] [<exec bin 1, exec bin 2>] [<description>]\n"
-    "        instance-notify: <enable|disable> [<email address 1, email address 2>] [<slack url 1, slack url 2>] [<exec shell 1, exec shell 2>] [<exec bin 1, exec bin 2>] [<description>]\n"
+    "set_trigger <add | update | delete>\n"
+    "    <add | update>: <name>\n"
+    "        admin-notify: <enable | disable>\n"
+    "            [<email address 1, email address 2>] [<slack url 1, slack url 2>]\n"
+    "            [<exec shell 1, exec shell 2>] [<exec bin 1, exec bin 2>]\n"
+    "            [<description>]\n"
+    "        instance-notify: <enable | disable>\n"
+    "            [<email address 1, email address 2>] [<slack url 1, slack url 2>]\n"
+    "            [<exec shell 1, exec shell 2>] [<exec bin 1, exec bin 2>]\n"
+    "            [<description>]\n"
     "    delete: <name>");
