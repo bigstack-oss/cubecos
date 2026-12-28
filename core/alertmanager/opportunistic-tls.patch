@@ -1,0 +1,259 @@
+diff --git a/config/notifiers.go b/config/notifiers.go
+index a905247..428e7ea 100644
+--- a/config/notifiers.go
++++ b/config/notifiers.go
+@@ -175,6 +175,7 @@ type EmailConfig struct {
+ 	HTML             string               `yaml:"html,omitempty" json:"html,omitempty"`
+ 	Text             string               `yaml:"text,omitempty" json:"text,omitempty"`
+ 	RequireTLS       *bool                `yaml:"require_tls,omitempty" json:"require_tls,omitempty"`
++	OpportunisticTLS *bool                `yaml:"opportunistic_tls,omitempty" json:"opportunistic_tls,omitempty"`
+ 	TLSConfig        *commoncfg.TLSConfig `yaml:"tls_config,omitempty" json:"tls_config,omitempty"`
+ 	// ForceImplicitTLS controls whether to use implicit TLS (direct TLS connection).
+ 	// true: force use of implicit TLS (direct TLS connection)
+diff --git a/notify/email/email.go b/notify/email/email.go
+index 6ffb99b..0055f0f 100644
+--- a/notify/email/email.go
++++ b/notify/email/email.go
+@@ -182,7 +182,11 @@ func (n *Email) Notify(ctx context.Context, as ...*types.Alert) (bool, error) {
+ 	}
+ 
+ 	// Global Config guarantees RequireTLS is not nil.
+-	if *n.conf.RequireTLS && !useImplicitTLS {
++	startTLS := *n.conf.RequireTLS
++	if !startTLS && n.conf.OpportunisticTLS != nil && *n.conf.OpportunisticTLS {
++		startTLS, _ = c.Extension("STARTTLS")
++	}
++	if startTLS && !useImplicitTLS {
+ 		if ok, _ := c.Extension("STARTTLS"); !ok {
+ 			return true, fmt.Errorf("'require_tls' is true (default) but %q does not advertise the STARTTLS extension", n.conf.Smarthost)
+ 		}
+@@ -391,6 +395,10 @@ func LoginAuth(username, password string) smtp.Auth {
+ }
+ 
+ func (a *loginAuth) Start(server *smtp.ServerInfo) (string, []byte, error) {
++	// As net/smtp's PlainAuth: send the password only over TLS or to localhost.
++	if !server.TLS && server.Name != "localhost" && server.Name != "127.0.0.1" && server.Name != "::1" {
++		return "", nil, errors.New("unencrypted connection")
++	}
+ 	return "LOGIN", []byte{}, nil
+ }
+ 
+diff --git a/notify/email/email_test.go b/notify/email/email_test.go
+index 9e7d8f3..5330f7a 100644
+--- a/notify/email/email_test.go
++++ b/notify/email/email_test.go
+@@ -30,14 +30,23 @@ package email
+ 
+ import (
+ 	"context"
++	"crypto/ecdsa"
++	"crypto/elliptic"
++	"crypto/rand"
++	"crypto/tls"
++	"crypto/x509"
++	"crypto/x509/pkix"
+ 	"fmt"
+ 	"io"
++	"math/big"
+ 	"net"
+ 	"net/http"
++	netsmtp "net/smtp"
+ 	"net/url"
+ 	"os"
+ 	"strconv"
+ 	"strings"
++	"sync"
+ 	"testing"
+ 	"time"
+ 
+@@ -1049,6 +1058,190 @@ func TestEmailImplicitTLS(t *testing.T) {
+ 	}
+ }
+ 
++// TestLoginAuthRefusesUnencrypted checks that LOGIN, like net/smtp's PlainAuth, sends the
++// password only over TLS or to localhost.
++func TestLoginAuthRefusesUnencrypted(t *testing.T) {
++	a := LoginAuth("user", "pass")
++	_, _, err := a.Start(&netsmtp.ServerInfo{Name: "smtp.example.com", Auth: []string{"LOGIN", "PLAIN"}})
++	require.EqualError(t, err, "unencrypted connection")
++	for _, server := range []*netsmtp.ServerInfo{
++		{Name: "smtp.example.com", TLS: true},
++		{Name: "localhost"},
++		{Name: "127.0.0.1"},
++		{Name: "::1"},
++	} {
++		mech, _, err := a.Start(server)
++		require.NoError(t, err, server.Name)
++		require.Equal(t, "LOGIN", mech)
++	}
++}
++
++// recordingBackend accepts every message and records whether it arrived over TLS.
++type recordingBackend struct {
++	mu        sync.Mutex
++	delivered []bool
++}
++
++func (b *recordingBackend) NewSession(c *smtp.Conn) (smtp.Session, error) {
++	return &recordingSession{conn: c, backend: b}, nil
++}
++
++func (b *recordingBackend) messages() []bool {
++	b.mu.Lock()
++	defer b.mu.Unlock()
++	return append([]bool(nil), b.delivered...)
++}
++
++type recordingSession struct {
++	conn    *smtp.Conn
++	backend *recordingBackend
++}
++
++func (*recordingSession) Mail(string, *smtp.MailOptions) error { return nil }
++
++func (*recordingSession) Rcpt(string, *smtp.RcptOptions) error { return nil }
++
++func (s *recordingSession) Data(r io.Reader) error {
++	if _, err := io.Copy(io.Discard, r); err != nil {
++		return err
++	}
++	_, isTLS := s.conn.TLSConnectionState()
++	s.backend.mu.Lock()
++	defer s.backend.mu.Unlock()
++	s.backend.delivered = append(s.backend.delivered, isTLS)
++	return nil
++}
++
++func (*recordingSession) Reset() {}
++
++func (*recordingSession) Logout() error { return nil }
++
++// selfSignedTLSConfig returns a server TLS configuration with a certificate no client trusts.
++func selfSignedTLSConfig(t *testing.T) *tls.Config {
++	t.Helper()
++
++	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
++	require.NoError(t, err)
++	tmpl := &x509.Certificate{
++		SerialNumber: big.NewInt(1),
++		Subject:      pkix.Name{CommonName: "localhost"},
++		NotBefore:    time.Now().Add(-time.Hour),
++		NotAfter:     time.Now().Add(time.Hour),
++		IPAddresses:  []net.IP{net.ParseIP("127.0.0.1")},
++		DNSNames:     []string{"localhost"},
++		KeyUsage:     x509.KeyUsageDigitalSignature,
++		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
++	}
++	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
++	require.NoError(t, err)
++	return &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}
++}
++
++// TestEmailOpportunisticTLS checks that opportunistic_tls upgrades the session when the server
++// offers STARTTLS, carries on in plain text when it does not, and leaves require_tls unchanged.
++func TestEmailOpportunisticTLS(t *testing.T) {
++	tests := []struct {
++		name          string
++		serverTLS     bool
++		requireTLS    bool
++		opportunistic *bool
++		skipVerify    bool
++		wantErr       string
++		wantTLS       bool
++	}{
++		{
++			name:          "opportunistic, STARTTLS advertised",
++			serverTLS:     true,
++			opportunistic: ptrTo(true),
++			skipVerify:    true,
++			wantTLS:       true,
++		},
++		{
++			name:          "opportunistic, STARTTLS not advertised",
++			opportunistic: ptrTo(true),
++			skipVerify:    true,
++		},
++		{
++			name:          "opportunistic, certificate not trusted",
++			serverTLS:     true,
++			opportunistic: ptrTo(true),
++			wantErr:       "send STARTTLS command",
++		},
++		{
++			name:      "require_tls false without opportunistic_tls stays plain",
++			serverTLS: true,
++		},
++		{
++			name:          "opportunistic_tls false stays plain",
++			serverTLS:     true,
++			opportunistic: ptrTo(false),
++		},
++		{
++			name:          "require_tls true, STARTTLS not advertised",
++			requireTLS:    true,
++			opportunistic: ptrTo(true),
++			skipVerify:    true,
++			wantErr:       "does not advertise the STARTTLS extension",
++		},
++		{
++			name:          "require_tls true ignores opportunistic_tls false",
++			serverTLS:     true,
++			requireTLS:    true,
++			opportunistic: ptrTo(false),
++			skipVerify:    true,
++			wantTLS:       true,
++		},
++	}
++
++	for _, tt := range tests {
++		t.Run(tt.name, func(t *testing.T) {
++			l, err := net.Listen("tcp", "127.0.0.1:0")
++			require.NoError(t, err)
++			backend := &recordingBackend{}
++			srv := smtp.NewServer(backend)
++			srv.Addr = l.Addr().String()
++			srv.Domain = "localhost"
++			srv.WriteTimeout = 10 * time.Second
++			srv.ReadTimeout = 10 * time.Second
++			if tt.serverTLS {
++				srv.TLSConfig = selfSignedTLSConfig(t)
++			}
++			done := make(chan struct{})
++			go func() {
++				_ = srv.Serve(l)
++				close(done)
++			}()
++			t.Cleanup(func() {
++				// Close, not Shutdown: a failed STARTTLS leaves Notify's connection open.
++				_ = srv.Close()
++				<-done
++			})
++
++			addr := l.Addr().(*net.TCPAddr)
++			cfg := &config.EmailConfig{
++				Smarthost:        config.HostPort{Host: addr.IP.String(), Port: strconv.Itoa(addr.Port)},
++				Hello:            "localhost",
++				From:             "alertmanager@system",
++				To:               "sre@company",
++				RequireTLS:       ptrTo(tt.requireTLS),
++				OpportunisticTLS: tt.opportunistic,
++				TLSConfig:        &commoncfg.TLSConfig{InsecureSkipVerify: tt.skipVerify},
++			}
++			tmpl, firingAlert, err := prepare(cfg)
++			require.NoError(t, err)
++
++			_, err = New(cfg, tmpl, promslog.NewNopLogger()).Notify(context.Background(), firingAlert)
++			if tt.wantErr != "" {
++				require.ErrorContains(t, err, tt.wantErr)
++				require.Empty(t, backend.messages())
++				return
++			}
++			require.NoError(t, err)
++			require.Equal(t, []bool{tt.wantTLS}, backend.messages())
++		})
++	}
++}
++
+ func ptrTo(b bool) *bool {
+ 	return &b
+ }
