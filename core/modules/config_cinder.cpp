@@ -1202,8 +1202,7 @@ WriteStorageUsageInput(void)
     }
 
     // A telegraf exec input, not a cron entry: every other periodic hex_sdk
-    // sampler on the node is one, and the delivery path (kafka -> logstash ->
-    // the kapacitor write proxy) is the one the alert templates already read.
+    // sampler on the node is one.
     // The timeout must outlast a full pass -- an exact scan of a large pool is
     // minutes, and a killed run writes a partial sample.
     fprintf(fout, "[[inputs.exec]]\n");

@@ -4,9 +4,8 @@
 # (../modules/sdk_network.sh): the OVS/OVN databases, RabbitMQ's epmd and prometheus endpoint,
 # the exporters prometheus scrapes, the stats pages of haproxy and haproxy-ha, pcsd, zookeeper and
 # kafka, lachesis's metrics, named's rndc and designate-mdns, which only the controls use, the ceph
-# dashboard, influxdb, the swift frontend, the kapacitor write proxy behind haproxy,
-# Alertmanager's API and cluster ports, cube-cos-api's mDNS, and Galera's replication and state
-# transfers.
+# dashboard, influxdb, the swift frontend, Alertmanager's API and cluster ports, cube-cos-api's
+# mDNS, and Galera's replication and state transfers.
 #
 # Each is used only from the cluster's own nodes, so SERVICE-INT drops it for every source but
 # the allowlist (lo, controller.ip, control.vip, the `cubectl node list` addresses) and the
@@ -73,7 +72,7 @@ RULES=('-p tcp --match multiport --dports 9273,9274 -j DROP'
        '-p tcp --dport 9090 -j DROP'
        '-p tcp --match multiport --dports 953,5354 -j DROP'
        '-p tcp --match multiport --dports 7442,7443 -j DROP'
-       '-p tcp --match multiport --dports 8086,8890,9092 -j DROP'
+       '-p tcp --match multiport --dports 8086,8890 -j DROP'
        '-p tcp --match multiport --dports 9093,9094 -j DROP'
        '-p udp --dport 9094 -j DROP'
        '-p udp --dport 5353 -j DROP'
@@ -96,7 +95,7 @@ done
 
 # 4. nothing opens these ports, and k3s (6443, 10250, its etcd on 2379/2380), DNS (53) and
 #    OpenSearch Dashboards (5601, on loopback) are not dropped
-for p in 9273 9274 6640 6641 6642 4369 15692 9117 9150 9283 9290 9587 9000 9100 2224 2181 9095 9090 953 5354 7442 7443 8086 8890 9092 9093 9094 5353 4444 4567 4568 ; do
+for p in 9273 9274 6640 6641 6642 4369 15692 9117 9150 9283 9290 9587 9000 9100 2224 2181 9095 9090 953 5354 7442 7443 8086 8890 9093 9094 5353 4444 4567 4568 ; do
     chk "4 no accept for $p"                 "$(grep -cE -- "--dports? ([0-9]+[,:])*$p\b.*-j ACCEPT" "$T/rules")" "0"
 done
 for p in 6443 10250 2379 2380 53 5601 ; do

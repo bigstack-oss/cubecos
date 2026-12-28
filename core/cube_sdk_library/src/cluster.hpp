@@ -80,7 +80,6 @@ GetSaltKey(
 // The callers of cube-cos-api's event ingest (#674), each with its own name and password.
 static const char INGEST_CALLER_HEX_SDK[] = "hex_sdk";
 static const char INGEST_CALLER_LOGSTASH[] = "logstash";
-static const char INGEST_CALLER_KAPACITOR[] = "kapacitor";
 // Alertmanager's webhooks: the threshold alerts' records and the exec responses (#767)
 static const char INGEST_CALLER_ALERTMANAGER[] = "alertmanager";
 

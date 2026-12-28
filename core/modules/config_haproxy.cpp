@@ -287,9 +287,8 @@ WriteLocalConfig(bool ha, const std::string& myip, const std::string& sharedId,
     // leaves :80 with no /api/ or /saml/ route and no default_backend. That form still parses
     // and haproxy still starts, so nothing reports it.
     //
-    // InfluxDB listens on 127.0.0.1 only, so every off-box client -- the kapacitor relay
-    // on a peer, the prometheus scrape, health_influxdb_check, the $INFLUX calls aimed at
-    // shared_id -- reaches it through here. The backend check is influxdb's own /ping,
+    // InfluxDB listens on 127.0.0.1 only, so every off-box client -- the prometheus scrape,
+    // health_influxdb_check, the $INFLUX calls aimed at shared_id -- reaches it through here. The backend check is influxdb's own /ping,
     // which answers 204, so a listener that is up while influxdb is down returns 503 and
     // health_influxdb_check still fails rather than passing on haproxy's liveness.
     fprintf(fout, "backend influxdb\n");
@@ -305,21 +304,6 @@ WriteLocalConfig(bool ha, const std::string& myip, const std::string& sharedId,
     fprintf(fout, "  mode http\n");
     fprintf(fout, "  option forwardfor\n");
     fprintf(fout, "  use_backend influxdb\n");
-    fprintf(fout, "  \n");
-
-    // Kapacitor listens on 127.0.0.1 only, the same way. Off-box clients: the logstash
-    // pipelines and instance_metrics_collect post to shared_id:9092, which on a single node is
-    // this address (in HA, haproxy-ha's VIP listener), and health_kapacitor_check probes each
-    // control here. Peers never post to it: the relay tasks write to each peer's influxdb.
-    fprintf(fout, "backend kapacitor\n");
-    fprintf(fout, "  option httpchk GET /kapacitor/v1/ping\n");
-    fprintf(fout, "  http-check expect status 204\n");
-    fprintf(fout, "  server localhost 127.0.0.1:9092 check\n");
-    fprintf(fout, "  \n");
-
-    fprintf(fout, "frontend kapacitor_mgmt\n");
-    fprintf(fout, "  bind %s:9092\n", myip.c_str());
-    fprintf(fout, "  use_backend kapacitor\n");
     fprintf(fout, "  \n");
 
     fclose(fout);
@@ -547,14 +531,14 @@ WriteConfig(bool ha, const std::string& ctrlVip,
     // InfluxDB on the VIP: reads only, and the deny is the point of the block.
     //
     // Reads are safe from any backend because every control node holds a full replica --
-    // kapacitor relays what it proxies on :9092 out to its peers, and the event inserts fan
-    // out to every control host -- so the `influx -host $(shared_id)` call sites left in
+    // kapacitor relayed what it proxied on :9092 out to its peers until it was removed
+    // (#767), and nothing has written since -- so the `influx -host $(shared_id)` call sites left in
     // sdk_stats and the $INFLUX wrapper keep working and keep their failover. Pointing them
     // at the local instance instead would make one node's dead influxdb look like a
     // cluster-wide fault in whatever each of them reports on.
     //
-    // A write through here would land on exactly one backend and never be replicated,
-    // because the replication lives in kapacitor on :9092, not in influxdb. That is what
+    // A write through here would land on exactly one backend and never be replicated:
+    // the replication lived in kapacitor on :9092, not in influxdb. That is what
     // broke ceph in 3.0.0-rc2 and got this whole exposure change reverted in PR #143: the
     // mgr influx module wrote to shared_id:8086, its points stayed on one node, and Grafana
     // -- which reads localhost -- had blank ceph panels everywhere else.
@@ -590,17 +574,6 @@ WriteConfig(bool ha, const std::string& ctrlVip,
     for (size_t n = 0 ; n < hosts.size() ; n++)
         fprintf(fout, "  server %s %s:8086 check inter 2000 rise 2 fall 5 on-marked-down shutdown-sessions\n",
                       hosts[n].c_str(), addrs[n].c_str());
-    fprintf(fout, "  \n");
-
-    // Kapacitor on the VIP: to the VIP holder's own kapacitor, which is where these writes
-    // landed while it bound the wildcard. One kapacitor sees the whole stream, so its alert
-    // tasks keep their windows; its relay tasks copy every point to each peer's influxdb.
-    fprintf(fout, "listen kapacitor\n");
-    fprintf(fout, "  bind %s:9092\n", ctrlVip.c_str());
-    fprintf(fout, "  option  httpchk GET /kapacitor/v1/ping\n");
-    fprintf(fout, "  http-check expect status 204\n");
-    fprintf(fout, "  option  tcplog\n");
-    fprintf(fout, "  server localhost 127.0.0.1:9092 check inter 2000 rise 2 fall 5\n");
     fprintf(fout, "  \n");
 
     fclose(fout);

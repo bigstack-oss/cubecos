@@ -175,7 +175,6 @@ hex_config_MODULES += config_keycloak.o
 hex_config_MODULES += config_grafana.o
 hex_config_MODULES += config_volume_meta.o
 hex_config_MODULES += config_influxdb.o
-hex_config_MODULES += config_kapacitor.o
 hex_config_MODULES += config_telegraf.o
 hex_config_MODULES += config_opensearch.o
 hex_config_MODULES += config_opensearch_dashboards.o

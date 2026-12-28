@@ -85,7 +85,6 @@ designate:x:139:
 masakari:x:992:
 logstash:x:994:
 telegraf:x:995:
-kapacitor:x:996:
 influxdb:x:997:
 etcd:x:999:
 kafka:x:1000:
