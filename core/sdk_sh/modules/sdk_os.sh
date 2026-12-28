@@ -3189,19 +3189,20 @@ os_mgr_port_create()
 }
 
 # Echo a reachable compute host if this node is the active controller (HA) or a
-# non-HA control node; fail otherwise.
+# non-HA control node; fail otherwise, and when no compute host answers: the probes
+# run from it, and one that cannot be reached would report every VM unreachable (#482).
 _os_mgr_ping_host()
 {
     is_control_node || return 1
     local active_host=$(pcs status 2>/dev/null | awk '/IPaddr2/{print $5}')
     [ -z "$active_host" -o "$active_host" = "$(hostname)" ] || return 1
 
-    local cmp r=
+    local cmp
     for cmp in $(cubectl node -r compute list -j | jq -r .[].hostname) ; do
-        r=$(echo $cmp | tr -d '\n')
-        ping -c 1 -w 1 $r >/dev/null 2>&1 && break
+        cmp=$(echo $cmp | tr -d '\n')
+        ping -c 1 -w 1 $cmp >/dev/null 2>&1 && { echo $cmp ; return 0 ; }
     done
-    echo $r
+    return 1
 }
 
 # Remove mgr ports on networks without VMs, and their host leftovers. Run every minute.
@@ -3239,6 +3240,18 @@ os_nova_instance_ping()
     local joined_tables="ports INNER JOIN ipallocations ON ports.id = ipallocations.port_id"
     local stats=$(mariadb -B -u root -D neutron -e "SELECT $cols FROM $joined_tables WHERE device_owner ='compute:nova'" | tail -n +2)
 
+    # The servers nova runs, once per pass (#482): ACTIVE with no task in progress, and the
+    # compute each is on. A probe point means "nova runs it"; everything else gets none.
+    # resp is -2 for a server whose compute does not answer ping (3 tries, as check_host_stats).
+    local -A vm_host=() host_down=()
+    local uuid h
+    while read -r uuid h ; do
+        [ -n "$uuid" ] && vm_host[$uuid]=$h
+    done < <(mariadb -B -N -u root -D nova -e "SELECT uuid, host FROM instances WHERE deleted = 0 AND vm_state = 'active' AND task_state IS NULL AND host IS NOT NULL")
+    for h in $(printf '%s\n' "${vm_host[@]}" | sort -u) ; do
+        ping -c 1 -w 1 $h >/dev/null 2>&1 || ping -c 1 -w 1 $h >/dev/null 2>&1 || ping -c 1 -w 1 $h >/dev/null 2>&1 || host_down[$h]=1
+    done
+
     os_mgr_port_reap $r
 
     for n in $(echo "$stats" | awk '{print $2}' | sort | uniq) ; do
@@ -3256,13 +3269,31 @@ os_nova_instance_ping()
             done
         fi
 
+        # no namespace to probe from: nothing is known about these VMs
+        if [ -n "$netns_exec" ] && ! ssh $r test -e /var/run/netns/mgr-$(echo $n | cut -c 1-8) ; then
+            continue
+        fi
+
         for ip in $(echo "$stats" | grep $n | awk '{print $4}') ; do
             local dev_id=$(echo "$stats" | grep "$n.*$ip\s" | awk '{print $3}')
-            local resp_time=
-            if [ "$proto" == "icmp" ] ; then
-                resp_time=$(ssh $r $netns_exec ping -c 1 -w 1 $ip 2>/dev/null | tail -1 | awk '{print $4}' | cut -d '/' -f 2)
+            local resp_time= out
+            # only what nova runs: a deleted, stopped, migrating or rebooting VM is not down
+            [ -n "${vm_host[$dev_id]:-}" ] || continue
+            if [ -n "${host_down[${vm_host[$dev_id]}]:-}" ] ; then
+                # its compute does not answer: OVN keeps its ports up and answers ARP for it
+                resp_time=-2
             else
-                resp_time=$(ssh $r $netns_exec arping -c 1 -w 1 $ip 2>/dev/null | grep -i "reply from" | awk '{print $6}' | sed 's/[^0-9.]*//g')
+                # -c 1 -w 3: one probe a second until a reply, for up to 3 seconds. An ssh that
+                # fails (255) is a probe that did not run, not a VM that did not answer.
+                if [ "$proto" == "icmp" ] ; then
+                    out=$(ssh $r $netns_exec ping -c 1 -w 3 $ip 2>/dev/null)
+                    [ $? -eq 255 ] && continue
+                    resp_time=$(echo "$out" | tail -1 | awk '{print $4}' | cut -d '/' -f 2)
+                else
+                    out=$(ssh $r $netns_exec arping -c 1 -w 3 $ip 2>/dev/null)
+                    [ $? -eq 255 ] && continue
+                    resp_time=$(echo "$out" | grep -i -m 1 "reply from" | awk '{print $6}' | sed 's/[^0-9.]*//g')
+                fi
             fi
             if [ -z "$resp_time" ] ; then
                 resp_time=-1
