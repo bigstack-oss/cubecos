@@ -3296,6 +3296,9 @@ os_nova_instance_ping()
                 fi
             fi
             if [ -z "$resp_time" ] ; then
+                # deleted, stopped or busy since the pass read nova: telegraf serves a point for
+                # 35 minutes, so a -1 for it would raise NET00004W for a VM that is not down
+                [ -n "$(mariadb -B -N -u root -D nova -e "SELECT 1 FROM instances WHERE uuid = '$dev_id' AND deleted = 0 AND vm_state = 'active' AND task_state IS NULL")" ] || continue
                 resp_time=-1
             fi
             if [ "$FORMAT" == "line" ] ; then

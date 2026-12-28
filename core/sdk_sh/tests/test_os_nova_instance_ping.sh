@@ -39,11 +39,17 @@ cubectl() { echo "$COMPUTES"; }
 DOWN=" "
 ping() { local h=${@: -1}; case "$DOWN" in *" $h "*) return 1 ;; esac; return 0; }
 
-# neutron: port network_id device_id ip project; nova: uuid host
+# neutron: port network_id device_id ip project; nova: uuid host. NOVA_NOW, when set, is
+# what nova holds once a probe has had no reply (the VM may have gone since the pass began)
 NEUTRON_PORTS=
 NOVA_ACTIVE=
+unset NOVA_NOW
 mariadb() {
-    case "$*" in
+    local a="$*" u
+    case "$a" in
+        *"-D nova"*"uuid = '"*)
+            u=${a#*uuid = \'} ; u=${u%%\'*}
+            printf '%s\n' "${NOVA_NOW-$NOVA_ACTIVE}" | grep -q "^$u"$'\t' && echo 1 ;;
         *"-D neutron"*"FROM ports"*) printf 'id\tnetwork_id\tdevice_id\tip_address\tproject_id\n%s\n' "$NEUTRON_PORTS" ;;
         *"-D neutron"*"FROM networks"*) printf 'name\nprivate\n' ;;
         *"-D neutron"*"FROM subnets"*) printf 'cidr\n10.0.0.0/24\n' ;;
@@ -87,6 +93,14 @@ ck "$(point vm3)" 0.812 "on the other compute: its time"
 ck "$(point vm4)" "" "not ACTIVE: no point"
 ck "$(point vm5)" "" "ssh failed: no point"
 ck "$(echo "$OUT" | grep -c '^vm.health,host=cc1,proto=arping,id=vm1,ip=10.0.0.5 resp=')" 1 "line format unchanged"
+
+# ---- 1b. deleted or stopped after the pass read nova: no point, not a -1 that telegraf
+# would serve for 35 minutes ----
+NOVA_NOW=$(printf 'vm1\tcmp1\nvm3\tcmp2\nvm5\tcmp1')
+OUT=$(os_nova_instance_ping arping 2>/dev/null)
+ck "$(point vm2)" "" "gone since the pass began: no point"
+ck "$(point vm1)" 0.812 "still running: its time"
+unset NOVA_NOW
 
 # ---- 2. a compute that does not answer ping: its VMs -2, whatever ARP says ----
 DOWN=" cmp2 " REPLY=" 10.0.0.5 10.0.0.7 " SSH_FAIL=" "
