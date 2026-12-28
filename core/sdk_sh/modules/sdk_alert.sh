@@ -10,14 +10,21 @@ ALERT_RESP_EXEC_RUNNER_NAMESPACE="resp-runner"
 RESERVED_TRIGGER_ADMIN="admin-notify"
 RESERVED_TRIGGER_INSTANCE="instance-notify"
 
+# The level a VM rule of cube-alerts.yml fires at: the first "used > N" of its expression.
+_alert_vm_threshold()
+{
+    yq ".groups[].rules[] | select(.alert == \"$1\") | .expr" $ALERT_RULES 2>/dev/null \
+        | grep -oE 'used > [0-9]+' | head -n 1 | awk '{print $3}'
+}
+
 alert_vm_event_list()
 {
-    local cpu_crit=$(cat /etc/kapacitor/templates/tpl_alert_vm_cpu.tick | grep "crit(lambda" | awk -F' |)' '{print $9}')
-    local cpu_warn=$(cat /etc/kapacitor/templates/tpl_alert_vm_cpu.tick | grep "warn(lambda" | awk -F' |)' '{print $14}')
-    local mem_crit=$(cat /etc/kapacitor/templates/tpl_alert_vm_mem.tick | grep "crit(lambda" | awk -F' |)' '{print $9}')
-    local mem_warn=$(cat /etc/kapacitor/templates/tpl_alert_vm_mem.tick | grep "warn(lambda" | awk -F' |)' '{print $14}')
-    local disk_crit=$(cat /etc/kapacitor/templates/tpl_alert_vm_disk.tick | grep "crit(lambda" | awk -F' |)' '{print $9}')
-    local disk_warn=$(cat /etc/kapacitor/templates/tpl_alert_vm_disk.tick | grep "warn(lambda" | awk -F' |)' '{print $14}')
+    local cpu_crit=$(_alert_vm_threshold CPU00006C)
+    local cpu_warn=$(_alert_vm_threshold CPU00005W)
+    local mem_crit=$(_alert_vm_threshold MEM00006C)
+    local mem_warn=$(_alert_vm_threshold MEM00005W)
+    local disk_crit=$(_alert_vm_threshold DSK00006C)
+    local disk_warn=$(_alert_vm_threshold DSK00005W)
 
     if [ -n "$VERBOSE" ] ; then
         echo "CPU00006C (VM cpu usage exceeds $cpu_crit%)"
@@ -74,7 +81,7 @@ alert_jail_run()
 
     local job_dir=$(MakeTempDir)
     if [ "$type" == "shell" ] ; then
-        cat "/etc/kapacitor/exec_job_templates/exec_shell_job.yaml.in" \
+        cat "$ALERT_SHARE_DIR/exec_job_templates/exec_shell_job.yaml.in" \
             | yq -o=json "." \
             | jq -c --arg exec_name "exec-shell-${valid_name}" '.metadata.name = $exec_name' \
             | jq -c --arg exec_configmap "exec-${valid_name}.${type}" '.spec.template.spec.volumes[0].configMap.name = $exec_configmap' \
@@ -83,7 +90,7 @@ alert_jail_run()
             | yq -p=json -o=yaml "." > "$job_dir/job.yaml"
         _alert_run_job "exec-shell-$valid_name" "$job_dir/job.yaml"
     elif [ "$type" == "bin" ] ; then
-        cat "/etc/kapacitor/exec_job_templates/exec_bin_job.yaml.in" \
+        cat "$ALERT_SHARE_DIR/exec_job_templates/exec_bin_job.yaml.in" \
             | yq -o=json "." \
             | jq -c --arg exec_name "exec-bin-${valid_name}" '.metadata.name = $exec_name' \
             | jq -c --arg exec_configmap "exec-${valid_name}.${type}" '.spec.template.spec.volumes[0].configMap.name = $exec_configmap' \
@@ -114,99 +121,6 @@ alert_resp_runner()
     local type="${2:-shell}"
 
     alert_jail_run "$name" "$type" "$alert_data"
-}
-
-# Usage: $PROG alert_disable_project_by_id $project_id
-alert_disable_project_by_id()
-{
-    local tenant_id=$1
-    $KP_BIN delete tasks *_$tenant_id
-}
-
-# Usage: $PROG alert_enable_project_by_id $project_id
-alert_enable_project_by_id()
-{
-    local tenant_id=$1
-    local VARS=/tmp/proj_vars.json
-
-    echo "{ \"where_filter\": {\"type\": \"lambda\", \"value\": \"\\\"tenant_id\\\" == '$tenant_id'\"} }" > $VARS
-
-    $KP_BIN define-template tpl_alert_vm_cpu -tick /etc/kapacitor/templates/tpl_alert_vm_cpu.tick
-    $KP_BIN define alert_vm_cpu_$tenant_id -template tpl_alert_vm_cpu -vars $VARS
-    $KP_BIN enable alert_vm_cpu_$tenant_id
-    $KP_BIN define-template tpl_alert_vm_mem -tick /etc/kapacitor/templates/tpl_alert_vm_mem.tick
-    $KP_BIN define alert_vm_mem_$tenant_id -template tpl_alert_vm_mem -vars $VARS
-    $KP_BIN enable alert_vm_mem_$tenant_id
-    $KP_BIN define-template tpl_alert_vm_disk -tick /etc/kapacitor/templates/tpl_alert_vm_disk.tick
-    $KP_BIN define alert_vm_disk_$tenant_id -template tpl_alert_vm_disk -vars $VARS
-    $KP_BIN enable alert_vm_disk_$tenant_id
-}
-
-# Usage: $PROG alert_disable_project_by_name $project_name
-alert_disable_project_by_name()
-{
-    local tenant=$1
-    local tenant_id=$($HEX_SDK os_get_project_id_by_name $tenant)
-    alert_disable_project_by_id $tenant_id
-}
-
-# Usage: $PROG alert_enable_project_by_name $project_name
-alert_enable_project_by_name()
-{
-    local tenant=$1
-    local tenant_id=$($HEX_SDK os_get_project_id_by_name $tenant)
-    alert_enable_project_by_id $tenant_id
-}
-
-alert_sync_tenant()
-{
-    if [ ! -f /run/cube_commit_done  ] ; then
-        return 0
-    fi
-
-    local enabled_tenant_list=$($KP_BIN list tasks | grep vm_cpu | awk '{print $1}' | awk -F'_' '{print $4}' | tr '\n' ',')
-
-    readarray tid_array <<<"$(openstack project list -c ID -f value)"
-    declare -p tid_array > /dev/null
-    for tid in "${tid_array[@]}" ; do
-        if $(echo $enabled_tenant_list | grep -q $tid) ; then
-            :
-        else
-            alert_enable_project_by_id $tid
-        fi
-    done
-}
-
-alert_cluster_sync_tenant()
-{
-    cmd -p $HEX_SDK alert_sync_tenant
-}
-
-alert_unsync_tenant()
-{
-    local enabled_tenant_list=$(openstack project list -c ID -f value | tr '\n' ',')
-
-    readarray tid_array <<<"$($KP_BIN list tasks | grep vm_cpu | awk '{print $1}' | awk -F'_' '{print $4}')"
-    declare -p tid_array > /dev/null
-    for tid in "${tid_array[@]}" ; do
-        if $(echo $enabled_tenant_list | grep -q $tid) ; then
-            :
-        else
-            alert_disable_project_by_id $tid
-        fi
-    done
-}
-
-alert_cluster_unsync_tenant()
-{
-    cmd -p $HEX_SDK alert_unsync_tenant
-}
-
-alert_extra_update()
-{
-    local msgPrefix=$1
-    cmd -p "echo \"msgPrefix: $msgPrefix\" > $ALERT_EXTRA"
-    cmd -c kapacitor define alert_events -tick /etc/kapacitor/tasks/alert_events.tick
 }
 
 # an empty auth predates the setting: authenticate whenever a username is set
@@ -270,60 +184,60 @@ alert_get_setting()
 
     # load the tunings into the env
     # title prefix
-    source hex_tuning $SETTINGS_TXT kapacitor.alert.setting.titlePrefix
+    source hex_tuning $SETTINGS_TXT alertmanager.setting.titlePrefix
     # sender email
-    source hex_tuning $SETTINGS_TXT kapacitor.alert.setting.sender.email.host
-    source hex_tuning $SETTINGS_TXT kapacitor.alert.setting.sender.email.port
-    source hex_tuning $SETTINGS_TXT kapacitor.alert.setting.sender.email.username
-    source hex_tuning $SETTINGS_TXT kapacitor.alert.setting.sender.email.password
-    source hex_tuning $SETTINGS_TXT kapacitor.alert.setting.sender.email.from
-    source hex_tuning $SETTINGS_TXT kapacitor.alert.setting.sender.email.auth
-    source hex_tuning $SETTINGS_TXT kapacitor.alert.setting.sender.email.tls
+    source hex_tuning $SETTINGS_TXT alertmanager.setting.sender.email.host
+    source hex_tuning $SETTINGS_TXT alertmanager.setting.sender.email.port
+    source hex_tuning $SETTINGS_TXT alertmanager.setting.sender.email.username
+    source hex_tuning $SETTINGS_TXT alertmanager.setting.sender.email.password
+    source hex_tuning $SETTINGS_TXT alertmanager.setting.sender.email.from
+    source hex_tuning $SETTINGS_TXT alertmanager.setting.sender.email.auth
+    source hex_tuning $SETTINGS_TXT alertmanager.setting.sender.email.tls
     # receiver email
-    local receiver_email_count_minus_one=$(($(grep -E "kapacitor.alert.setting.receiver.emails.[0-9]+.address" $SETTINGS_TXT | wc -l) - 1))
+    local receiver_email_count_minus_one=$(($(grep -E "alertmanager.setting.receiver.emails.[0-9]+.address" $SETTINGS_TXT | wc -l) - 1))
     for i in $(seq 0 "$receiver_email_count_minus_one") ; do
-        source hex_tuning $SETTINGS_TXT "kapacitor.alert.setting.receiver.emails.$i.address"
-        source hex_tuning $SETTINGS_TXT "kapacitor.alert.setting.receiver.emails.$i.note"
+        source hex_tuning $SETTINGS_TXT "alertmanager.setting.receiver.emails.$i.address"
+        source hex_tuning $SETTINGS_TXT "alertmanager.setting.receiver.emails.$i.note"
     done
     # receiver slack
-    local receiver_slack_count_minus_one=$(($(grep -E "kapacitor.alert.setting.receiver.slacks.[0-9]+.url" $SETTINGS_TXT | wc -l) - 1))
+    local receiver_slack_count_minus_one=$(($(grep -E "alertmanager.setting.receiver.slacks.[0-9]+.url" $SETTINGS_TXT | wc -l) - 1))
     for i in $(seq 0 "$receiver_slack_count_minus_one") ; do
-        source hex_tuning $SETTINGS_TXT "kapacitor.alert.setting.receiver.slacks.$i.url"
-        source hex_tuning $SETTINGS_TXT "kapacitor.alert.setting.receiver.slacks.$i.username"
-        source hex_tuning $SETTINGS_TXT "kapacitor.alert.setting.receiver.slacks.$i.description"
-        source hex_tuning $SETTINGS_TXT "kapacitor.alert.setting.receiver.slacks.$i.workspace"
-        source hex_tuning $SETTINGS_TXT "kapacitor.alert.setting.receiver.slacks.$i.channel"
+        source hex_tuning $SETTINGS_TXT "alertmanager.setting.receiver.slacks.$i.url"
+        source hex_tuning $SETTINGS_TXT "alertmanager.setting.receiver.slacks.$i.username"
+        source hex_tuning $SETTINGS_TXT "alertmanager.setting.receiver.slacks.$i.description"
+        source hex_tuning $SETTINGS_TXT "alertmanager.setting.receiver.slacks.$i.workspace"
+        source hex_tuning $SETTINGS_TXT "alertmanager.setting.receiver.slacks.$i.channel"
     done
     # receiver exec shell
-    local receiver_exec_shell_count_minus_one=$(($(grep -E "kapacitor.alert.setting.receiver.execs.shells.[0-9]+.name" $SETTINGS_TXT | wc -l) - 1))
+    local receiver_exec_shell_count_minus_one=$(($(grep -E "alertmanager.setting.receiver.execs.shells.[0-9]+.name" $SETTINGS_TXT | wc -l) - 1))
     for i in $(seq 0 "$receiver_exec_shell_count_minus_one") ; do
-        source hex_tuning $SETTINGS_TXT "kapacitor.alert.setting.receiver.execs.shells.$i.name"
+        source hex_tuning $SETTINGS_TXT "alertmanager.setting.receiver.execs.shells.$i.name"
     done
     # receiver exec bin
-    local receiver_exec_bin_count_minus_one=$(($(grep -E "kapacitor.alert.setting.receiver.execs.bins.[0-9]+.name" $SETTINGS_TXT | wc -l) - 1))
+    local receiver_exec_bin_count_minus_one=$(($(grep -E "alertmanager.setting.receiver.execs.bins.[0-9]+.name" $SETTINGS_TXT | wc -l) - 1))
     for i in $(seq 0 "$receiver_exec_bin_count_minus_one") ; do
-        source hex_tuning $SETTINGS_TXT "kapacitor.alert.setting.receiver.execs.bins.$i.name"
+        source hex_tuning $SETTINGS_TXT "alertmanager.setting.receiver.execs.bins.$i.name"
     done
 
     # format the JSON string
     # title prefix
-    local title_prefix=$T_kapacitor_alert_setting_titlePrefix
+    local title_prefix=$T_alertmanager_setting_titlePrefix
     # sender email
     local se=$(jq -c -n \
-        --arg host "$T_kapacitor_alert_setting_sender_email_host" \
-        --arg port "$T_kapacitor_alert_setting_sender_email_port" \
-        --arg username "$T_kapacitor_alert_setting_sender_email_username" \
-        --arg password "$T_kapacitor_alert_setting_sender_email_password" \
-        --arg from "$T_kapacitor_alert_setting_sender_email_from" \
-        --argjson auth "$(alert_sender_email_auth "$T_kapacitor_alert_setting_sender_email_auth" "$T_kapacitor_alert_setting_sender_email_username")" \
-        --arg tls "$T_kapacitor_alert_setting_sender_email_tls" \
+        --arg host "$T_alertmanager_setting_sender_email_host" \
+        --arg port "$T_alertmanager_setting_sender_email_port" \
+        --arg username "$T_alertmanager_setting_sender_email_username" \
+        --arg password "$T_alertmanager_setting_sender_email_password" \
+        --arg from "$T_alertmanager_setting_sender_email_from" \
+        --argjson auth "$(alert_sender_email_auth "$T_alertmanager_setting_sender_email_auth" "$T_alertmanager_setting_sender_email_username")" \
+        --arg tls "$T_alertmanager_setting_sender_email_tls" \
         '{host: $host, port: $port, username: $username, password: $password, from: $from, auth: $auth, tls: $tls}')
     # receiver email
     local re_count=0
     local re="["
     for i in $(seq 0 "$receiver_email_count_minus_one") ; do
-        local address_key="T_kapacitor_alert_setting_receiver_emails_${i}_address"
-        local note_key="T_kapacitor_alert_setting_receiver_emails_${i}_note"
+        local address_key="T_alertmanager_setting_receiver_emails_${i}_address"
+        local note_key="T_alertmanager_setting_receiver_emails_${i}_note"
 
         if [[ "${!address_key}" == "" ]] ; then
             continue
@@ -344,11 +258,11 @@ alert_get_setting()
     local rs_count=0
     local rs="["
     for i in $(seq 0 "$receiver_slack_count_minus_one") ; do
-        local url_key="T_kapacitor_alert_setting_receiver_slacks_${i}_url"
-        local username_key="T_kapacitor_alert_setting_receiver_slacks_${i}_username"
-        local description_key="T_kapacitor_alert_setting_receiver_slacks_${i}_description"
-        local workspace_key="T_kapacitor_alert_setting_receiver_slacks_${i}_workspace"
-        local channel_key="T_kapacitor_alert_setting_receiver_slacks_${i}_channel"
+        local url_key="T_alertmanager_setting_receiver_slacks_${i}_url"
+        local username_key="T_alertmanager_setting_receiver_slacks_${i}_username"
+        local description_key="T_alertmanager_setting_receiver_slacks_${i}_description"
+        local workspace_key="T_alertmanager_setting_receiver_slacks_${i}_workspace"
+        local channel_key="T_alertmanager_setting_receiver_slacks_${i}_channel"
 
         if [[ "${!url_key}" == "" ]] ; then
             continue
@@ -372,7 +286,7 @@ alert_get_setting()
     local res_count=0
     local res="["
     for i in $(seq 0 "$receiver_exec_shell_count_minus_one") ; do
-        local name_key="T_kapacitor_alert_setting_receiver_execs_shells_${i}_name"
+        local name_key="T_alertmanager_setting_receiver_execs_shells_${i}_name"
 
         if [[ "${!name_key}" == "" ]] ; then
             continue
@@ -392,7 +306,7 @@ alert_get_setting()
     local reb_count=0
     local reb="["
     for i in $(seq 0 "$receiver_exec_bin_count_minus_one") ; do
-        local name_key="T_kapacitor_alert_setting_receiver_execs_bins_${i}_name"
+        local name_key="T_alertmanager_setting_receiver_execs_bins_${i}_name"
 
         if [[ "${!name_key}" == "" ]] ; then
             continue
@@ -794,7 +708,7 @@ alert_get_event_list()
     #   }
     # ]
 
-    local event_list="/usr/share/cube/cos/kapacitor/event.yaml"
+    local event_list="$ALERT_SHARE_DIR/event.yaml"
     if [ ! -f "$event_list" ] ; then
         jq -c -n "[]"
         return 1
@@ -803,53 +717,49 @@ alert_get_event_list()
     yq -o=json "$event_list" | jq -c ".events"
 }
 
-ALERT_SMTP_LOG=/var/log/kapacitor/kapacitor.log
 ALERT_SMTP_STATE=/var/lib/cube/alert_smtp_delivery
 ALERT_SMTP_QUIET=1800
 ALERT_SMTP_HEX_LOG_EVENT=/usr/sbin/hex_log_event
+# the local Alertmanager's own metrics, and its log since the previous run
+ALERT_SMTP_METRICS_CMD="curl -sf -m 10 http://127.0.0.1:9093/metrics"
+ALERT_SMTP_LOG_CMD="journalctl -q -u prometheus-alertmanager --since=-10min -o cat"
 
-# cron entry point: kapacitor only logs smtp failures, so raise SRV00004E on the
-# first error and SRV00005I after ALERT_SMTP_QUIET seconds without one
+# cron entry point: Alertmanager counts the alert mails it could not send
+# (alertmanager_notifications_failed_total of the email integration) and logs why,
+# so raise SRV00004E when that count first grows and SRV00005I after
+# ALERT_SMTP_QUIET seconds without growth. Only the control that sent a mail
+# counts its failure, so each control checks its own.
 alert_smtp_delivery_check()
 {
-    local log=$ALERT_SMTP_LOG state=$ALERT_SMTP_STATE
-    local inode size offset prev last now lines count err
+    local state=$ALERT_SMTP_STATE
+    local metrics failed seen prev last now count err
 
-    [ -r "$log" ] || return 0
-    inode=$(ls -di "$log" | awk '{print $1}')
-    size=$(wc -c < "$log" | tr -d ' ')
+    metrics=$($ALERT_SMTP_METRICS_CMD 2>/dev/null) || return 0
+    failed=$(awk '/^alertmanager_notifications_failed_total\{/ && /integration="email"/ { s += $NF } END { printf "%d", s }' <<<"$metrics")
     now=$(date +%s)
 
     if [ ! -f "$state" ] ; then
-        # first run: start from the end of the log
+        # first run: start from the current count
         mkdir -p $(dirname $state) 2>/dev/null
-        printf "inode=%s\noffset=%s\nstate=ok\nlast=0\n" "$inode" "$size" > $state
+        printf "failed=%s\nstate=ok\nlast=0\n" "$failed" > $state
         return 0
     fi
 
-    offset=$(awk -F= '$1=="offset"{print $2}' $state)
+    seen=$(awk -F= '$1=="failed"{print $2}' $state)
     prev=$(awk -F= '$1=="state"{print $2}' $state)
     last=$(awk -F= '$1=="last"{print $2}' $state)
-    [ "$offset" -ge 0 ] 2>/dev/null || offset=0
-    [ "$last" -ge 0 ] 2>/dev/null || last=0
-
-    # rotated (new inode) or truncated: read from the top
-    if [ "$inode" != "$(awk -F= '$1=="inode"{print $2}' $state)" ] || [ "$size" -lt "$offset" ] ; then
-        offset=0
-    fi
-
-    lines=
-    if [ "$size" -gt "$offset" ] ; then
-        lines=$(tail -c +$(( offset + 1 )) "$log" 2>/dev/null | head -c $(( size - offset )) | grep 'service=smtp' | grep 'lvl=error')
-    fi
-    count=$(echo -n "$lines" | grep -c .)
+    # a garbled state: take the current count, and restart any quiet period
+    [ "$seen" -ge 0 ] 2>/dev/null || seen=$failed
+    [ "$last" -ge 0 ] 2>/dev/null || last=$now
+    # a restarted Alertmanager counts from 0 again
+    [ "$failed" -ge "$seen" ] || seen=0
+    count=$(( failed - seen ))
 
     if [ "$count" -gt 0 ] ; then
         last=$now
         if [ "$prev" != "failing" ] ; then
-            # err= becomes an influx tag: keep tag-safe characters only
-            err=$(echo "$lines" | tail -n 1 | sed -n 's/.* err="\([^"]*\)".*/\1/p')
-            [ -n "$err" ] || err=$(echo "$lines" | tail -n 1 | sed -n 's/.* msg="\([^"]*\)".*/\1/p')
+            # the last reason it logged; err= becomes a tag: keep tag-safe characters only
+            err=$($ALERT_SMTP_LOG_CMD 2>/dev/null | grep 'integration=email' | grep ' err=' | tail -n 1 | sed -n 's/.* err="\(.*\)"$/\1/p; t; s/.* err=\([^ ]*\).*/\1/p')
             err=$(echo -n "${err:-unknown}" | tr -c 'A-Za-z0-9._:@/-' '_' | tr -s '_' | cut -c 1-120)
             $ALERT_SMTP_HEX_LOG_EVENT -e SRV00004E "interface=system,host=$HOSTNAME,category=service,service=smtp,action=delivery_failed,errors=$count,error=$err"
             prev=failing
@@ -859,7 +769,7 @@ alert_smtp_delivery_check()
         prev=ok
     fi
 
-    printf "inode=%s\noffset=%s\nstate=%s\nlast=%s\n" "$inode" "$size" "${prev:-ok}" "$last" > $state
+    printf "failed=%s\nstate=%s\nlast=%s\n" "$failed" "${prev:-ok}" "$last" > $state
 }
 
 alert_get_trigger()
@@ -897,36 +807,36 @@ alert_get_trigger()
     # ]
 
     # load the tunings into the env
-    local trigger_count_minus_one=$(($(grep -E "kapacitor.alert.resp.[0-9]+.name" $SETTINGS_TXT | wc -l) - 1))
+    local trigger_count_minus_one=$(($(grep -E "alertmanager.resp.[0-9]+.name" $SETTINGS_TXT | wc -l) - 1))
     for i in $(seq 0 "$trigger_count_minus_one") ; do
-        source hex_tuning $SETTINGS_TXT "kapacitor.alert.resp.$i.name"
-        source hex_tuning $SETTINGS_TXT "kapacitor.alert.resp.$i.enabled"
-        source hex_tuning $SETTINGS_TXT "kapacitor.alert.resp.$i.topic"
-        source hex_tuning $SETTINGS_TXT "kapacitor.alert.resp.$i.match"
-        source hex_tuning $SETTINGS_TXT "kapacitor.alert.resp.$i.description"
+        source hex_tuning $SETTINGS_TXT "alertmanager.resp.$i.name"
+        source hex_tuning $SETTINGS_TXT "alertmanager.resp.$i.enabled"
+        source hex_tuning $SETTINGS_TXT "alertmanager.resp.$i.topic"
+        source hex_tuning $SETTINGS_TXT "alertmanager.resp.$i.match"
+        source hex_tuning $SETTINGS_TXT "alertmanager.resp.$i.description"
 
         # email
-        local email_count_minus_one=$(($(grep -E "kapacitor.alert.resp.$i.responses.emails.[0-9]+.address" $SETTINGS_TXT | wc -l) - 1))
+        local email_count_minus_one=$(($(grep -E "alertmanager.resp.$i.responses.emails.[0-9]+.address" $SETTINGS_TXT | wc -l) - 1))
         for j in $(seq 0 "$email_count_minus_one") ; do
-            source hex_tuning $SETTINGS_TXT "kapacitor.alert.resp.$i.responses.emails.$j.address"
+            source hex_tuning $SETTINGS_TXT "alertmanager.resp.$i.responses.emails.$j.address"
         done
 
         # slack
-        local slack_count_minus_one=$(($(grep -E "kapacitor.alert.resp.$i.responses.slacks.[0-9]+.url" $SETTINGS_TXT | wc -l) - 1))
+        local slack_count_minus_one=$(($(grep -E "alertmanager.resp.$i.responses.slacks.[0-9]+.url" $SETTINGS_TXT | wc -l) - 1))
         for j in $(seq 0 "$slack_count_minus_one") ; do
-            source hex_tuning $SETTINGS_TXT "kapacitor.alert.resp.$i.responses.slacks.$j.url"
+            source hex_tuning $SETTINGS_TXT "alertmanager.resp.$i.responses.slacks.$j.url"
         done
 
         # exec shell
-        local exec_shell_count_minus_one=$(($(grep -E "kapacitor.alert.resp.$i.responses.execs.shells.[0-9]+.name" $SETTINGS_TXT | wc -l) - 1))
+        local exec_shell_count_minus_one=$(($(grep -E "alertmanager.resp.$i.responses.execs.shells.[0-9]+.name" $SETTINGS_TXT | wc -l) - 1))
         for j in $(seq 0 "$exec_shell_count_minus_one") ; do
-            source hex_tuning $SETTINGS_TXT "kapacitor.alert.resp.$i.responses.execs.shells.$j.name"
+            source hex_tuning $SETTINGS_TXT "alertmanager.resp.$i.responses.execs.shells.$j.name"
         done
 
         # exec bin
-        local exec_bin_count_minus_one=$(($(grep -E "kapacitor.alert.resp.$i.responses.execs.bins.[0-9]+.name" $SETTINGS_TXT | wc -l) - 1))
+        local exec_bin_count_minus_one=$(($(grep -E "alertmanager.resp.$i.responses.execs.bins.[0-9]+.name" $SETTINGS_TXT | wc -l) - 1))
         for j in $(seq 0 "$exec_bin_count_minus_one") ; do
-            source hex_tuning $SETTINGS_TXT "kapacitor.alert.resp.$i.responses.execs.bins.$j.name"
+            source hex_tuning $SETTINGS_TXT "alertmanager.resp.$i.responses.execs.bins.$j.name"
         done
     done
 
@@ -934,11 +844,11 @@ alert_get_trigger()
     local output_count=0
     local output="["
     for i in $(seq 0 "$trigger_count_minus_one") ; do
-        local name_key="T_kapacitor_alert_resp_${i}_name"
-        local enabled_key="T_kapacitor_alert_resp_${i}_enabled"
-        local topic_key="T_kapacitor_alert_resp_${i}_topic"
-        local match_key="T_kapacitor_alert_resp_${i}_match"
-        local description_key="T_kapacitor_alert_resp_${i}_description"
+        local name_key="T_alertmanager_resp_${i}_name"
+        local enabled_key="T_alertmanager_resp_${i}_enabled"
+        local topic_key="T_alertmanager_resp_${i}_topic"
+        local match_key="T_alertmanager_resp_${i}_match"
+        local description_key="T_alertmanager_resp_${i}_description"
 
         local enabled="false"
         if [[ "${!enabled_key}" == "true" ]] ; then
@@ -949,9 +859,9 @@ alert_get_trigger()
         # email
         local e_count=0
         local e="["
-        local email_count_minus_one=$(($(grep -E "kapacitor.alert.resp.$i.responses.emails.[0-9]+.address" $SETTINGS_TXT | wc -l) - 1))
+        local email_count_minus_one=$(($(grep -E "alertmanager.resp.$i.responses.emails.[0-9]+.address" $SETTINGS_TXT | wc -l) - 1))
         for j in $(seq 0 "$email_count_minus_one") ; do
-            local address_key="T_kapacitor_alert_resp_${i}_responses_emails_${j}_address"
+            local address_key="T_alertmanager_resp_${i}_responses_emails_${j}_address"
             if [[ "${!address_key}" == "" ]] ; then
                 continue
             fi
@@ -970,9 +880,9 @@ alert_get_trigger()
         # slack
         local s_count=0
         local s="["
-        local slack_count_minus_one=$(($(grep -E "kapacitor.alert.resp.$i.responses.slacks.[0-9]+.url" $SETTINGS_TXT | wc -l) - 1))
+        local slack_count_minus_one=$(($(grep -E "alertmanager.resp.$i.responses.slacks.[0-9]+.url" $SETTINGS_TXT | wc -l) - 1))
         for j in $(seq 0 "$slack_count_minus_one") ; do
-            local url_key="T_kapacitor_alert_resp_${i}_responses_slacks_${j}_url"
+            local url_key="T_alertmanager_resp_${i}_responses_slacks_${j}_url"
             if [[ "${!url_key}" == "" ]] ; then
                 continue
             fi
@@ -991,9 +901,9 @@ alert_get_trigger()
         # exec shell
         local es_count=0
         local es="["
-        local exec_shell_count_minus_one=$(($(grep -E "kapacitor.alert.resp.$i.responses.execs.shells.[0-9]+.name" $SETTINGS_TXT | wc -l) - 1))
+        local exec_shell_count_minus_one=$(($(grep -E "alertmanager.resp.$i.responses.execs.shells.[0-9]+.name" $SETTINGS_TXT | wc -l) - 1))
         for j in $(seq 0 "$exec_shell_count_minus_one") ; do
-            local es_name_key="T_kapacitor_alert_resp_${i}_responses_execs_shells_${j}_name"
+            local es_name_key="T_alertmanager_resp_${i}_responses_execs_shells_${j}_name"
             if [[ "${!es_name_key}" == "" ]] ; then
                 continue
             fi
@@ -1012,9 +922,9 @@ alert_get_trigger()
         # exec bin
         local eb_count=0
         local eb="["
-        local exec_bin_count_minus_one=$(($(grep -E "kapacitor.alert.resp.$i.responses.execs.bins.[0-9]+.name" $SETTINGS_TXT | wc -l) - 1))
+        local exec_bin_count_minus_one=$(($(grep -E "alertmanager.resp.$i.responses.execs.bins.[0-9]+.name" $SETTINGS_TXT | wc -l) - 1))
         for j in $(seq 0 "$exec_bin_count_minus_one") ; do
-            local eb_name_key="T_kapacitor_alert_resp_${i}_responses_execs_bins_${j}_name"
+            local eb_name_key="T_alertmanager_resp_${i}_responses_execs_bins_${j}_name"
             if [[ "${!eb_name_key}" == "" ]] ; then
                 continue
             fi

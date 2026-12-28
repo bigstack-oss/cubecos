@@ -78,13 +78,4 @@ rootfs_install::
 	$(Q)cp -rf $(COREDIR)/kapacitor/tasks $(ROOTDIR)/etc/kapacitor/
 	$(Q)cp -rf $(COREDIR)/kapacitor/templates $(ROOTDIR)/etc/kapacitor/
 	$(Q)cp -rf $(COREDIR)/kapacitor/handlers $(ROOTDIR)/etc/kapacitor/
-	$(Q)cp -rf $(COREDIR)/kapacitor/exec_job_templates $(ROOTDIR)/etc/kapacitor/
 	$(Q)mkdir -p $(ROOTDIR)/etc/kapacitor/config_handlers $(ROOTDIR)/var/alert_resp $(ROOTDIR)/var/response
-	$(Q)mkdir -p $(ROOTDIR)/usr/share/cube/cos/kapacitor
-	$(Q)cp -f $(COREDIR)/kapacitor/event.yaml $(ROOTDIR)/usr/share/cube/cos/kapacitor/
-
-# smtp delivery watcher; cron.d skips file names containing a dot
-rootfs_install::
-	$(Q)mkdir -p $(ROOTDIR)/etc/cron.d
-	$(Q)cp -f $(COREDIR)/kapacitor/alert_smtp_check.cron $(ROOTDIR)/etc/cron.d/alert_smtp_check
-	$(Q)chmod 0644 $(ROOTDIR)/etc/cron.d/alert_smtp_check

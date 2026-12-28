@@ -1,2 +1,2 @@
-# raise an event when kapacitor fails to deliver alert mail
+# raise an event when Alertmanager fails to deliver alert mail
 */2 * * * * root /usr/sbin/hex_sdk alert_smtp_delivery_check >/dev/null 2>&1

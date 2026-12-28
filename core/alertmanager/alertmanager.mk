@@ -84,3 +84,12 @@ rootfs_install::
 	$(Q)mkdir -p $(ROOTDIR)/etc/prometheus/alertmanager
 	$(Q)install -m 0644 $(COREDIR)/alertmanager/cube.tmpl $(ROOTDIR)/etc/prometheus/alertmanager/cube.tmpl
 
+# The alertable events' catalog (alert_get_event_list) and the exec responses' job templates
+# (alert_jail_run), at sdk_01-var-static.sh's ALERT_SHARE_DIR; the responses' directories
+# (/var/alert_resp, and /var/response the uploaded scripts land in); and the SMTP delivery watcher,
+# installed without its .cron suffix because cron.d skips file names that contain a dot.
+rootfs_install::
+	$(Q)mkdir -p $(ROOTDIR)/usr/share/cube/cos/alert $(ROOTDIR)/var/alert_resp $(ROOTDIR)/var/response $(ROOTDIR)/etc/cron.d
+	$(Q)install -m 0644 $(COREDIR)/alertmanager/event.yaml $(ROOTDIR)/usr/share/cube/cos/alert/
+	$(Q)cp -rf $(COREDIR)/alertmanager/exec_job_templates $(ROOTDIR)/usr/share/cube/cos/alert/
+	$(Q)install -m 0644 $(COREDIR)/alertmanager/alert_smtp_check.cron $(ROOTDIR)/etc/cron.d/alert_smtp_check

@@ -76,9 +76,10 @@ MYSQL="timeout $SRVTO /usr/bin/mariadb"
 RESERVED_USERS="admin_cli\|masakari\|placement\|heat\|glance\|heat_domain_admin\|neutron\|nova\|cyborg\|cinder\|barbican\|manila\|octavia\|designate\|ironic\|ironic-inspector\|watcher"
 
 KUBECTL=/usr/local/bin/kubectl
-KP_BIN="/usr/bin/kapacitor"
 ALERT_RESP_DIR="/var/alert_resp"
-ALERT_EXTRA="/etc/kapacitor/alert_extra/configs.yml"
+# the alertable events' catalog and the exec responses' job templates (alertmanager.mk)
+ALERT_SHARE_DIR="/usr/share/cube/cos/alert"
+ALERT_RULES="/etc/prometheus/rules/cube-alerts.yml"
 
 NVIDIA_SMI=/usr/bin/nvidia-smi
 NVIDIA_SRIOV=/usr/lib/nvidia/sriov-manage
