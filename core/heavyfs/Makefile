@@ -631,7 +631,7 @@ heavyfs_install::
 rootfs.cgz:
 	$(Q)rm -f *.pkg
 	$(Q)mount -o ro $(PROJ_NFS_SERVER):$(PROJ_NFS_CUBECOS_PATH)/$(FW_VER) /mnt
-	$(Q)cp -f $$(ls -1 /mnt/$(RC)/CUBE/*.pkg | grep -v "_[0-9][.]pkg") ./
+	$(Q)cp -f $$(ls -1 /mnt/$(RC)/CUBE/*.pkg | grep -vE "_[0-9]{1,2}[.]pkg$$") ./
 	$(Q)umount /mnt
 	$(Q)mkdir -p pkg
 	$(Q)mount *.pkg pkg
