@@ -1,5 +1,8 @@
 // CUBE SDK
 
+#include <cstdio>
+#include <cstdlib>
+
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -33,46 +36,13 @@
 static const char* ADVISOR_AGENT = ADVISOR_ROOT "/usr/local/bin/cube-advisor-agent";
 static const char* ADVISOR_AGENT_CERT = ADVISOR_ROOT "/etc/cube/advisor-agent/agent.crt";
 
-// Writes the pairing token to a file only its owner can read, and returns the
-// path.
-//
-// The token is deliberately never an argv element. A token passed as an
-// argument appears in `ps` for every user on the box and in the CLI's own
-// history, and enrolment is precisely when a working credential exists to leak.
-// It lives on tmpfs and is removed as soon as enrolment returns.
-static bool
-WriteTokenFile(const std::string& token, std::string* path)
+// hex_cli -c exits 0 whatever a command returns; exit here so a failed
+// enrolment exits non-zero. The sdk has already said why.
+[[noreturn]] static void
+EnrollFailed()
 {
-    char tmpl[] = "/run/advisor-token.XXXXXX";
-    int fd = mkstemp(tmpl);
-    if (fd < 0) {
-        CliPrintf("Could not create a temporary file for the pairing token.");
-        return false;
-    }
-    if (fchmod(fd, 0600) != 0) {
-        close(fd);
-        unlink(tmpl);
-        return false;
-    }
-    ssize_t n = write(fd, token.c_str(), token.size());
-    close(fd);
-    if (n != (ssize_t)token.size()) {
-        unlink(tmpl);
-        return false;
-    }
-    *path = tmpl;
-    return true;
-}
-
-// An enrolment token from the Advisor's Fleet -> Enrol cluster page: the
-// envelope prefix (version 1, then the dot) in front of the URL, the CA and
-// the secret. Anything else pasted here is refused before it touches the sdk.
-static const std::string ENROLMENT_TOKEN_PREFIX = "cubeadv1.";
-
-static bool
-IsEnrolmentToken(const std::string& token)
-{
-    return token.compare(0, ENROLMENT_TOKEN_PREFIX.size(), ENROLMENT_TOKEN_PREFIX) == 0;
+    fflush(stdout);
+    exit(1);
 }
 
 static int
@@ -94,39 +64,11 @@ EnrollMain(int argc, const char** argv)
         force = "force";
     }
 
-    // Prompted, never taken from argv -- see WriteTokenFile.
-    std::string token;
-    if (!CliReadLine("Enrolment token: ", token) || token.length() <= 0) {
-        // No token on an already-enrolled node means: enrol the peers that
-        // have no identity yet. The node fetches its own token from the
-        // Advisor over its certificate; nothing is typed here.
-        if (access(ADVISOR_AGENT_CERT, R_OK) == 0) {
-            if (HexSpawn(0, HEX_SDK, "advisor_enroll_peers", force.c_str(), NULL) != 0)
-                return CLI_FAILURE;
-            return CLI_SUCCESS;
-        }
-        CliPrintf("An enrolment token is required. Issue one from the Advisor: Fleet -> Enrol cluster.");
-        return CLI_INVALID_ARGS;
-    }
-    if (!IsEnrolmentToken(token)) {
-        CliPrintf("That is not an enrolment token: one starts with 'cubeadv1.' and is issued from the Advisor's Fleet -> Enrol cluster page.");
-        return CLI_INVALID_ARGS;
-    }
-
-    std::string tokenPath;
-    if (!WriteTokenFile(token, &tokenPath))
-        return CLI_UNEXPECTED_ERROR;
-
-    // A blank version: the Advisor's current release.
-    int rc = HexSpawn(0, HEX_SDK, "advisor_enroll_token", tokenPath.c_str(), "", force.c_str(), NULL);
-
-    // Removed whatever happened. A pairing token left on disk after a failed
-    // enrolment is a credential nobody is watching.
-    unlink(tokenPath.c_str());
-
-    if (rc != 0) {
-        CliPrintf("Enrolment did not complete. Nothing was changed on this node.");
-        return CLI_FAILURE;
+    // The sdk prompts for the token on this stdin, hidden on a terminal. It
+    // never passes through here, argv, the environment or a file.
+    if (HexSpawn(0, HEX_SDK, "advisor_enroll_prompt", force.c_str(), NULL) != 0) {
+        CliPrintf("Enrolment did not complete.");
+        EnrollFailed();
     }
     return CLI_SUCCESS;
 }
@@ -178,6 +120,11 @@ StatusMain(int argc, const char** argv)
         CliPrintf("The Advisor agent is not installed on this node.");
         return CLI_SUCCESS;
     }
+    // After an unenroll the binary stays; say so rather than ask it.
+    if (access(ADVISOR_AGENT_CERT, F_OK) != 0) {
+        CliPrintf("This node is not enrolled with the Advisor.");
+        return CLI_SUCCESS;
+    }
 
     // Whether the unit is running, and any repair for it, is the health
     // framework's job (health_advisor_check / health_advisor_repair), not a
@@ -227,33 +174,6 @@ TargetUnsetMain(int argc, const char** argv)
     return CLI_SUCCESS;
 }
 
-// The action level and consent dial this cluster serves (ADR 0011/0017). The
-// files live on the node and the agent reads them as authoritative; these
-// commands are how an operator sets them without editing files by hand. The sdk
-// owns validation and restarts the agent so the change takes effect.
-static int
-LevelMain(int argc, const char** argv)
-{
-    if (argc != 1 /* [0]="level" */)
-        return CLI_INVALID_ARGS;
-
-    // Shows both dials; advisor_level_show prints them, nothing to add here.
-    return HexSpawn(0, HEX_SDK, "advisor_level_show", NULL) == 0 ? CLI_SUCCESS : CLI_FAILURE;
-}
-
-static int
-LevelSetMain(int argc, const char** argv)
-{
-    if (argc != 2 /* [0]="level_set" [1]=observe|operate|internal */)
-        return CLI_INVALID_ARGS;
-
-    if (HexSpawn(0, HEX_SDK, "advisor_level_set", argv[1], NULL) != 0)
-        return CLI_FAILURE;
-
-    CliPrintf("This cluster's Advisor action level is now %s.", argv[1]);
-    return CLI_SUCCESS;
-}
-
 static int
 SsoOriginsMain(int argc, const char** argv)
 {
@@ -265,16 +185,23 @@ SsoOriginsMain(int argc, const char** argv)
     return HexSpawn(0, HEX_SDK, "advisor_sso_origins_show", NULL) == 0 ? CLI_SUCCESS : CLI_FAILURE;
 }
 
+// The customer's kill switch. The sdk does the work on every node and carries
+// on when the Advisor cannot be reached.
 static int
-ConsentSetMain(int argc, const char** argv)
+UnenrollMain(int argc, const char** argv)
 {
-    if (argc != 2 /* [0]="consent_set" [1]=always|destructive|never */)
+    if (argc != 1 /* [0]="unenroll" */)
         return CLI_INVALID_ARGS;
 
-    if (HexSpawn(0, HEX_SDK, "advisor_consent_set", argv[1], NULL) != 0)
-        return CLI_FAILURE;
+    CliPrint("This stops the Advisor agent on every node of this cluster and deletes each node's Advisor identity.");
+    CliPrint("It also removes the Advisor's console login, its certificate authority and its sign-in settings from every node.");
+    CliPrint("Cluster logins may be interrupted for a moment while the sign-in settings are removed.");
+    CliPrint("The Advisor can no longer reach this cluster until it is enrolled again.");
+    if (!CliReadConfirmation())
+        return CLI_SUCCESS;
 
-    CliPrintf("This cluster's Advisor consent setting is now %s.", argv[1]);
+    if (HexSpawn(0, HEX_SDK, "advisor_unenroll", NULL) != 0)
+        return CLI_FAILURE;
     return CLI_SUCCESS;
 }
 
@@ -328,14 +255,8 @@ CLI_MODE_COMMAND("advisor", "target_set", TargetSetMain, NULL,
 CLI_MODE_COMMAND("advisor", "target_unset", TargetUnsetMain, NULL,
     "Stop allowing a web endpoint.", "target_unset <name>");
 
-CLI_MODE_COMMAND("advisor", "level", LevelMain, NULL,
-    "Show the action level and consent this cluster serves the Advisor.", "level");
-
-CLI_MODE_COMMAND("advisor", "level_set", LevelSetMain, NULL,
-    "Set how far the Advisor may go on this cluster.", "level_set <observe|operate|internal>");
-
-CLI_MODE_COMMAND("advisor", "consent_set", ConsentSetMain, NULL,
-    "Set how much the Advisor asks a person before it acts.", "consent_set <always|destructive|never>");
+CLI_MODE_COMMAND("advisor", "unenroll", UnenrollMain, NULL,
+    "Cut this cluster off from the Advisor. Enrol again to return.", "unenroll");
 
 CLI_MODE_COMMAND("advisor", "sso_origins", SsoOriginsMain, NULL,
     "List the Advisor console origins Skyline may complete a federated login on.",

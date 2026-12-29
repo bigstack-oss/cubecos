@@ -140,13 +140,13 @@ fi
 unset -f uname
 
 # --- enroll validates its inputs before touching the network -----------------
-if advisor_enroll "" "" "" >/dev/null 2>&1 ; then
+if echo secret | advisor_enroll "" "" >/dev/null 2>&1 ; then
     bad "advisor_enroll ran with no arguments"
 else
     ok
 fi
-if advisor_enroll https://example "$WORK/no-such-token" 0.2.0 >/dev/null 2>&1 ; then
-    bad "advisor_enroll ran with an unreadable token file"
+if advisor_enroll https://example 0.2.0 </dev/null >/dev/null 2>&1 ; then
+    bad "advisor_enroll ran with no secret on stdin"
 else
     ok
 fi
