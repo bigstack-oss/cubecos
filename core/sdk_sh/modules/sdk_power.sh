@@ -167,9 +167,9 @@ _power_roll_drain_poll()
 {
     # Background helper (runs on the control node driving the evacuation):
     # refresh the in-flight host's progress in the job state until the drain
-    # finishes (sentinel removed). A VM is "handled" once it leaves ACTIVE on
-    # this host -- live-migrating/migrated, or paused-in-place for a non-
-    # migratable passthrough VM. vms_paused isolates the paused ones (they take
+    # finishes (sentinel removed). A VM is "handled" once it has left this host,
+    # or is paused in place for a non-migratable passthrough VM; one still
+    # migrating is not, the drain is waiting on it. vms_paused isolates the paused ones (they take
     # reboot downtime); migrated = vms_done - vms_paused. init_inactive is the
     # VMs already non-ACTIVE at start (e.g. SHUTOFF), excluded from "paused".
     local host=$1 total=$2 sentinel=$3 allstart=$4
@@ -182,7 +182,7 @@ _power_roll_drain_poll()
         local hall=$(printf '%s\n' "$states" | grep -c .)
         local active=$(printf '%s\n' "$states" | grep -c '^ACTIVE$')
         local migrating=$(printf '%s\n' "$states" | grep -c '^MIGRATING$')
-        local handled=$(( total - active ))
+        local handled=$(( total - active - migrating ))
         [ $handled -lt 0 ] && handled=0
         local paused=$(( hall - active - init_inactive - migrating ))
         [ $paused -lt 0 ] && paused=0
@@ -836,6 +836,8 @@ power_roll_start()
     else
         echo "follow progress with \"cluster rolling_$(_power_roll_cli_verb $kind) status_watch\"."
     fi
+    # drains append to these so a retry keeps the first attempt; one roll's worth
+    rm -f "$ROLLING_DIR"/drain_timing.*.log
     # arm only now that the job exists (a tick seeing no job self-stops)
     _power_roll_watchdog_arm
     power_roll_advance
@@ -1472,20 +1474,110 @@ power_restore_recorded_vms()
     return 0
 }
 
+# Seconds the drain waits for VM $1: twice nova's own bound (15 s per GiB, see
+# live_migration_completion_timeout in config_nova.cpp), at least 30 min.
+_power_drain_vm_bound()
+{
+    local floor=${ROLLING_MIGRATE_MAX_SECS:-1800} mb
+    mb=$($MYSQL -u root -N -D nova -e "SELECT memory_mb FROM instances WHERE uuid='$1'" 2>/dev/null | tr -dc 0-9)
+    mb=$(( ${mb:-0} * 30 / 1024 ))
+    [ $mb -gt $floor ] && echo $mb || echo $floor
+}
+
+# Nova closed the migration of VM $1 off $2 as completed but still records it on
+# $2. Rebooting $2 like that is unsafe: its nova-compute would start a second copy
+# of the VM (resume_guests_state_on_host_boot). Correct the record only when the
+# domain provably runs on the destination and nowhere on $2, writing what nova's
+# own _post_live_migration_update_host writes.
+# rc 0: settled, prints the destination. 1: not safe, prints why. 2: cannot tell yet.
+_power_drain_closed_settle()
+{
+    local sid=$1 from=$2 dest src_doms dst_doms ctx cn node n
+    dest=$($MYSQL -u root -N -D nova -e "SELECT dest_compute FROM migrations WHERE instance_uuid='$sid' AND source_compute='$from' AND status='completed' ORDER BY id DESC LIMIT 1" 2>/dev/null)
+    if [ -z "$dest" ] || [ "$dest" = NULL ] || [ "$dest" = "$from" ] ; then
+        echo "nova has no destination for it" ; return 1
+    fi
+    dst_doms=$(remote_run "$dest" "virsh list --state-running --uuid" </dev/null 2>/dev/null) ||
+        { echo "the domains on $dest cannot be listed" ; return 2 ; }
+    src_doms=$(remote_run "$from" "virsh list --all --uuid" </dev/null 2>/dev/null) ||
+        { echo "the domains on $from cannot be listed" ; return 2 ; }
+    if echo "$src_doms" | grep -qw "$sid" ; then
+        echo "its domain is still on $from" ; return 1
+    fi
+    if ! echo "$dst_doms" | grep -qw "$sid" ; then
+        echo "its domain does not run on $dest" ; return 1
+    fi
+    # a pending NUMA/PCI context needs nova itself to apply it
+    ctx=$($MYSQL -u root -N -D nova -e "SELECT COUNT(*) FROM instance_extra WHERE instance_uuid='$sid' AND migration_context IS NOT NULL" 2>/dev/null)
+    if [ "$ctx" != 0 ] ; then
+        echo "nova still records it on $from (it runs on $dest) with a migration context to apply" ; return 1
+    fi
+    read -r cn node <<< "$($MYSQL -u root -N -D nova -e "SELECT id, hypervisor_hostname FROM compute_nodes WHERE host='$dest' AND deleted=0" 2>/dev/null)"
+    n=0
+    if [ -n "$cn" ] && [ -n "$node" ] ; then
+        n=$($MYSQL -u root -N -D nova -e "UPDATE instances SET host='$dest', node='$node', compute_id=$cn, task_state=NULL, progress=0, updated_at=UTC_TIMESTAMP() WHERE uuid='$sid' AND host='$from' AND task_state='migrating' AND vm_state='active' AND deleted=0 ; SELECT ROW_COUNT()" 2>/dev/null)
+    fi
+    # nova may have finished in the meantime
+    if [ "$n" != 1 ] && [ "$($MYSQL -u root -N -D nova -e "SELECT host FROM instances WHERE uuid='$sid'" 2>/dev/null)" != "$dest" ] ; then
+        echo "nova still records it on $from (it runs on $dest)" ; return 1
+    fi
+    log_warning "rolling drain: nova closed the migration of $sid as completed but kept it on $from; it runs on $dest, record corrected"
+    _power_drain_unbind_source "$sid" "$from" "$dest" >&2
+    echo "$dest"
+}
+
+# Drop the INACTIVE port bindings VM $1 left on $2: with them nova cannot migrate
+# it back ("Binding ... already exists"). Only where $3 holds the ACTIVE one.
+# Best effort. The openstack CLI has no port binding commands, hence curl. Neutron
+# lets only the service role delete a binding (403 for admin): ask as nova does.
+_power_drain_unbind_source()
+{
+    local sid=$1 from=$2 dest=$3 url tok p b code
+    url=$($OPENSTACK endpoint list --service network --interface internal -f value -c URL 2>/dev/null | head -1)
+    tok=$(OS_USERNAME=$($HEX_SDK _os_nova_service_user username) \
+          OS_PASSWORD=$($HEX_SDK _os_nova_service_user password) \
+          OS_PROJECT_NAME=$($HEX_SDK _os_nova_service_user project_name) \
+          OS_USER_DOMAIN_NAME=$($HEX_SDK _os_nova_service_user user_domain_name) \
+          OS_PROJECT_DOMAIN_NAME=$($HEX_SDK _os_nova_service_user project_domain_name) \
+          $OPENSTACK token issue -f value -c id 2>/dev/null)
+    if [ -z "$url" ] || [ -z "$tok" ] ; then
+        log_warning "rolling drain: cannot reach neutron to check the port bindings $sid left on $from"
+        return 0
+    fi
+    for p in $($OPENSTACK port list --device-id "$sid" -f value -c ID 2>/dev/null) ; do
+        b=$(curl -s -m 30 -H "X-Auth-Token: $tok" "${url%/}/v2.0/ports/$p/bindings")
+        if ! echo "$b" | jq -e --arg d "$dest" 'any(.bindings[]; .host == $d and .status == "ACTIVE")' >/dev/null 2>&1 ; then
+            log_warning "rolling drain: port $p of $sid has no active binding on $dest, leaving its bindings alone"
+            continue
+        fi
+        echo "$b" | jq -e --arg s "$from" 'any(.bindings[]; .host == $s and .status == "INACTIVE")' >/dev/null 2>&1 || continue
+        code=$(curl -s -m 30 -o /dev/null -w '%{http_code}' -X DELETE -H "X-Auth-Token: $tok" "${url%/}/v2.0/ports/$p/bindings/$from")
+        if [ "$code" = 204 ] ; then
+            log_info "rolling drain: removed the stale binding of port $p ($sid) on $from"
+        else
+            log_warning "rolling drain: stale binding of port $p ($sid) on $from not removed (HTTP $code); it blocks migrating the VM back"
+        fi
+    done
+    return 0
+}
+
 power_drain_host()
 {
     # Drain $from_host before a planned reboot. Migratable VMs are live-migrated
     # off, up to max_concurrent_live_migrations at a time. nova owns each
     # migration's convergence (auto-converge -> force_complete -> post-copy
-    # guarantees completion); the drain never imposes its own deadline or aborts
-    # a migration. VMs that cannot live-migrate (PCI/passthrough, etc.) are
+    # guarantees completion); the drain never aborts a migration, it only stops
+    # waiting for one that has no verdict long past nova's own bound. VMs that cannot live-migrate (PCI/passthrough, etc.) are
     # suspended and recorded for restore on boot; that downtime is acknowledged
     # up front via the CLI dryrun+confirm. A *migratable* VM that nova reports
     # errored is an unacknowledged
     # surprise -> reported via a non-zero return so the caller pauses the roll for
     # an operator. Host-scoped analog of os_pre_failure_host_evacuation_sequential.
     local from_host=${1:-$HOSTNAME}
-    local server_list_array=( $($OPENSTACK server list --host "$from_host" --all-projects --status ACTIVE -f value -c ID) )
+    # still leaving since an earlier attempt that stopped waiting: wait for these
+    # too, but do not ask again. nova's ACTIVE filter returns them as well.
+    local leaving_array=( $($OPENSTACK server list --host "$from_host" --all-projects --status MIGRATING -f value -c ID) )
+    local server_list_array=( $($OPENSTACK server list --host "$from_host" --all-projects --status ACTIVE -f value -c ID | grep -vxF -- "$(printf '%s\n' "${leaving_array[@]:-none}")") )
     local host_array=($(cubectl node -r compute list -j | jq -r .[].hostname | grep -v $from_host))
     local num_host=${#host_array[@]}
 
@@ -1512,15 +1604,15 @@ power_drain_host()
 
     # Honor nova's concurrency cap. nova owns each migration's convergence
     # (completion_timeout -> force_complete -> post-copy guarantees completion),
-    # so the drain never imposes its own deadline or aborts a migration -- it
-    # reacts only to nova's verdict (landed, or nova-reported error).
+    # so the drain never aborts a migration -- it reacts to nova's verdict
+    # (landed, closed, or nova-reported error).
     local maxconc=$(awk -F= '/^\[/{s=$0} s=="[DEFAULT]" && /^[ \t]*max_concurrent_live_migrations[ \t]*=/{gsub(/[ \t]/,"",$2);print $2;exit}' /etc/nova/nova.conf 2>/dev/null)
     # Default to 3 (config_nova's value) when nova.conf has none; nova enforces its own cap.
     [ -n "$maxconc" ] && [ "$maxconc" -ge 1 ] 2>/dev/null || maxconc=3
 
     local nonmig=$(_power_nonmigratable_vms)   # one DB query, reused for all VMs
     local tlog=${ROLLING_DIR:-/tmp}/drain_timing.${from_host}.log
-    : > "$tlog"
+    echo "$(date +%s) attempt $from_host (${#server_list_array[@]} active, ${#leaving_array[@]} already migrating)" >> "$tlog"
 
     local arun="$CLUSTER_ACTIVE_RUNNING" disp
     mkdir -p "$(dirname "$arun")" ; : > "$arun"
@@ -1561,7 +1653,7 @@ power_drain_host()
     # Event marks the step; the per-VM log_info/log_error lines below carry the detail.
     # The VMs this drain touches. Recorded up front so the post-boot reconcile can
     # scope itself to them instead of every ERROR VM in the cluster.
-    [ ${#server_list_array[@]} -gt 0 ] && printf '%s\n' "${server_list_array[@]}" > "${ROLLING_DIR:-/tmp}/.drained.${from_host}"
+    [ $(( ${#server_list_array[@]} + ${#leaving_array[@]} )) -gt 0 ] && printf '%s\n' "${server_list_array[@]}" "${leaving_array[@]}" | grep . > "${ROLLING_DIR:-/tmp}/.drained.${from_host}"
     local _t0=$(date +%s) _nmig=$(( ${#server_list_array[@]} - ${#pending[@]} )) _migrated=0
     _POWER_DRAIN_SKIPPED=0   # VMs left behind by an abort; read by power_node_evacuate
     log_info "rolling_$_kind drain: starting on $from_host (${#server_list_array[@]} VMs: ${#pending[@]} migratable, $_nmig suspend+restore, maxconc=$maxconc)"
@@ -1570,7 +1662,15 @@ power_drain_host()
     # Concurrent pool: up to $maxconc migrations in flight. nova bounds each one's
     # duration (force_complete/post-copy); the drain waits for nova's outcome and
     # never stops a migration itself.
-    local -A started=()
+    # base: newest migration row before the request, so an older one is not read
+    # as this one's outcome. closed: when nova closed it as completed.
+    local -A started=() base=() closed=() bound=() why=()
+    local now grace=${ROLLING_MIGRATE_FINALIZE_SECS:-60} verdict vrc
+    for sid in "${leaving_array[@]}" ; do
+        started[$sid]=$(date +%s)
+        bound[$sid]=$(_power_drain_vm_bound "$sid")
+        echo "${started[$sid]} start $sid (already migrating)" >> "$tlog"
+    done
     while [ ${#pending[@]} -gt 0 ] || [ ${#started[@]} -gt 0 ] ; do
         # aborted: queue nothing new, wait out what nova already runs
         if [ ${#pending[@]} -gt 0 ] && _power_roll_aborted ; then
@@ -1583,6 +1683,7 @@ power_drain_host()
             # Capture task_state (fast DB read, no API load) so a rejection's cause is
             # visible in the log: a non-None task_state points at a re-migrated-too-soon race.
             local _tsb=$($MYSQL -u root -N -D nova -e "SELECT task_state FROM instances WHERE uuid='$sid'" 2>/dev/null)
+            base[$sid]=$($MYSQL -u root -N -D nova -e "SELECT MAX(id) FROM migrations WHERE instance_uuid='$sid'" 2>/dev/null | tr -dc 0-9)
             # Retry a rejected request (transient "no valid host" is common under
             # burst); capture the error to the log instead of swallowing it.
             local _mtry _merr _mok=0
@@ -1606,6 +1707,7 @@ power_drain_host()
             done
             if [ "$_mok" = 1 ] ; then
                 started[$sid]=$(date +%s)
+                bound[$sid]=$(_power_drain_vm_bound "$sid")
                 echo "${started[$sid]} start $sid (inflight ${#started[@]}/${maxconc})" >> "$tlog"
                 echo "migrating $sid off $from_host"
                 log_info "rolling_restart drain: migrating $sid off $from_host (task_state_before=${_tsb:-None}, inflight ${#started[@]}/${maxconc})"
@@ -1620,7 +1722,8 @@ power_drain_host()
         sleep ${ROLLING_DRAIN_POLL:-2}
         for sid in "${!started[@]}" ; do
             host=$($MYSQL -u root -N -D nova -e "SELECT host FROM instances WHERE uuid='$sid'" 2>/dev/null)
-            st=$($MYSQL -u root -N -D nova -e "SELECT status FROM migrations WHERE instance_uuid='$sid' ORDER BY id DESC LIMIT 1" 2>/dev/null)
+            st=$($MYSQL -u root -N -D nova -e "SELECT status FROM migrations WHERE instance_uuid='$sid' AND id > ${base[$sid]:-0} ORDER BY id DESC LIMIT 1" 2>/dev/null)
+            now=$(date +%s)
             if [ -n "$host" ] && [ "$host" != "$from_host" ] ; then
                 echo "$(date +%s) done $sid -> $host ($(( $(date +%s) - ${started[$sid]} ))s)" >> "$tlog"
                 log_info "rolling_restart drain: $sid migrated $from_host -> $host in $(( $(date +%s) - ${started[$sid]} ))s"
@@ -1629,7 +1732,30 @@ power_drain_host()
                 echo "$(date +%s) error $sid ($st)" >> "$tlog"
                 log_error "rolling_restart drain: nova reported migration of $sid off $from_host as '$st' (convergence)"
                 /usr/sbin/hex_log_event -e CLU00006W "interface=system,host=$from_host,category=cluster,sub=rolling_restart,action=migrate_rejected,vm=$sid,phase=convergence,nova_status=$st"
-                stuck+=("$sid") ; unset 'started[$sid]'
+                stuck+=("$sid") ; why[$sid]="nova: $st" ; unset 'started[$sid]'
+            elif [ "x$st" = "xcompleted" ] ; then
+                # nova is done with it but still records it here: give the record
+                # a moment, then settle it from where the domain really runs
+                [ -n "${closed[$sid]:-}" ] || closed[$sid]=$now
+                [ $(( now - ${closed[$sid]} )) -ge $grace ] || continue
+                verdict=$(_power_drain_closed_settle "$sid" "$from_host") ; vrc=$?
+                # unreachable host: ask again for a while
+                [ $vrc -eq 2 ] && [ $(( now - ${closed[$sid]} )) -lt $(( grace * 3 )) ] && continue
+                if [ $vrc -eq 0 ] ; then
+                    echo "$(date +%s) done $sid -> $verdict ($(( $(date +%s) - ${started[$sid]} ))s, nova record corrected)" >> "$tlog"
+                    _migrated=$((_migrated+1))
+                else
+                    echo "$(date +%s) error $sid (completed: $verdict)" >> "$tlog"
+                    log_error "rolling_$_kind drain: nova closed the migration of $sid off $from_host as completed, but $verdict"
+                    /usr/sbin/hex_log_event -e CLU00006W "interface=system,host=$from_host,category=cluster,sub=rolling_$_kind,action=migrate_rejected,vm=$sid,phase=finalize,nova_status=$st,reason=${verdict//[,$'\n']/ }"
+                    stuck+=("$sid") ; why[$sid]="migration completed but $verdict"
+                fi
+                unset 'started[$sid]'
+            elif [ $(( now - ${started[$sid]} )) -gt "${bound[$sid]}" ] ; then
+                echo "$now error $sid (no verdict in ${bound[$sid]}s, nova: ${st:-no migration record})" >> "$tlog"
+                log_error "rolling_$_kind drain: gave up waiting for $sid off $from_host after ${bound[$sid]}s (nova: ${st:-no migration record}); the migration was not stopped"
+                /usr/sbin/hex_log_event -e CLU00006W "interface=system,host=$from_host,category=cluster,sub=rolling_$_kind,action=migrate_rejected,vm=$sid,phase=timeout,nova_status=${st:-none}"
+                stuck+=("$sid") ; why[$sid]="no verdict in ${bound[$sid]}s, nova: ${st:-no migration record}" ; unset 'started[$sid]'
             fi
             # otherwise still in flight -> nova converges/force-completes it; keep waiting.
         done
@@ -1638,7 +1764,9 @@ power_drain_host()
     # A migratable VM that nova reports errored is an unacknowledged interruption.
     # Do NOT reboot under it: report so the caller pauses the roll for an operator.
     if [ ${#stuck[@]} -gt 0 ] ; then
-        printf '%s\n' "${stuck[@]}" > "${ROLLING_DIR:-/tmp}/.stuck.${from_host}"
+        for sid in "${stuck[@]}" ; do
+            echo "$sid${why[$sid]:+ (${why[$sid]})}"
+        done > "${ROLLING_DIR:-/tmp}/.stuck.${from_host}"
         echo "could not live-migrate off $from_host (stuck/error, needs operator): ${stuck[*]}" >&2
         log_error "rolling_restart drain: $from_host NOT drained after $(( $(date +%s) - _t0 ))s -- migrated=$_migrated stuck=${#stuck[@]} (${stuck[*]})"
         /usr/sbin/hex_log_event -e CLU00008I "interface=system,host=$from_host,category=cluster,sub=rolling_restart,action=drain_done,result=incomplete,migrated=$_migrated,stuck=${#stuck[@]},elapsed=$(( $(date +%s) - _t0 ))"
@@ -1678,12 +1806,13 @@ power_node_evacuate()
 
     $OPENSTACK compute service set --disable --disable-reason "rolling restart" $host nova-compute
 
-    # Record the drainable VM count (ACTIVE only -- SHUTOFF/SUSPENDED VMs are not
-    # live-migrated, so counting them would make the denominator unreachable) plus
+    # Record the drainable VM count (ACTIVE, and MIGRATING left by an earlier
+    # attempt -- SHUTOFF/SUSPENDED VMs are not live-migrated, so counting them
+    # would make the denominator unreachable) plus
     # the starting on-host total (lets the poll separate migrated from paused), and
     # poll drain progress into the job state.
     local _sl=$($OPENSTACK server list --host "$host" --all-projects -f value -c ID -c Status 2>/dev/null)
-    local total=$(printf '%s\n' "$_sl" | awk '$2=="ACTIVE"' | grep -c .)
+    local total=$(printf '%s\n' "$_sl" | awk '$2=="ACTIVE" || $2=="MIGRATING"' | grep -c .)
     local allstart=$(printf '%s\n' "$_sl" | grep -c .)
     _power_roll_set_node_num "$host" vms_total $total
     _power_roll_set_node_num "$host" vms_done 0
