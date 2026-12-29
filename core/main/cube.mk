@@ -264,7 +264,7 @@ rootfs_install::
 	# Only root should need to update these files
 	$(Q)find $(ROOTDIR)/etc/policies -name "*.yml" -exec chmod 644 {} \;
 
-# watchdog hardening drop-in (bound reboot stalls + reset on a systemd hang)
+# watchdog drop-in (hardware reset if the last phase of a reboot stalls)
 rootfs_install::
 	$(Q)mkdir -p $(ROOTDIR)/etc/systemd/system.conf.d
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/main/cube-watchdog.conf ./etc/systemd/system.conf.d
