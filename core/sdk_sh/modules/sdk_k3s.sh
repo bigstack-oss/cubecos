@@ -229,11 +229,21 @@ _rancher_settled()
     done
 }
 
-_rancher_wait_settled()
+# Rancher serves: its pods are up, and so is the webhook it puts in front of every secret,
+# helm's release records included. After a boot a pod can still show the state it had before,
+# so ask the webhook itself; a server-side dry run stores nothing.
+_rancher_serving()
 {
-    local want=$1 waited=0
+    k3s kubectl -n $RANCHER_NS rollout status deploy/rancher --timeout=1s >/dev/null 2>&1 || return 1
+    k3s kubectl -n $RANCHER_NS create secret generic cube-ladder-probe --dry-run=server >/dev/null 2>&1
+}
+
+# Wait up to RANCHER_STEP_TIMEOUT for <check> [<args>] to pass
+_rancher_wait()
+{
+    local waited=0
     while [ $waited -lt $RANCHER_STEP_TIMEOUT ] ; do
-        _rancher_settled $want && return 0
+        "$@" && return 0
         sleep $K3S_STEP_POLL
         waited=$((waited + K3S_STEP_POLL))
     done
@@ -241,12 +251,18 @@ _rancher_wait_settled()
 }
 
 # Upgrade the rancher release to the chart <tgz>, with the values cubectl's rancher commit
-# gives it and the replicas it runs, and wait until it has settled on that release.
+# gives it and the replicas it runs, and wait until it has settled on that release. The
+# running one has to serve first: at a single node's migration boot k3s is ready well before
+# rancher's pods are, and helm fails at once on the webhook.
 rancher_step()
 {
     local chart=$1 want replicas
     want=$(_rancher_chart_version $chart)
     [ -n "$want" ] || { log_error "rancher_step: no rancher chart at $chart" ; return 1 ; }
+    if ! _rancher_wait _rancher_serving ; then
+        log_error "rancher_step: the running rancher or its webhook does not answer after ${RANCHER_STEP_TIMEOUT}s"
+        return 1
+    fi
     replicas=$(k3s kubectl -n $RANCHER_NS get deploy rancher -o jsonpath='{.spec.replicas}' 2>/dev/null)
     timeout 900 helm --kubeconfig $K3S_KUBECONFIG upgrade rancher $chart -n $RANCHER_NS \
         -f $RANCHER_DATA_DIR/chart-values.yaml --set replicas=${replicas:-1} >/dev/null || return 1
@@ -255,7 +271,7 @@ rancher_step()
     # schedules. Replace the pods one at a time instead.
     k3s kubectl -n $RANCHER_NS patch deploy/rancher --type=merge \
         -p '{"spec":{"strategy":{"rollingUpdate":{"maxSurge":0,"maxUnavailable":1}}}}' >/dev/null || return 1
-    if ! _rancher_wait_settled $want ; then
+    if ! _rancher_wait _rancher_settled $want ; then
         log_error "rancher_step: rancher not settled on $want within ${RANCHER_STEP_TIMEOUT}s"
         return 1
     fi

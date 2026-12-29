@@ -25,7 +25,7 @@ trap 'rm -rf $T' EXIT
 for fn in _k3s_minor _k3s_bin_version _k3s_next_release _k3s_wait_settled k3s_step k3s_upgrade_ladder \
           _k3s_ladder_say _k3s_ladder_fail _k3s_upgrade_ladder_run \
           _rancher_minor _rancher_chart_version _rancher_kube_cap _rancher_final_chart _rancher_chart_for_minor \
-          _rancher_deployed _rancher_downstream_behind _rancher_settled _rancher_wait_settled rancher_step ; do
+          _rancher_deployed _rancher_downstream_behind _rancher_settled _rancher_serving _rancher_wait rancher_step ; do
     body="$(awk -v f="^${fn}\\\\(\\\\)" '$0~f{p=1} p{print} p&&/^}/{exit}' "$SRC")"
     [ -n "$body" ] || { echo "FAIL: $fn not extracted"; exit 1; }
     eval "$body"
@@ -101,6 +101,13 @@ k3s(){
         "kubectl -n cattle-system get deploy rancher -o jsonpath={.spec.replicas}") echo 3 ;;
         "kubectl -n cattle-system patch deploy/rancher "*) echo "patch deploy/rancher ${*: -1}" >> "$LOG" ;;
         "kubectl -n cattle-system rollout status deploy/rancher --timeout=1s") return 0 ;;
+        "kubectl -n cattle-system create secret generic cube-ladder-probe --dry-run=server")
+            # The webhook refuses the first $T/webhook-down requests
+            local down=$(cat $T/webhook-down)
+            [ "$down" -gt 0 ] || return 0
+            echo $((down - 1)) > $T/webhook-down
+            echo "webhook refused" >> "$LOG"
+            return 1 ;;
         "kubectl get setting server-version -o jsonpath={.value}") echo "v$(rver)" ;;
         "kubectl get setting fleet-version -o json") printf '{"value":"","default":"%s"}' "f$(rver)" ;;
         "kubectl get setting "*) return 1 ;;
@@ -156,6 +163,7 @@ cluster(){   # <ha> <self-is-vip> <node>=<version>...
     NODES="" STUCK="" FAILSTEP=""
     GITPUSH_RC=0 HASCOMMIT=y
     LISTFAIL="" FLEETLAG=""
+    echo 0 > $T/webhook-down
     rm -f $T/rancher ; : > $T/downstream ; : > $T/trace
     local nv
     for nv in "$@" ; do NODES="$NODES ${nv%%=*}" ; echo "${nv#*=}" > $T/ver/${nv%%=*} ; done
@@ -452,6 +460,25 @@ echo "2.16.0 deployed" > $T/rancher ; RANCHER_DATA_DIR=$T/r2/opt/rancher ; RANCH
 k3s_upgrade_ladder >$T/out 2>&1 ; rc=$?
 chk "25 rc"                        "$rc" "0"
 chk "25 left alone"                "$(cat $T/trace)$(saw 'helm upgrade\|cubectl')" "n"
+
+# 26. rancher's webhook is not back yet after the boot: waits for it, then climbs as usual
+cluster false n cc1=$k133
+withrancher 2.11.19
+echo 2 > $T/webhook-down
+k3s_upgrade_ladder nocommit >$T/out 2>&1 ; rc=$?
+chk "26 rc"                        "$rc" "0"
+chk "26 waited"                    "$(count 'webhook refused')" "2"
+chk "26 no upgrade before it"      "$(grep -e 'webhook refused\|helm upgrade' $LOG | sed -n 3p | cut -d' ' -f1,2)" "helm upgrade"
+chk "26 order"                     "$(cat $T/trace)" "R12 R13 K34@cc1 R14 K35@cc1 R15 R16 "
+
+# 27. it never comes back: no upgrade is tried, and the log says why
+cluster false n cc1=$k133
+withrancher 2.11.19
+echo 1000 > $T/webhook-down
+k3s_upgrade_ladder nocommit >$T/out 2>&1 ; rc=$?
+chk "27 rc"                        "$rc" "1"
+chk "27 nothing moved"             "$(cat $T/trace)$(saw 'helm upgrade')" "n"
+chk "27 says why"                  "$(saw 'the running rancher or its webhook does not answer')" "y"
 
 echo "pass=$pass fail=$fail"
 [ $fail -eq 0 ]
