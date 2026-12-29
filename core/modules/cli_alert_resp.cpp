@@ -861,7 +861,68 @@ NotifySettingMain(int argc, const char** argv)
     return CLI_SUCCESS;
 }
 
-bool putTrigger(
+// Split a comma-separated list. Strip the blanks around each item and drop the
+// items that are blank, so "a, b" gives "a" and "b".
+static std::vector<std::string>
+splitResponseList(const std::string& input)
+{
+    std::vector<std::string> items;
+    std::vector<std::string> raw = hex_string_util::split(input, ',');
+    for (std::vector<std::string>::iterator it = raw.begin(); it != raw.end(); it++) {
+        // strip() leaves an all-blank string as it is
+        if (it->find_first_not_of("\t ") == std::string::npos) {
+            continue;
+        }
+        hex_string_util::strip(*it);
+        items.push_back(*it);
+    }
+    return items;
+}
+
+// A trigger can only use a registered receiver: addOrUpdateTrigger() drops any
+// other. Name each one that is not registered; return false if there is any.
+static bool
+areReceiversRegistered(
+    const NotifySettingPolicy& settingPolicy,
+    const std::vector<std::string>& emails,
+    const std::vector<std::string>& slacks,
+    const std::vector<std::string>& execShells,
+    const std::vector<std::string>& execBins)
+{
+    bool ok = true;
+    for (std::vector<std::string>::const_iterator it = emails.begin(); it != emails.end(); it++) {
+        if (!settingPolicy.hasReceiverEmail(*it)) {
+            CliPrintf("email address %s is not a registered receiver", it->c_str());
+            ok = false;
+        }
+    }
+    for (std::vector<std::string>::const_iterator it = slacks.begin(); it != slacks.end(); it++) {
+        if (!settingPolicy.hasReceiverSlack(*it)) {
+            CliPrintf("slack url %s is not a registered receiver", it->c_str());
+            ok = false;
+        }
+    }
+    for (std::vector<std::string>::const_iterator it = execShells.begin(); it != execShells.end(); it++) {
+        if (!settingPolicy.hasReceiverExecShell(*it)) {
+            CliPrintf("exec shell %s is not a registered receiver", it->c_str());
+            ok = false;
+        }
+    }
+    for (std::vector<std::string>::const_iterator it = execBins.begin(); it != execBins.end(); it++) {
+        if (!settingPolicy.hasReceiverExecBin(*it)) {
+            CliPrintf("exec bin %s is not a registered receiver", it->c_str());
+            ok = false;
+        }
+    }
+
+    if (!ok) {
+        CliPrint("Register it first: notifications configure add receiver <email | slack | exec>");
+    }
+    return ok;
+}
+
+// Returns a CLI status. Nothing is saved when a receiver is not registered.
+int putTrigger(
     std::string name,
     bool enabled,
     std::string topic,
@@ -876,7 +937,11 @@ bool putTrigger(
     NotifySettingPolicy settingPolicy;
     NotifyTriggerPolicy triggerPolicy;
     if (!loadNotifyPolicy(policyManager, settingPolicy, triggerPolicy)) {
-        return false;
+        return CLI_UNEXPECTED_ERROR;
+    }
+
+    if (!areReceiversRegistered(settingPolicy, emails, slacks, execShells, execBins)) {
+        return CLI_INVALID_ARGS;
     }
 
     // update policy with input values
@@ -892,10 +957,10 @@ bool putTrigger(
         execBins);
 
     if (!commitNotifyPolicy(policyManager, settingPolicy, triggerPolicy)) {
-        return false;
+        return CLI_UNEXPECTED_ERROR;
     }
 
-    return true;
+    return CLI_SUCCESS;
 }
 
 bool deleteTrigger(std::string name)
@@ -1043,16 +1108,17 @@ NotifyTriggerMain(int argc, const char** argv)
         CliReadInputStr(argc, argv, 6, LABEL_RESP_EXEC_SHELL, &execShellInput);
         CliReadInputStr(argc, argv, 7, LABEL_RESP_EXEC_BIN, &execBinInput);
 
-        std::vector<std::string> emails = hex_string_util::split(emailInput, ',');
-        std::vector<std::string> slacks = hex_string_util::split(slackInput, ',');
-        std::vector<std::string> execShells = hex_string_util::split(execShellInput, ',');
-        std::vector<std::string> execBins = hex_string_util::split(execBinInput, ',');
+        std::vector<std::string> emails = splitResponseList(emailInput);
+        std::vector<std::string> slacks = splitResponseList(slackInput);
+        std::vector<std::string> execShells = splitResponseList(execShellInput);
+        std::vector<std::string> execBins = splitResponseList(execBinInput);
 
         std::string description;
         CliReadInputStr(argc, argv, 8, LABEL_RESP_DESCRIPTION, &description);
 
-        if (!putTrigger(name, enabled, topic, match, description, emails, slacks, execShells, execBins)) {
-            return CLI_UNEXPECTED_ERROR;
+        int rc = putTrigger(name, enabled, topic, match, description, emails, slacks, execShells, execBins);
+        if (rc != CLI_SUCCESS) {
+            return rc;
         }
     } else {
         /**
@@ -1126,4 +1192,6 @@ CLI_MODE_COMMAND("notifications", "set_trigger", NotifyTriggerMain, NULL,
     "            [<email address 1, email address 2>] [<slack url 1, slack url 2>]\n"
     "            [<exec shell 1, exec shell 2>] [<exec bin 1, exec bin 2>]\n"
     "            [<description>]\n"
-    "    delete: <name>");
+    "    delete: <name>\n"
+    "Register each email address, slack url and exec file as a receiver first\n"
+    "(notifications configure add receiver).");
