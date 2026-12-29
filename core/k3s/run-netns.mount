@@ -1,0 +1,15 @@
+# The first `ip netns add` after a boot mounts /run/netns onto itself in a propagation group of
+# its own. A pod already running then has its network namespace mounted a second time, out of
+# reach, and can never be deleted: "unlinkat /run/netns/cni-...: device or resource busy". With
+# the mount in place before k3s starts, ip finds it and leaves it as it is.
+[Unit]
+Description=Network namespace mounts
+
+[Mount]
+What=/run/netns
+Where=/run/netns
+Type=none
+Options=bind,shared
+
+[Install]
+WantedBy=local-fs.target
