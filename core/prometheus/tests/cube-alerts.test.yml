@@ -315,6 +315,13 @@ tests:
   # the previous VIP holder's last view: reachable, which never raises anything
   - series: 'vm_health_resp{job="telegraf", instance="c2", host="c2", proto="arping", id="vm3", ip="10.0.0.7"}'
     values: '0.5x14'
+  # no reply twice, then deleted: -3 ends its -1, so neither a warning nor a recovery
+  - series: 'vm_health_resp{job="telegraf", instance="c1", host="c1", proto="arping", id="vm5", ip="10.0.0.9"}'
+    values: '0.6 -1x6 -3x20'
+  promql_expr_test:
+  - expr: count_over_time(ALERTS{ip="10.0.0.9", alertstate="firing"}[30m])
+    eval_time: 25m
+    exp_samples: []
   alert_rule_test:
   - eval_time: 0m
     alertname: NET00003I

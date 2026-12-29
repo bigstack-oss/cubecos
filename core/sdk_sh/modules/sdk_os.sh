@@ -3195,7 +3195,7 @@ _os_mgr_ping_host()
 {
     is_control_node || return 1
     local active_host=$(pcs status 2>/dev/null | awk '/IPaddr2/{print $5}')
-    [ -z "$active_host" -o "$active_host" = "$(hostname)" ] || return 1
+    [ -z "$active_host" -o "$active_host" = "$(hostname)" ] || return 2
 
     local cmp
     for cmp in $(cubectl node -r compute list -j | jq -r .[].hostname) ; do
@@ -3223,10 +3223,42 @@ os_mgr_port_reap()
     ssh $r $HEX_SDK os_mgr_iface_sweep $(mariadb -B -N -u root -D neutron -e "SELECT p.id FROM ports p WHERE $mgr") 2>/dev/null
 }
 
+# telegraf serves a point for 35 minutes, whatever becomes of the VM: a deleted one's last -1 would
+# raise NET00004W, and a former VIP holder's last reply would hide an outage. So a pair reported by
+# the previous pass and not by this one gets resp=-3 once, which no alert rule matches, when nova no
+# longer runs the VM, or, with "all", when another control does the probing now. One nova still runs
+# but was not probed (being evacuated, say) keeps its point.
+# $1: the file of the "id ip" pairs last reported; $2: this pass's pairs, or "all"
+_os_instance_ping_close()
+{
+    local state=$1 now=$2
+    local pair keep=
+    while read -r pair ; do
+        [ -n "$pair" ] || continue
+        if [ "$now" != "all" ] ; then
+            grep -qxF "$pair" <<<"$now" && continue
+            if [ "$(mariadb -B -N -u root -D nova -e "SELECT COUNT(*) FROM instances WHERE uuid = '${pair% *}' AND deleted = 0 AND vm_state = 'active'")" != "0" ] ; then
+                keep+="$pair"$'\n'
+                continue
+            fi
+        fi
+        [ "$FORMAT" == "line" ] && echo "vm.health,host=$HOSTNAME,proto=arping,id=${pair% *},ip=${pair#* } resp=-3"
+    done < <(cat $state 2>/dev/null)
+
+    [ "$now" != "all" ] || now=
+    mkdir -p ${state%/*} && printf '%s' "$now$keep" > $state
+}
+
 os_nova_instance_ping()
 {
-    local r
-    r=$(_os_mgr_ping_host) || return 0
+    local state=${INSTANCE_PING_STATE:-/run/cube/instance_ping}
+    local r reported=
+    r=$(_os_mgr_ping_host)
+    case $? in
+        0) ;;
+        2) _os_instance_ping_close $state all ; return 0 ;;
+        *) return 0 ;;
+    esac
     local active_host=$(hostname)
 
     # mysql cols
@@ -3301,11 +3333,14 @@ os_nova_instance_ping()
                 [ -n "$(mariadb -B -N -u root -D nova -e "SELECT 1 FROM instances WHERE uuid = '$dev_id' AND deleted = 0 AND vm_state = 'active' AND task_state IS NULL")" ] || continue
                 resp_time=-1
             fi
+            reported+="$dev_id $ip"$'\n'
             if [ "$FORMAT" == "line" ] ; then
                 echo "vm.health,host=$HOSTNAME,proto=arping,id=$dev_id,ip=$ip resp=$resp_time"
             fi
         done
     done
+
+    _os_instance_ping_close $state "$reported"
 }
 
 os_purge_project()

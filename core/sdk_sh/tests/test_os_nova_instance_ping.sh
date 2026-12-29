@@ -4,7 +4,7 @@
 # covering #482: the probe reported VMs that are not down as unreachable (resp -1), and
 # reported the VMs of a powered-off compute as reachable (OVN answers ARP for their ports).
 #
-# Self-contained: extracts the two functions and stubs mariadb (neutron ports, nova
+# Self-contained: extracts the functions and stubs mariadb (neutron ports, nova
 # instances), ssh (the namespace check and arping on the compute), ping, cubectl and pcs,
 # so it needs no cluster.
 #
@@ -17,7 +17,10 @@ SRC="$DIR/../modules/sdk_os.sh"
 extract() { awk -v fn="^$1\\\\(\\\\)" '$0 ~ fn {f=1} f{print} f&&/^}/{exit}' "$2"; }
 load() { # load <file>
     local fn
-    for fn in _os_mgr_ping_host os_nova_instance_ping ; do
+    unset -f _os_instance_ping_close
+    for fn in _os_mgr_ping_host _os_instance_ping_close os_nova_instance_ping ; do
+        # the negative control's module has no _os_instance_ping_close
+        [ "$1" = "$SRC" ] || [ "$fn" != _os_instance_ping_close ] || continue
         eval "$(extract "$fn" "$1")"
         [ "$(type -t "$fn")" = function ] || { echo "FAIL: $fn not extracted from $1"; exit 1; }
     done
@@ -29,6 +32,8 @@ command -v jq >/dev/null 2>&1 || { echo "SKIP: needs jq"; exit 0; }
 HOSTNAME=cc1
 FORMAT=line
 HEX_SDK=hex_sdk
+INSTANCE_PING_STATE=$(mktemp)
+trap 'rm -f "$INSTANCE_PING_STATE"' EXIT
 is_control_node() { return 0; }
 pcs() { :; }                       # non-HA: no IPaddr2 resource
 hostname() { echo cc1; }
@@ -47,6 +52,10 @@ unset NOVA_NOW
 mariadb() {
     local a="$*" u
     case "$a" in
+        *"-D nova"*"COUNT(*)"*)   # NOVA_FAIL: nova's database does not answer
+            [ -z "${NOVA_FAIL:-}" ] || return 1
+            u=${a#*uuid = \'} ; u=${u%%\'*}
+            printf '%s\n' "${NOVA_VMSTATE_ACTIVE-$NOVA_ACTIVE}" | grep -c "^$u"$'\t' ;;
         *"-D nova"*"uuid = '"*)
             u=${a#*uuid = \'} ; u=${u%%\'*}
             printf '%s\n' "${NOVA_NOW-$NOVA_ACTIVE}" | grep -q "^$u"$'\t' && echo 1 ;;
@@ -102,6 +111,22 @@ ck "$(point vm2)" "" "gone since the pass began: no point"
 ck "$(point vm1)" 0.812 "still running: its time"
 unset NOVA_NOW
 
+# ---- 1c. reported by one pass, gone by the next: -3 once, in place of the point telegraf would
+# serve for 35 minutes ----
+OUT=$(os_nova_instance_ping arping 2>/dev/null)
+ck "$(point vm2)" -1 "down, before it goes"
+NOVA_KEEP=$NOVA_ACTIVE NOVA_ACTIVE=$(printf 'vm1\tcmp1\nvm3\tcmp2\nvm5\tcmp1')
+OUT=$(NOVA_FAIL=1 os_nova_instance_ping arping 2>/dev/null)
+ck "$(point vm2)" "" "nova's database does not answer: nothing known, no point"
+OUT=$(NOVA_VMSTATE_ACTIVE=$NOVA_KEEP os_nova_instance_ping arping 2>/dev/null)
+ck "$(point vm2)" "" "still active with a task, an evacuation: no point"
+OUT=$(os_nova_instance_ping arping 2>/dev/null)
+ck "$(point vm2)" -3 "deleted or stopped: -3"
+ck "$(point vm1)" 0.812 "still running: its time only"
+OUT=$(os_nova_instance_ping arping 2>/dev/null)
+ck "$(point vm2)" "" "once"
+NOVA_ACTIVE=$NOVA_KEEP
+
 # ---- 2. a compute that does not answer ping: its VMs -2, whatever ARP says ----
 DOWN=" cmp2 " REPLY=" 10.0.0.5 10.0.0.7 " SSH_FAIL=" "
 OUT=$(os_nova_instance_ping arping 2>/dev/null)
@@ -122,13 +147,15 @@ NO_NETNS=0
 # ---- 5. off the VIP holder: nothing ----
 pcs() { echo " * vip (ocf:heartbeat:IPaddr2): Started cc2"; }
 OUT=$(os_nova_instance_ping arping 2>/dev/null)
+ck "$(echo "$OUT" | grep -c ' resp=-3$')/$(echo "$OUT" | wc -l)" 4/4 "the VIP moved away: -3 for all it reported, and no other point"
+OUT=$(os_nova_instance_ping arping 2>/dev/null)
 ck "$OUT" "" "not the VIP holder: no points"
 
 # ---- 6. negative control: the probe before #482 reports both kinds wrongly ----
 pcs() { :; }
 BASE_REF=83c5688a
 BASE_SRC=$(mktemp)
-trap 'rm -f "$BASE_SRC"' EXIT
+trap 'rm -f "$BASE_SRC" "$INSTANCE_PING_STATE"' EXIT
 if git -C "$DIR" show "$BASE_REF:core/sdk_sh/modules/sdk_os.sh" > "$BASE_SRC" 2>/dev/null; then
     load "$BASE_SRC"
     DOWN=" cmp2 " REPLY=" 10.0.0.5 10.0.0.7 " SSH_FAIL=" "
