@@ -475,6 +475,7 @@ cube_cluster_start_cluster()
     _cube_cluster_start_env
     touch /run/cube_cluster_wide.ran # marker: this node ran the cluster-wide half (expect: master only)
     cube_cephfs_deferred_bringup_all
+    Quiet -n $HEX_SDK ceph_down_out_interval_sync # needs cephfs to tell a roll from a leftover
     if [ "$VERBOSE" == "1" ] ; then
         /usr/sbin/hex_config -p trigger cluster_start
     else

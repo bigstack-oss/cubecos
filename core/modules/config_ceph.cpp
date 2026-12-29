@@ -867,7 +867,6 @@ UpdateConfig(
     fprintf(fout, "mon client ping timeout = 10\n");
     fprintf(fout, "mon election timeout = 3\n");
     fprintf(fout, "mon osd report timeout = 20\n");
-    fprintf(fout, "mon osd down out interval = 20\n");
     fprintf(fout, "mds beacon grace  = 10\n");
     fprintf(fout, "mds beacon mon down grace = 10\n");
     fprintf(fout, "mds reconnect timeout = 5\n");

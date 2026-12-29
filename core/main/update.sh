@@ -14,8 +14,13 @@ if [ "$FIRST_CTRLHOST" == "$(hostname)" ]; then
     hex_sdk support_mysql_backup_create
     # Guard ceph for the whole rolling upgrade BEFORE any node reboots (covers the
     # first node too); the relay re-sets it per step and clears it on
-    # completion/pause/abort.
-    hex_sdk ceph_enter_rolling
+    # completion/pause/abort. Only for a roll: nothing lifts it after a package
+    # staged by hand, which gets just the (expiring) auto-repair standdown.
+    if [ "$(timeout 10 jq -r .state /mnt/cephfs/rolling/job.json 2>/dev/null)" = "running" ]; then
+        hex_sdk ceph_enter_rolling
+    else
+        hex_sdk cluster_rolling_marker_set
+    fi
     # every broker still runs this release; the next minor refuses to start while a flag it
     # requires is off (#2164), so enable them all before any node reboots. Never fails the
     # staging: a broker that refuses keeps its data and the bootstrap goes on without it.

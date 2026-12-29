@@ -273,6 +273,8 @@ _power_roll_kick_stop()
 {
     local host=$1 ip=$2 master=$3
     log_info "rolling_$(_power_roll_kind): aborted while $host was in flight; not rebooting it"
+    # the kick may have re-taken the guard after the abort lifted it
+    Quiet -n $HEX_SDK ceph_leave_rolling
     _power_roll_node_settle "$host" "$master"
     rm -f "$ROLLING_DIR/.drained.$host"
     timeout 15 ssh -o ConnectTimeout=5 root@$ip "rm -f $ROLLING_RECOVER_MARKER" </dev/null >/dev/null 2>&1
@@ -313,6 +315,9 @@ _power_roll_kick()
         _power_roll_pause "no octavia health-manager other than $host has octavia-hm0 up -- amphora heartbeats would stop with $host down; once octavia-hm0 is back on another node, run rolling_restart continue"
         return 1
     fi
+
+    # re-take the osd-out guard per node: a mon that restarted since may have lost it
+    Quiet -n $HEX_SDK ceph_enter_rolling
 
     _power_roll_set_str inflight "$host"
     _power_roll_set_node_num "$host" started $(date +%s)
@@ -750,8 +755,6 @@ power_roll_start()
     # The roll owns service state while it runs; background auto-repair must not
     # restart services on a node being drained/rebooted.
     cluster_rolling_marker_set
-    # Keep rebooting nodes' OSDs from being marked out for the whole roll.
-    Quiet -n $HEX_SDK ceph_enter_rolling
 
     # Serialize start across nodes: the check-and-claim must be atomic so two
     # operators triggering from different hosts can't both create a job. The
@@ -810,6 +813,9 @@ power_roll_start()
             > $ROLLING_JOB.tmp && mv $ROLLING_JOB.tmp $ROLLING_JOB
     ) 200>"$ROLLING_DIR/.lock"
     [ $? -eq 0 ] || return 1
+    # Keep rebooting nodes' OSDs from being marked out for the whole roll. After
+    # the claim: a refused start has no roll end to lift it.
+    Quiet -n $HEX_SDK ceph_enter_rolling
     # started = job claimed, before staging or the first drain
     /usr/sbin/hex_log_event -e CLU00001I "${ROLL_EVENT_ATTRS:-interface=system,host=$HOSTNAME},category=cluster,sub=rolling_$(_power_roll_cli_verb $kind),action=start,scope=$_scope"
 
@@ -1345,8 +1351,12 @@ power_roll_watchdog()
 
     # Every ticking node stops its own timer when its roll is gone (paused
     # stays armed; "continue" re-arms). Only the VIP holder acts below.
-    local _state=""
-    [ -e "$ROLLING_JOB" ] && _state=$(jq -r '.state // ""' $ROLLING_JOB 2>/dev/null)
+    local _state=$(timeout -k 5 5 jq -r '.state // ""' "$ROLLING_JOB" 2>/dev/null)
+    # Unreadable is not "no roll": the VIP holder ticks on without cephfs while it
+    # goes down for its own reboot. Leave everything as it is then.
+    if [ -z "$_state" ] ; then
+        timeout -k 5 5 mountpoint -q /mnt/cephfs && timeout -k 5 5 test ! -e "$ROLLING_JOB" || return 0
+    fi
     [ "$_state" = "paused" ] && return 0
     [ "$_state" != "running" ] && Quiet -n systemctl stop hex-roll-watchdog.timer
 
@@ -1360,7 +1370,7 @@ power_roll_watchdog()
     if [ "$_state" != "running" ] ; then
         # sweep the roll's stale osd-out pin (an admin's own value is left alone)
         if timeout 20 ceph config dump 2>/dev/null | grep -qE 'mon_osd_down_out_interval[[:space:]]+3600\b' ; then
-            log_warning "roll_watchdog: stale mon_osd_down_out_interval=3600 with no active roll -- clearing"
+            log_warning "roll_watchdog: stale mon_osd_down_out_interval=3600 with no active roll -- restoring the usual value"
             Quiet -n $HEX_SDK ceph_leave_rolling
         fi
         return 0

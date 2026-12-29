@@ -70,6 +70,7 @@ chk "1 resume on master"   "$(has 'rr m1 hexsdk power_node_resume n1')" y
 chk "1 not paused"         "$(has 'pause')" n
 chk "1 job aborted"        "$(job .state)" aborted
 chk "1 n1 pending"         "$(job '.nodes[0].status')" pending
+chk "1 osd guard lifted"   "$(grep -o 'ceph_[a-z]*_rolling' $CALLS | tail -1)" ceph_leave_rolling
 chk "1 drained rec gone"   "$([ -e $ROLLING_DIR/.drained.n1 ] && echo y || echo n)" n
 
 # 2. abort while the drain fails -> stop, not pause (pause would revive the job)
@@ -83,6 +84,7 @@ EVAC_RC=0
 newjob running; ON_EVAC=:
 _power_roll_kick n1 >/dev/null
 chk "3 reboots"     "$(has 'hex_cli -c reboot')" y
+chk "3 osd guard first" "$(grep -oE 'ceph_[a-z]*_rolling|power_node_evacuate|hex_cli -c reboot' $CALLS | tr '\n' ';')" "ceph_enter_rolling;power_node_evacuate;hex_cli -c reboot;"
 chk "3 rebooting"   "$(job '.nodes[0].status')" rebooting
 chk "3 no resume"   "$(has 'power_node_resume')" n
 
