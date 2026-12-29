@@ -10,7 +10,7 @@ set -u
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC="$DIR/../modules/sdk_power.sh"
 
-for fn in _power_roll_write _power_roll_set_node_num _power_roll_aborted _power_roll_drain_live \
+for fn in _power_roll_write _power_roll_lb_ip _power_roll_lb _power_roll_set_node_num _power_roll_aborted _power_roll_drain_live \
           _power_roll_node_settle _power_roll_kick_stop _power_roll_kick power_roll_advance \
           power_roll_decision power_node_evacuate power_node_resume _power_masakari_host_segments \
           power_node_maint_hold power_node_maint_release ; do
@@ -44,9 +44,10 @@ cubectl(){ echo '[{"hostname":"n1","ip":{"management":"10.0.0.1"}},{"hostname":"
 HEX_SDK=hexsdk; hexsdk(){ echo "sdk $*" >> $CALLS; return 0; }
 ssh(){ echo "ssh $*" >> $CALLS; }
 # remote_run: the master runs power_node_evacuate; ON_EVAC simulates what happens during the drain
-ON_EVAC=:; EVAC_RC=0
+ON_EVAC=:; EVAC_RC=0; HAPROXY_ABORT=0
 remote_run(){ echo "rr $1 $2" >> $CALLS
     case "$2" in *"power_node_evacuate "*) : > $ROLLING_DIR/.drained.n1; eval "$ON_EVAC"; return $EVAC_RC ;;
+                 *haproxy_node_drain*) [ "$HAPROXY_ABORT" = 1 ] && _power_roll_set_str state aborted ;;
                  *"virsh list"*) echo 0 ;; esac; return 0; }
 # masakari hosts table as "<segment> <on_maintenance>" lines; segment host update edits it
 ROWS=$T/rows; : > $ROWS
@@ -88,6 +89,24 @@ chk "3 osd guard first" "$(grep -oE 'ceph_[a-z]*_rolling|power_node_evacuate|hex
 chk "3 rebooting"   "$(job '.nodes[0].status')" rebooting
 chk "3 no resume"   "$(has 'power_node_resume')" n
 
+# 3a. out of haproxy on every control, after the evacuation and before the reboot
+newjob running; _power_roll_kick n1 >/dev/null
+chk "3a out of haproxy last, on every control" "$(grep -oE 'rr n[12] .*haproxy_node_drain n1 10.0.0.1|power_node_evacuate|hex_cli -c reboot' $CALLS | sed 's/timeout 120 hexsdk //' | sort | tr '\n' ';')" \
+    "hex_cli -c reboot;power_node_evacuate;rr n1 haproxy_node_drain n1 10.0.0.1;rr n2 haproxy_node_drain n1 10.0.0.1;"
+chk "3a haproxy after evacuate, before reboot" "$(grep -oE 'haproxy_node_[a-z]*|power_node_evacuate|hex_cli -c reboot' $CALLS | uniq | tr '\n' ';')" "power_node_evacuate;haproxy_node_drain;hex_cli -c reboot;"
+# 3b. abort while haproxy is being drained -> no reboot, node put back
+newjob running; HAPROXY_ABORT=1
+_power_roll_kick n1 >/dev/null
+chk "3b no reboot"    "$(has 'hex_cli -c reboot')" n
+chk "3b back in haproxy" "$(grep -oE 'haproxy_node_[a-z]*' $CALLS | tail -1)" haproxy_node_undrain
+HAPROXY_ABORT=0
+# 3c. a compute node and a lone control are no haproxy backends to drain
+newjob running; _power_roll_write '.nodes[0].role="compute"'
+_power_roll_kick n1 >/dev/null; chk "3c compute" "$(has 'haproxy_node')" n
+newjob running
+( cubectl(){ echo '[{"hostname":"n1","ip":{"management":"10.0.0.1"}}]'; }; _power_roll_kick n1 >/dev/null )
+chk "3c lone control" "$(has 'haproxy_node')" n; chk "3c lone control reboots" "$(has 'hex_cli -c reboot')" y
+
 # 4. abort of a live drain leaves the undo to the kick (no race with the drain)
 newjob running draining; _power_roll_set_str inflight n1; : > $ROLLING_DIR/.draining.n1; : > $CALLS
 power_roll_decision abort >/dev/null
@@ -106,6 +125,7 @@ chk "5 n1 pending"  "$(job '.nodes[0].status')" pending
 newjob running rebooting; _power_roll_set_str inflight n1; : > $CALLS
 power_roll_decision abort >/dev/null
 chk "6 no resume"   "$(has 'power_node_resume')" n
+chk "6 back in haproxy at once" "$(has 'haproxy_node_undrain n1')" y
 touch $ROLLING_RECOVER_MARKER
 power_roll_advance n1
 chk "6 boot settles"     "$(has 'rr m1 hexsdk power_node_resume n1')" y
@@ -146,6 +166,24 @@ DRAIN_RC=1; : > $CALLS
 power_node_evacuate n1
 chk "10 fail releases"     "$(has 'on_maintenance False')" y
 chk "10 fail rows"         "$(cut -f2 $ROWS)" 0
+
+# 11. a paused roll holds no node out of haproxy
+eval "$(awk '/^_power_roll_pause\(\)/{p=1} p{print} p&&/^}/{exit}' "$SRC")"
+/usr/sbin/hex_log_event(){ :; }
+newjob running rebooting; _power_roll_set_str inflight n1; : > $CALLS
+_power_roll_pause "deadline" 2>/dev/null
+chk "11 back in haproxy" "$(has 'haproxy_node_undrain n1')" y
+
+# 12. the watchdog tick repeats the in-flight node's drain, ends any other
+eval "$(awk '/^power_roll_watchdog\(\)/{p=1} p{print} p&&/^}/{exit}' "$SRC")"
+is_control_node(){ return 0; }; systemctl(){ :; }; ip(){ :; }; SETTINGS_TXT=x
+echo 'T_cubesys_control_vip=10.0.0.10' > $T/hex_tuning; PATH=$T:$PATH
+HAPROXY_DRAIN_DIR=$T/hd; mkdir $HAPROXY_DRAIN_DIR; echo "n1 10.0.0.1" > $HAPROXY_DRAIN_DIR/node
+tickop(){ : > $CALLS; power_roll_watchdog; grep -oE 'haproxy_node_[a-z]*' $CALLS; }
+newjob running rebooting; _power_roll_set_str inflight n1; chk "12 in flight" "$(tickop)" haproxy_node_reapply
+_power_roll_set_str inflight n2; chk "12 other node in flight" "$(tickop)" haproxy_node_undrain
+_power_roll_set_str inflight n1; _power_roll_set_str state paused; chk "12 paused" "$(tickop)" haproxy_node_undrain
+rm -rf $HAPROXY_DRAIN_DIR; chk "12 nothing drained" "$(tickop)" ""
 
 echo "PASS=$pass FAIL=$fail"
 [ $fail -eq 0 ]

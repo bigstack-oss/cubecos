@@ -152,10 +152,45 @@ _power_roll_set_phase_ts()
 
 _power_roll_set_node_num() { _power_roll_write --arg h "$1" --argjson v "$3" "(.nodes[]|select(.hostname==\$h).$2)=\$v" ; }
 
+# Print the management ip of <host> if haproxy on the control nodes has it as a
+# backend with peers: a control node of an HA cluster. Fails for any other.
+_power_roll_lb_ip()
+{
+    local role ip
+    IFS=$'\t' read -r role ip <<< "$(jq -r --arg h "$1" '.nodes[]|select(.hostname==$h)|"\(.role)\t\(.ip)"' $ROLLING_JOB 2>/dev/null)"
+    case "$role" in
+        *control*|edge-core|moderator) ;;
+        *) return 1 ;;
+    esac
+    [ "$(cubectl node list -r control -j 2>/dev/null | jq length 2>/dev/null)" -gt 1 ] 2>/dev/null || return 1
+    echo "$ip"
+}
+
+# Take <host> out of the haproxy backends on every control node ("drain") or put
+# it back ("undrain"). Best effort: haproxy's health checks cover a control node
+# this cannot reach.
+_power_roll_lb()
+{
+    local op=$1 host=$2 ip n pids=()
+    ip=$(_power_roll_lb_ip "$host") || return 0
+    for n in $(cubectl node list -r control -j | jq -r '.[].hostname') ; do
+        # subshell: remote_run exits on an unsshable node
+        (
+            remote_run "$n" "timeout 120 $HEX_SDK haproxy_node_$op $host $ip" </dev/null >/dev/null 2>&1 ||
+                log_warning "rolling: haproxy_node_$op $host did not complete on $n"
+        ) &
+        pids+=($!)
+    done
+    [ ${#pids[@]} -eq 0 ] || wait "${pids[@]}"
+    return 0
+}
+
 _power_roll_pause()
 {
     _power_roll_set_str reason "$1"
     _power_roll_set_str state paused
+    # a paused roll holds no node out; the health checks cover one that is down
+    _power_roll_lb undrain "$(jq -r '.inflight // ""' $ROLLING_JOB 2>/dev/null)"
     # release the roll's cluster guards; "continue" re-takes them
     Quiet -n $HEX_SDK ceph_leave_rolling
     echo "rolling $(_power_roll_kind) paused: $1" >&2
@@ -249,11 +284,12 @@ _power_roll_drain_live()
     [ -e "$ROLLING_DIR/.draining.$1" ] && [ $(( $(date +%s) - ${hb:-0} )) -lt ${ROLLING_DRAIN_LIVE_SECS:-120} ]
 }
 
-# Undo a node's drain-side state: restore VMs it suspended, re-enable
+# Undo a node's drain-side state: put it back in haproxy, restore VMs it suspended, re-enable
 # nova-compute and release the roll's masakari maintenance (on the master).
 _power_roll_node_settle()
 {
     local host=$1 master=$2 arun="$CLUSTER_ACTIVE_RUNNING" vm disp
+    _power_roll_lb undrain "$host"
     if [ -s "$arun" ] ; then
         while read -r vm disp _ ; do
             [ -z "$vm" ] && continue
@@ -370,6 +406,10 @@ _power_roll_kick()
         _power_roll_pause "$host ($ip) is unreachable"
         return 1
     fi
+
+    # the node leaves haproxy before it goes down, not 10 s of failed checks after
+    echo "taking $host out of the haproxy backends"
+    _power_roll_lb drain "$host"
 
     # last abort check: nothing below can be undone
     if _power_roll_aborted ; then
@@ -904,8 +944,11 @@ power_roll_advance()
     if [ -n "$inflight" ] && [ "x$inflight" = "x$booted" ] ; then
         # own o-hm0 back before the roll moves on (restart roll only)
         [ "x$booted" = "x$HOSTNAME" ] && Quiet -n $HEX_SDK os_octavia_roll_node_up
-        # Restore the VMs this node suspended (downtime acknowledged at confirm
-        # time), re-enable compute, release masakari maintenance.
+        # its APIs answer before haproxy sends it requests again (best effort)
+        _power_roll_lb_ip "$booted" >/dev/null && ROLLING_API_READY_TIMEOUT=180 _power_roll_api_ready >/dev/null
+        # Put it back in haproxy, restore the VMs this node suspended (downtime
+        # acknowledged at confirm time), re-enable compute, release masakari
+        # maintenance.
         _power_roll_node_settle "$booted" "$master"
         _power_roll_set_node_num "$booted" finished $(date +%s)
         _power_roll_set_node_status "$booted" done
@@ -929,6 +972,8 @@ power_roll_advance()
     local next=$(jq -r 'first(.nodes[]|select(.status=="pending")|.hostname) // ""' $ROLLING_JOB)
     if [ -z "$next" ] ; then
         _power_roll_watchdog_disarm
+        # nobody watches from here on: a control node that missed its undrain gets another go
+        cmd -c "[ ! -d /run/cube_haproxy_drain ] || $HEX_SDK haproxy_node_undrain" >/dev/null 2>&1
         # Chassis first, central last: every node now runs the new firmware, so move the
         # OVN central off the version the control nodes carried across (a no-op when
         # there is none). Before the job is marked done, so auto-repair still stands
@@ -1208,6 +1253,8 @@ power_roll_decision()
             _power_roll_set_str inflight ""
             if [ -n "$inflight" ] && [ -n "$owner" ] ; then
                 echo "$inflight is $st; $owner restores its compute/maintenance state"
+                # not left to a node that may never boot again
+                _power_roll_lb undrain "$inflight"
             elif [ -n "$inflight" ] ; then
                 _power_roll_node_settle "$inflight" "$(_power_roll_master)"
                 rm -f "$ROLLING_DIR/.drained.$inflight"
@@ -1359,6 +1406,18 @@ power_roll_watchdog()
     if [ -z "$_state" ] ; then
         timeout -k 5 5 mountpoint -q /mnt/cephfs && timeout -k 5 5 test ! -e "$ROLLING_JOB" || return 0
     fi
+
+    # This node's haproxys: repeat the in-flight node's drain (a reload forgets
+    # it), end one the roll no longer holds.
+    if [ -d "${HAPROXY_DRAIN_DIR:-/run/cube_haproxy_drain}" ] ; then
+        local _out=$(cut -d' ' -f1 "${HAPROXY_DRAIN_DIR:-/run/cube_haproxy_drain}/node" 2>/dev/null)
+        if [ "$_state" = running ] && [ -n "$_out" ] && [ "$_out" = "$(jq -r '.inflight // ""' $ROLLING_JOB 2>/dev/null)" ] ; then
+            Quiet -n $HEX_SDK haproxy_node_reapply
+        else
+            Quiet -n $HEX_SDK haproxy_node_undrain
+        fi
+    fi
+
     [ "$_state" = "paused" ] && return 0
     [ "$_state" != "running" ] && Quiet -n systemctl stop hex-roll-watchdog.timer
 
