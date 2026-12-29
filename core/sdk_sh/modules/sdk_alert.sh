@@ -73,35 +73,37 @@ alert_jail_run()
     local name="$1"
     local type="$2"
     local alert_data="$3"
-    local valid_name="$(echo "$name" | tr -cd 'a-zA-Z-')"
+    # cube-cos-api runs several responses at once, and one script can get several alerts close
+    # together: each run has a Job and a ConfigMap of its own. 40 keeps the Job's name within the
+    # 63 characters its pods' labels take.
+    local run_name="$(echo "$name" | tr -cd 'a-zA-Z-' | cut -c 1-40)-$(openssl rand -hex 4)"
 
     $KUBECTL get namespace "$ALERT_RESP_EXEC_RUNNER_NAMESPACE" >/dev/null 2>&1 || $KUBECTL create namespace "$ALERT_RESP_EXEC_RUNNER_NAMESPACE"
-    ($KUBECTL get configmap "exec-$valid_name.$type" --namespace "$ALERT_RESP_EXEC_RUNNER_NAMESPACE" && $KUBECTL delete configmap "exec-$valid_name.$type" --namespace "$ALERT_RESP_EXEC_RUNNER_NAMESPACE") || true
-    $KUBECTL create configmap "exec-$valid_name.$type" --from-file="$ALERT_RESP_DIR/exec_$name.$type" --namespace "$ALERT_RESP_EXEC_RUNNER_NAMESPACE"
+    $KUBECTL create configmap "exec-$run_name.$type" --from-file="$ALERT_RESP_DIR/exec_$name.$type" --namespace "$ALERT_RESP_EXEC_RUNNER_NAMESPACE"
 
     local job_dir=$(MakeTempDir)
     if [ "$type" == "shell" ] ; then
         cat "$ALERT_SHARE_DIR/exec_job_templates/exec_shell_job.yaml.in" \
             | yq -o=json "." \
-            | jq -c --arg exec_name "exec-shell-${valid_name}" '.metadata.name = $exec_name' \
-            | jq -c --arg exec_configmap "exec-${valid_name}.${type}" '.spec.template.spec.volumes[0].configMap.name = $exec_configmap' \
+            | jq -c --arg exec_name "exec-shell-${run_name}" '.metadata.name = $exec_name' \
+            | jq -c --arg exec_configmap "exec-${run_name}.${type}" '.spec.template.spec.volumes[0].configMap.name = $exec_configmap' \
             | jq -c --arg exec_full_path "${ALERT_RESP_DIR}/exec_${name}.${type}" '.spec.template.spec.containers[0].command[1] = $exec_full_path' \
             | jq -c --arg event_data "$alert_data" '.spec.template.spec.containers[0].env[0].value = $event_data' \
             | yq -p=json -o=yaml "." > "$job_dir/job.yaml"
-        _alert_run_job "exec-shell-$valid_name" "$job_dir/job.yaml"
+        _alert_run_job "exec-shell-$run_name" "$job_dir/job.yaml"
     elif [ "$type" == "bin" ] ; then
         cat "$ALERT_SHARE_DIR/exec_job_templates/exec_bin_job.yaml.in" \
             | yq -o=json "." \
-            | jq -c --arg exec_name "exec-bin-${valid_name}" '.metadata.name = $exec_name' \
-            | jq -c --arg exec_configmap "exec-${valid_name}.${type}" '.spec.template.spec.volumes[0].configMap.name = $exec_configmap' \
+            | jq -c --arg exec_name "exec-bin-${run_name}" '.metadata.name = $exec_name' \
+            | jq -c --arg exec_configmap "exec-${run_name}.${type}" '.spec.template.spec.volumes[0].configMap.name = $exec_configmap' \
             | jq -c --arg exec_full_path "${ALERT_RESP_DIR}/exec_${name}.${type}" '.spec.template.spec.containers[0].command[1] = $exec_full_path' \
             | jq -c --arg event_data "$alert_data" '.spec.template.spec.containers[0].env[0].value = $event_data' \
             | yq -p=json -o=yaml "." > "$job_dir/job.yaml"
-        _alert_run_job "exec-bin-$valid_name" "$job_dir/job.yaml"
+        _alert_run_job "exec-bin-$run_name" "$job_dir/job.yaml"
     fi
     RemoveTempFiles
 
-    $KUBECTL delete configmap "exec-$valid_name.$type" --namespace "$ALERT_RESP_EXEC_RUNNER_NAMESPACE"
+    $KUBECTL delete configmap "exec-$run_name.$type" --namespace "$ALERT_RESP_EXEC_RUNNER_NAMESPACE"
 }
 
 alert_resp_runner()
