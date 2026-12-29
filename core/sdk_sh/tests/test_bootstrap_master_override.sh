@@ -26,6 +26,7 @@ sed -e "s|/usr/sbin/hex_tuning /etc/settings.txt|$TMP/tuning|" \
     -e "s|/etc/appliance/state/boot_mode|$TMP/boot_mode|" \
     -e "s|/run/cube_commit_done|$TMP/commit_done|" \
     -e "s|/run/cube_bootstrap.log|$TMP/bootstrap.log|" \
+    -e "s|/var/log/cube_bootstrap.log|$TMP/bootstrap_history.log|" \
     -e "s|/store/rolling_recover|$TMP/rolling_recover|" \
     "$SRC" > "$TMP/bootstrap"
 
