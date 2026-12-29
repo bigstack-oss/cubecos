@@ -171,13 +171,24 @@ groups:
 
 # ---- reachability and health: alert_device, alert_host, alert_host_services.tick ---------------
 # Several nodes report the same thing (every node pings the devices' BMCs it lists, every control
-# pings every node), so a target is down only when no reporter reaches it. A reporter that is itself
-# down is scraped as down, and its series go stale at once.
+# pings every node, itself included), so a target is down only when no reporter reaches it. The last
+# values of a reporter that is itself down must not count, or its "reachable" would hide the others'
+# "unreachable" for 35 minutes, and do so again once it is back, until its inputs have run. So the
+# rules that take the best of several reporters read what each serves now, and fall back on
+# last_over_time only for one in cube:telegraf:steady: no 3 failed scrapes in a row in the last
+# 35 minutes, which a reload or restart of telegraf does not cause.
+
+- name: cube-telegraf
+  rules:
+  - record: cube:telegraf:steady
+    expr: min_over_time(max_over_time(up{job="telegraf"}[3m])[35m:1m]) == 1
 
 - name: cube-device-ping
   rules:
   - record: cube:device_ping:resp
-    expr: max by (hostname, ip) (last_over_time(ipmi_sensor_resp{job="telegraf", name="ping_checker"}[35m]))
+    expr: |
+      max by (hostname, ip) (ipmi_sensor_resp{job="telegraf", name="ping_checker"}
+        or (last_over_time(ipmi_sensor_resp{job="telegraf", name="ping_checker"}[35m]) and on (instance) cube:telegraf:steady))
   - alert: DEV00001I
     expr: cube:device_ping:resp >= 0
     labels: {kind: threshold, alert_type: host, category: DEV, severity: I, key: DEV00001I}
@@ -194,7 +205,9 @@ groups:
 - name: cube-node-health
   rules:
   - record: cube:node_health:status
-    expr: max by (node) (last_over_time(node_health_status{job="telegraf"}[35m]))
+    expr: |
+      max by (node) (node_health_status{job="telegraf"}
+        or (last_over_time(node_health_status{job="telegraf"}[35m]) and on (instance) cube:telegraf:steady))
   - alert: NET00001I
     expr: cube:node_health:status == 1
     labels: {kind: threshold, alert_type: system, category: NET, severity: I, key: NET00001I}
@@ -233,8 +246,9 @@ groups:
 # os_nova_instance_ping, on the control holding the VIP every 5 minutes, probes the IPs of nova's
 # ACTIVE servers: resp is the arping time, -1 for no reply to 3 tries, -2 for a server whose compute
 # node does not answer ping (OVN keeps its ports up and answers ARP for it); a probe that cannot run
-# writes nothing. After a VIP move the previous holder's last values stay up to telegraf's
-# expiration_interval, so the newest view is not known: max, so a stale value never raises an alarm.
+# writes nothing. After a VIP move the previous holder, if still up, serves its last values up to
+# telegraf's expiration_interval, so the newest view is not known: max, so a stale value never raises
+# an alarm. One that went down does not count (cube:telegraf:steady).
 # - NET00004W needs 3 probes in a row without a reply (for: 10m on 5-minute samples), per instance
 #   and IP; NET00004W_compute fires at once, since the instance is then down with its compute and
 #   masakari evacuates it within minutes.
@@ -245,7 +259,9 @@ groups:
 - name: cube-instance-ping
   rules:
   - record: cube:instance_ping:resp
-    expr: max by (id, ip) (last_over_time(vm_health_resp{job="telegraf"}[35m]))
+    expr: |
+      max by (id, ip) (vm_health_resp{job="telegraf"}
+        or (last_over_time(vm_health_resp{job="telegraf"}[35m]) and on (instance) cube:telegraf:steady))
   - alert: NET00003I
     expr: |
       cube:instance_ping:resp >= 0

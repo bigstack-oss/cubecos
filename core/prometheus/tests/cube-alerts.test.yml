@@ -213,6 +213,8 @@ tests:
 - interval: 5m
   external_labels: {replica: c1}
   input_series:
+  - series: 'up{job="telegraf", instance="c1"}'
+    values: '1x11'
   - series: 'node_health_status{job="telegraf", host="c1", instance="c1", node="n4"}'
     values: '1 stale 1 stale stale stale stale stale stale stale stale'
   - series: 'system_services_status{job="telegraf", instance="c1", host="c1", service="glance", description="ok"}'
@@ -244,6 +246,62 @@ tests:
       exp_annotations:
         message: 'c1 detects service "glance" degraded with status 1 (1 glance-api is down)'
         metadata: '{ "category": "service", "service": "glance" }'
+
+# A control that dies was the last to report itself reachable, and the VIP holder the VMs on it: its
+# last values do not hide what the others report, neither while it is down nor once it is back up
+# (at 25m) and its inputs have not run yet. The VM stays down after that, so no recovery either.
+- interval: 1m
+  external_labels: {replica: c2}
+  input_series:
+  - series: 'up{job="telegraf", instance="c1"}'
+    values: '1x10 0x13 1x35'
+  - series: 'up{job="telegraf", instance="c2"}'
+    values: '1x60'
+  - series: 'node_health_status{job="telegraf", host="c1", instance="c1", node="c1"}'
+    values: '1x10 stale _x15 1x32'
+  - series: 'node_health_status{job="telegraf", host="c2", instance="c2", node="c1"}'
+    values: '1x14 0x11 1x33'
+  - series: 'vm_health_resp{job="telegraf", instance="c1", host="c1", proto="arping", id="vm4", ip="10.0.0.8"}'
+    values: '0.5x10 stale'
+  - series: 'vm_health_resp{job="telegraf", instance="c2", host="c2", proto="arping", id="vm4", ip="10.0.0.8"}'
+    values: '_x15 -2x44'
+  promql_expr_test:
+  - expr: cube:node_health:status
+    eval_time: 14m
+    exp_samples: [{labels: 'cube:node_health:status{node="c1"}', value: 1}]
+  - expr: cube:node_health:status
+    eval_time: 16m
+    exp_samples: [{labels: 'cube:node_health:status{node="c1"}', value: 0}]
+  - expr: cube:instance_ping:resp
+    eval_time: 30m
+    exp_samples: [{labels: 'cube:instance_ping:resp{id="vm4", ip="10.0.0.8"}', value: -2}]
+  - expr: count_over_time(ALERTS{alertname="NET00003I"}[60m])
+    eval_time: 58m
+    exp_samples: []
+  alert_rule_test:
+  - eval_time: 16m
+    alertname: NET00002W
+    exp_alerts: &c1_down
+    - exp_labels: {node: c1, kind: threshold, alert_type: system, category: NET, severity: W, key: NET00002W}
+      exp_annotations:
+        message: 'node "c1" is unreachable'
+        metadata: '{ "category": "net", "node": "c1" }'
+  - eval_time: 24m
+    alertname: NET00002W
+    exp_alerts: *c1_down
+  - eval_time: 28m
+    alertname: NET00002W
+    exp_alerts: []
+  - eval_time: 17m
+    alertname: NET00004W_compute
+    exp_alerts: &vm4_down
+    - exp_labels: {id: vm4, ip: 10.0.0.8, kind: threshold, alert_type: system, category: NET, severity: W, key: NET00004W}
+      exp_annotations:
+        message: 'instance "vm4" at 10.0.0.8 is unreachable: its compute node does not answer'
+        metadata: '{ "category": "net", "id": "vm4", "ip": "10.0.0.8" }'
+  - eval_time: 30m
+    alertname: NET00004W_compute
+    exp_alerts: *vm4_down
 
 # #482: 3 probes without a reply in a row (for: 10m), at once for an instance on a dead compute,
 # and the recovery only after a warning; never "reachable" for an instance that never warned.
