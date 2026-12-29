@@ -1,0 +1,19 @@
+[Unit]
+Description=CubeCOS air-gap simulation (validation nodes only)
+# the marker is set by airgap_sim_apply and removed by airgap_sim_clear
+ConditionPathExists=/etc/appliance/state/airgap_sim
+DefaultDependencies=no
+After=local-fs.target systemd-hexctl-sys.service
+Before=sysinit.target network-pre.target systemd-hexctl-user.service shutdown.target
+Wants=network-pre.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# the module alone: hex_sdk asks the cluster for its node list first
+ExecStart=/bin/bash -c 'PROG=cube-airgap-sim ; source /usr/lib/hex_sdk/modules/sdk_network.sh && airgap_sim_apply'
+TimeoutStartSec=60
+
+[Install]
+WantedBy=sysinit.target

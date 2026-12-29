@@ -285,6 +285,11 @@ rootfs_install::
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/main/hex-roll-watchdog.service ./lib/systemd/system
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/main/hex-roll-watchdog.timer ./lib/systemd/system
 
+# air-gap simulation at boot -- does nothing on a node without its marker
+rootfs_install::
+	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/main/cube-airgap-sim.service ./lib/systemd/system
+	$(Q)chroot $(ROOTDIR) systemctl enable cube-airgap-sim.service
+
 # cube deterministic ssh key generation utility
 $(call PROJ_INSTALL_PROGRAM,,$(CORE_PKGDIR)/x86_64/oss/ssh-keydgen,./usr/sbin)
 

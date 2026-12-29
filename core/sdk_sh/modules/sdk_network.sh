@@ -419,37 +419,34 @@ network_ipt_restore()
     [ ! -e /run/iptables ] || iptables-restore < /run/iptables
 }
 
-# Air-gap simulation (validation): drop the node's egress to public dests so any
-# install step reaching the internet fails; allow loopback + all private /
-# link-local / multicast (driver + intra-cluster stay reachable). Driver-set via
-# the airgap_sim marker; clear cluster-wide with
+# Air-gap simulation (validation): drop and count the node's egress to public dests;
+# loopback, private / link-local / multicast and replies to inbound connections pass.
+# Driver-set via the airgap_sim marker; cube-airgap-sim.service reapplies it at boot.
+# An nftables table of its own: iptables-restore zeroes or removes iptables rules.
+# Read the count with `nft list table ip cube_airgap`; clear cluster-wide with
 # `cubectl exec -p 'hex_sdk airgap_sim_clear'`. Idempotent.
 airgap_sim_apply()
 {
     touch /etc/appliance/state/airgap_sim
-    # already fully applied? leave the chain untouched so DROP counters keep
-    # accumulating -- re-applying with a flush zeroes them and makes air-gap
-    # violations unauditable (the agent re-applies periodically)
-    if [ "$(iptables -S CUBE_AIRGAP 2>/dev/null | grep -c .)" -eq 8 ] &&
-       iptables -C OUTPUT -j CUBE_AIRGAP 2>/dev/null ; then
-        return 0
-    fi
-    iptables -nL CUBE_AIRGAP >/dev/null 2>&1 && iptables -F CUBE_AIRGAP || iptables -N CUBE_AIRGAP
-    iptables -A CUBE_AIRGAP -o lo -j RETURN
-    local net
-    for net in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 224.0.0.0/4 ; do
-        iptables -A CUBE_AIRGAP -d $net -j RETURN
-    done
-    iptables -A CUBE_AIRGAP -j DROP
-    iptables -C OUTPUT -j CUBE_AIRGAP 2>/dev/null || iptables -I OUTPUT 1 -j CUBE_AIRGAP
+    nft list table ip cube_airgap >/dev/null 2>&1 && return 0
+    nft -f - <<EOF
+table ip cube_airgap {
+    chain output {
+        type filter hook output priority 0; policy accept;
+        oifname "lo" return
+        ct direction reply return
+        ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 224.0.0.0/4 } return
+        counter drop
+    }
+}
+EOF
 }
 
 airgap_sim_clear()
 {
     rm -f /etc/appliance/state/airgap_sim
-    while iptables -C OUTPUT -j CUBE_AIRGAP 2>/dev/null ; do iptables -D OUTPUT -j CUBE_AIRGAP ; done
-    iptables -F CUBE_AIRGAP 2>/dev/null
-    iptables -X CUBE_AIRGAP 2>/dev/null
+    nft delete table ip cube_airgap 2>/dev/null
+    return 0
 }
 
 # Bond health.
