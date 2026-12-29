@@ -17,6 +17,7 @@
 #include <cube/systemd_util.h>
 
 #include "include/role_cubesys.h"
+#include "include/seed_cubesys.h"
 
 #define IPTABLES_SERVICEINT "/etc/appliance/state/iptables_service-int"
 #define AS_CLOUD_DEF 3
@@ -40,6 +41,7 @@ static const char ALERT_LEVEL[] = "/etc/alert.level";
 static const char MODPROBE_USB_CONFIG[] = "/etc/modprobe.d/usb.conf";
 
 static bool s_bHostsChanged = false;
+static std::string s_newHostname;
 
 // rotate daily and enable copytruncate
 static LogRotateConf log_conf("cube-health", "/var/log/health_*.log", DAILY, 128, 0, true);
@@ -298,6 +300,32 @@ Parse(const char *name, const char *value, bool isNew)
 }
 
 static bool
+ParseNet(const char *name, const char *value, bool isNew)
+{
+    if (isNew && strcmp(name, NET_HOSTNAME) == 0)
+        s_newHostname = value;
+
+    return true;
+}
+
+// Refuse a seed a new node must not start with. A boot or an upgrade is never refused.
+static bool
+Validate()
+{
+    if (IsBootstrap())
+        return true;
+
+    std::string reason = SeedRefuseReason(s_seed.newValue(), GetCubeRole(s_cubeRole.newValue()), s_ha.newValue(),
+                                          s_ctrlHosts.newValue(), s_newHostname);
+    if (reason.empty())
+        return true;
+
+    HexLogError("%s", reason.c_str());
+    printf("%s\n", reason.c_str());
+    return false;
+}
+
+static bool
 CommitCheck(bool modified, int dryLevel)
 {
     if (IsBootstrap()) {
@@ -487,7 +515,8 @@ ClusterMapUpdateMain(int argc, char **argv)
 CONFIG_COMMAND(sdk_run, SdkRunMain, SdkRunUsage);
 CONFIG_COMMAND(sdk_health, SdkHealthMain, SdkHealthUsage);
 
-CONFIG_MODULE(cubesys, Init, Parse, 0, 0, Commit);
+CONFIG_MODULE(cubesys, Init, Parse, Validate, 0, Commit);
+CONFIG_OBSERVES(cubesys, net, ParseNet, 0);
 
 CONFIG_FIRST(cubesys);
 

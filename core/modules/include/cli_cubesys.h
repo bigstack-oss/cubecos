@@ -7,6 +7,7 @@
 #include <hex/cli_util.h>
 #include <arpa/inet.h>
 #include "role_cubesys.h"
+#include "seed_cubesys.h"
 
 /**
  * All the user visible strings
@@ -23,6 +24,12 @@ static const char* LABEL_CONFIG_PROVIDER_IF_OPT = "Specify provider interface [o
 static const char* LABEL_CONFIG_OVERLAY_IF = "Specify overlay interface: ";
 static const char* LABEL_CONFIG_STORAGE_IF = "Specify storage interface [frontend(,backend)]: ";
 static const char* LABEL_CONFIG_SECRET_SEED = "Specify cluster secret seed: ";
+static const char* LABEL_CONFIG_SECRET_SEED_DEF = "Specify cluster secret seed (Enter: use the one shown): ";
+static const char* LABEL_CONFIG_SECRET_SEED_KEEP = "Specify cluster secret seed (Enter: no change): ";
+static const char* MSG_SECRET_SEED_OFFER = "Secret seed: %s";
+static const char* MSG_SECRET_SEED_GENERATED = "Generated for a new cluster. On every other node, type the seed of the first control node.";
+static const char* MSG_SECRET_SEED_JOIN = "Type the secret seed of the first control node (hex_cli -c management cube show).";
+static const char* MSG_SECRET_SEED_REQUIRED = "The secret seed cannot be empty.";
 static const char* LABEL_CONFIG_MGMT_CIDR = "Specify management CIDR (\"" MGMT_CIDR_DEF "\"): ";
 
 /**
@@ -31,6 +38,36 @@ static const char* LABEL_CONFIG_MGMT_CIDR = "Specify management CIDR (\"" MGMT_C
 class CliCubeSysChanger
 {
 public:
+    // Read a seed; Enter takes the offered one, or asks again if there is none.
+    static bool readSecretSeed(CubeSysConfig &config, const std::string& offer = "")
+    {
+        while (true) {
+            std::string seed;
+
+            if (SeedIsEmpty(offer)) {
+                CliPrintf(MSG_SECRET_SEED_JOIN);
+            }
+            if (!CliReadLine(SeedIsEmpty(offer) ? LABEL_CONFIG_SECRET_SEED : LABEL_CONFIG_SECRET_SEED_DEF, seed)) {
+                return false;
+            }
+
+            if (!SeedIsEmpty(seed)) {
+                SeedTyped(seed);
+                config.seed = seed;
+                return true;
+            }
+            if (!SeedIsEmpty(offer)) {
+                config.seed = offer;
+                return true;
+            }
+            if (SeedEmptyAllowed()) {
+                config.seed = "";
+                return true;
+            }
+            CliPrintf(MSG_SECRET_SEED_REQUIRED);
+        }
+    }
+
     CliCubeSysChanger()
     {
         createRoleList();
@@ -94,7 +131,7 @@ public:
             return false;
         }
 
-        if(!setSecretSeed(config)) {
+        if(!setSecretSeed(config, roleId)) {
             return false;
         }
 
@@ -153,16 +190,39 @@ private:
         return true;
     }
 
-    bool setSecretSeed(CubeSysConfig &config)
+    bool setSecretSeed(CubeSysConfig &config, int roleId)
     {
-        std::string seed;
-
-        if (!CliReadLine(LABEL_CONFIG_SECRET_SEED, seed)) {
-            return false;
+        // a node that is set up keeps its seed, even an empty one, unless a new one is typed
+        if (!FirstTimeSetupRequired()) {
+            std::string seed;
+            if (!CliReadLine(LABEL_CONFIG_SECRET_SEED_KEEP, seed)) {
+                return false;
+            }
+            if (!SeedIsEmpty(seed)) {
+                config.seed = seed;
+            }
+            return true;
         }
 
-        config.seed = seed;
-        return true;
+        // offer the seed entered before, else a generated one if this can be the first control
+        std::string offer = config.seed;
+        if (ControlReq(roleId)) {
+            if (SeedIsGenerated(offer))
+                offer = "";
+        }
+        else if (SeedIsEmpty(offer) && !SeedEmptyAllowed()) {
+            offer = SeedGenerate();
+        }
+
+        if (SeedIsEmpty(offer)) {
+            return readSecretSeed(config);
+        }
+
+        CliPrintf(MSG_SECRET_SEED_OFFER, offer.c_str());
+        if (SeedIsGenerated(offer)) {
+            CliPrintf(MSG_SECRET_SEED_GENERATED);
+        }
+        return readSecretSeed(config, offer);
     }
 
     bool setMgmtCidr(CubeSysConfig &config)
