@@ -59,7 +59,7 @@ ApplyMain(int argc, const char** argv)
         return CLI_FAILURE;
 
     snprintf(cmd, sizeof(cmd), HEX_CFG " volume_meta_list | sort");
-    if (!support.select(cmd, support.pick(argc, argv, 3), &filename))
+    if (!support.select(cmd, argc, argv, 3, &filename))
         return CLI_FAILURE;
 
     HexSpawn(0, HEX_CFG, "volume_meta_apply",
@@ -101,7 +101,7 @@ DeleteMain(int argc, const char** argv)
     std::string filename;
 
     snprintf(cmd, sizeof(cmd), HEX_CFG " volume_meta_list | sort");
-    if (!support.select(cmd, support.pick(argc, argv, 1), &filename))
+    if (!support.select(cmd, argc, argv, 1, &filename))
         return CLI_FAILURE;
 
     AutoSignalHandlerMgt hdr(UnInterruptibleHdr);
@@ -133,7 +133,7 @@ DownloadMain(int argc, const char** argv)
     std::string filename;
 
     snprintf(cmd, sizeof(cmd), HEX_CFG " volume_meta_list | sort");
-    if (!support.select(cmd, support.pick(argc, argv, 1), &filename))
+    if (!support.select(cmd, argc, argv, 1, &filename))
         return CLI_FAILURE;
 
     if (!support.download(filename))
@@ -166,7 +166,7 @@ CLI_MODE_COMMAND("volume_meta", "create", CreateMain, 0,
 
 CLI_MODE_COMMAND("volume_meta", "apply", ApplyMain, 0,
     "Apply volume metadata file by giving project and user ID.",
-    "apply [<user_name>] [<project_name>] [<file_index>]");
+    "apply [<user_name>] [<project_name>] [<file_name>|<file_index>]");
 
 CLI_MODE_COMMAND("volume_meta", "list", ListMain, 0,
     "List the volume meta files.",
@@ -174,11 +174,11 @@ CLI_MODE_COMMAND("volume_meta", "list", ListMain, 0,
 
 CLI_MODE_COMMAND("volume_meta", "delete", DeleteMain, 0,
     "Delete a volume meta file.",
-    "delete [<index>]");
+    "delete [<file_name>|<file_index>]");
 
 CLI_MODE_COMMAND("volume_meta", "download", DownloadMain, 0,
     "Download a volume metadata file to a USB flash drive.",
-    "download [<file_index>]");
+    "download [<file_name>|<file_index>]");
 
 CLI_MODE_COMMAND("volume_meta", "upload", UploadMain, 0,
     "Upload a volume metadata file from a USB flash drive.",
