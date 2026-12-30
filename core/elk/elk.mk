@@ -178,7 +178,7 @@ rootfs_install:: $(ARCS_DIR)/$(OSEARCH_BOARDS_NODE_TXZ)
 # Logstash
 #
 
-LOGSTASH_VER := 9.5.6
+LOGSTASH_VER := 9.5.9
 LOGSTASH_CONF_DIR := /etc/logstash
 LOGSTASH_CONF_D_DIR := $(LOGSTASH_CONF_DIR)/conf.d
 LOGSTASH_CONF_EVENTDB_DIR := $(LOGSTASH_CONF_DIR)/eventdb
@@ -236,32 +236,6 @@ rootfs_install:: $(ARCS_DIR)/$(LOGSTASH_TGZ)
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/elk/logstash/logstash.service ./etc/systemd/system
 	$(Q)chroot $(ROOTDIR) chown -R logstash:logstash $(LOGSTASH_CONF_DIR) $(LOGSTASH_CONF_EVENTDB_DIR) $(LOGSTASH_LOG_DIR) $(LOGSTASH_LIB_DIR) $(LOGSTASH_HOME)
 
-# Logstash 9.5.6 bundles Temurin 21.0.13+9 as jdk/, byte for byte Adoptium's own tarball, and the
-# JIT compiler in 21.0.13 has a known vulnerability fixed in 21.0.13.1, which no Logstash release
-# bundles yet. jdk/ is replaced with Temurin 21.0.13.1+2, whose tarball holds the same files. It is
-# pinned by the digest Adoptium publishes and was checked against Adoptium's signing key before
-# that digest was taken; $(GITHUB_DL_BASE), as for thanos: a GitHub release asset, mirrored for the
-# build network. This runs before the plugin installs below, so the class data archive JRuby writes
-# on its first run (vendor/jruby/lib/jruby-java<version>.jsa) is made for the JDK that ships.
-# Nothing here is -f: a Logstash bump that bundles another JDK fails on the grep, which is the cue
-# to drop this once that JDK is 21.0.13.1 or newer.
-LOGSTASH_JDK_BUNDLED := 21.0.13+9-LTS
-LOGSTASH_JDK_VER := 21.0.13.1+2
-LOGSTASH_JDK_TGZ := OpenJDK21U-jdk_x64_linux_hotspot_$(subst +,_,$(LOGSTASH_JDK_VER)).tar.gz
-LOGSTASH_JDK_SHA256 := bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e
-
-$(ARCS_DIR)/$(LOGSTASH_JDK_TGZ):
-	$(Q)wget $(GITHUB_DL_BASE)/adoptium/temurin21-binaries/releases/download/jdk-$(LOGSTASH_JDK_VER)/$(LOGSTASH_JDK_TGZ) -O $@.part
-	$(Q)echo "$(LOGSTASH_JDK_SHA256)  $@.part" | sha256sum -c -
-	$(Q)mv $@.part $@
-
-rootfs_install:: $(ARCS_DIR)/$(LOGSTASH_JDK_TGZ)
-	$(Q)grep -q '^JAVA_RUNTIME_VERSION="$(LOGSTASH_JDK_BUNDLED)"$$' $(ROOTDIR)$(LOGSTASH_JDK)/release
-	$(Q)rm -r $(ROOTDIR)$(LOGSTASH_JDK)
-	$(Q)mkdir $(ROOTDIR)$(LOGSTASH_JDK)
-	$(Q)tar xzf $< -C $(ROOTDIR)$(LOGSTASH_JDK) --strip-components 1 --no-same-owner
-	$(Q)chroot $(ROOTDIR) chown -R logstash:logstash $(LOGSTASH_JDK)
-
 # install logstash plugins, such as output-syslog for N-Reporter
 #
 # From a pack assembled here out of pinned .gem files, not by name. By name, logstash-plugin
@@ -314,8 +288,8 @@ rootfs_install:: $(ARCS_DIR)/$(LOGSTASH_PLUGIN_PACK)
 # Bundled plugins no pipeline in conf.d uses. elastic_integration, azure_event_hubs and
 # output-webhdfs vendor jar trees of their own, which have lagged behind on known vulnerabilities
 # (9.5.5's carried jackson 2.18, 3.1 and 2.21.6 and snappy-java 1.1.10.5). codec-fluent and
-# codec-msgpack go too: they are the only gems that need the msgpack gem, 1.8.6, which has a known
-# vulnerability, and logstash-plugin deletes msgpack with them as an orphaned dependency. The
+# codec-msgpack go too: they are the only gems that need the msgpack gem, whose 1.8.6 in 9.5.6 had a
+# known vulnerability, and logstash-plugin deletes msgpack with them as an orphaned dependency. The
 # removal is local -- logstash-plugin rewrites Gemfile and Gemfile.lock and deletes the gems without
 # resolving anything against rubygems.org -- so it costs seconds and no network. A Logstash bump
 # that stops bundling one fails here, which is the cue to drop it from the list.
@@ -324,67 +298,6 @@ LOGSTASH_UNUSED_PLUGINS := logstash-filter-elastic_integration logstash-input-az
 
 rootfs_install::
 	$(Q)chroot $(ROOTDIR) /usr/bin/env $(LOGSTASH_PLUGIN_ENV) $(LOGSTASH_HOME)/bin/logstash-plugin remove $(LOGSTASH_UNUSED_PLUGINS)
-
-# Logstash's Gemfile.lock pins gems with known vulnerabilities, and 9.5.6, the newest release,
-# still pins them:
-# - rack 3.2.7, which logstash-core needs (~> 3) and the monitoring API is served through. 3.2.9
-#   fixes it and the flaw found in 3.2.8, and every gem that needs rack accepts 3.2.9.
-# - mustache 0.99.8, fixed in 1.1.3. pleaserun requires exactly 0.99.8 up to 0.0.34, and 0.0.35
-#   takes ~> 1.1, >= 1.1.3, so pleaserun moves to 0.0.35 with it and its line for mustache in the
-#   lock moves too. Only bin/system-install loads pleaserun, to write a service unit, and
-#   logstash.service is installed from here instead. output-email, the only other gem that needs
-#   mustache, takes >= 0.99.8.
-# Each new version is installed beside the old one from a .gem pinned by the digest rubygems.org
-# publishes, with the gem command of Logstash's own JRuby, local and without dependencies, so
-# nothing is resolved against rubygems.org. --env-shebang writes the executables' wrappers as the
-# tarball ships them. The old version is deleted, and so is the .gem the install leaves in cache/,
-# which the tarball ships empty; the lock names the new one. This runs after the plugin installs
-# and removals above, which rewrite the lock. Nothing here is -f: a Logstash bump that no longer
-# pins an old version fails here, which is the cue to drop it.
-# Fields: gem, version pinned, version installed, sha256 of its .gem.
-LOGSTASH_BUNDLE := $(LOGSTASH_HOME)/vendor/bundle/jruby/3.4.0
-LOGSTASH_LOCK := $(LOGSTASH_HOME)/Gemfile.lock
-LOGSTASH_GEM_REFRESH := \
-	rack:3.2.7:3.2.9:8235c1d08f0c461bedcff4413bbeba888173e5b09e1332ae951c98f0ee460dcc \
-	mustache:0.99.8:1.1.3:75bdfeaa17e4af168fae2c262867b2992087aef39d8580965cb90d37a7d093c2 \
-	pleaserun:0.0.34:0.0.35:8bd5ab4281cf8a094e709ef64d26da6f488a7dc45508958c9c20097dcbe21781
-# pleaserun's line for mustache in the lock, before and after.
-LOGSTASH_LOCK_DEP_OLD := mustache (= 0.99.8)
-LOGSTASH_LOCK_DEP_NEW := mustache (~> 1.1, >= 1.1.3)
-logstash_gem_field = $(word $(1),$(subst :, ,$(2)))
-# $(1) one LOGSTASH_GEM_REFRESH entry: <gem>-<version> before and after.
-logstash_gem_old = $(call logstash_gem_field,1,$(1))-$(call logstash_gem_field,2,$(1))
-logstash_gem_new = $(call logstash_gem_field,1,$(1))-$(call logstash_gem_field,3,$(1))
-# $(1) one entry: the lock's line for the gem as grep and sed match it, and the sed that moves it.
-logstash_lock_line = ^    $(call logstash_gem_field,1,$(1)) ($(call logstash_gem_field,2,$(1)))$$
-logstash_lock_sed = -e 's/$(call logstash_lock_line,$(1))/    $(call logstash_gem_field,1,$(1)) ($(call logstash_gem_field,3,$(1)))/'
-LOGSTASH_GEMS := $(foreach e,$(LOGSTASH_GEM_REFRESH),$(ARCS_DIR)/$(call logstash_gem_new,$(e)).gem)
-
-# $(1) <gem>-<version>, $(2) the sha256 of its .gem
-define logstash_gem
-$(ARCS_DIR)/$(1).gem:
-	$$(Q)wget $$(LOGSTASH_GEM_DL_URL)/$(1).gem -O $$@.part
-	$$(Q)echo "$(2)  $$@.part" | sha256sum -c -
-	$$(Q)mv $$@.part $$@
-endef
-$(foreach e,$(LOGSTASH_GEM_REFRESH),$(eval $(call logstash_gem,$(call logstash_gem_new,$(e)),$(call logstash_gem_field,4,$(e)))))
-
-rootfs_install:: $(LOGSTASH_GEMS)
-	$(Q)$(foreach e,$(LOGSTASH_GEM_REFRESH),grep -q '$(call logstash_lock_line,$(e))' $(ROOTDIR)$(LOGSTASH_LOCK) && ) \
-		grep -q '^      $(LOGSTASH_LOCK_DEP_OLD)$$' $(ROOTDIR)$(LOGSTASH_LOCK)
-	$(Q)cp -f $^ $(ROOTDIR)/tmp/
-	$(Q)chroot $(ROOTDIR) /usr/bin/env $(LOGSTASH_PLUGIN_ENV) $(LOGSTASH_HOME)/bin/ruby -S gem install \
-		--local --ignore-dependencies --no-document --env-shebang --install-dir $(LOGSTASH_BUNDLE) \
-		$(addprefix /tmp/,$(notdir $^))
-	$(Q)rm -f $(addprefix $(ROOTDIR)/tmp/,$(notdir $^))
-	$(Q)rm -r $(foreach e,$(LOGSTASH_GEM_REFRESH),$(ROOTDIR)$(LOGSTASH_BUNDLE)/gems/$(call logstash_gem_old,$(e)) \
-		$(ROOTDIR)$(LOGSTASH_BUNDLE)/specifications/$(call logstash_gem_old,$(e)).gemspec \
-		$(ROOTDIR)$(LOGSTASH_BUNDLE)/cache/$(call logstash_gem_new,$(e)).gem)
-	$(Q)sed -i $(foreach e,$(LOGSTASH_GEM_REFRESH),$(call logstash_lock_sed,$(e))) \
-		-e 's/^      $(LOGSTASH_LOCK_DEP_OLD)$$/      $(LOGSTASH_LOCK_DEP_NEW)/' $(ROOTDIR)$(LOGSTASH_LOCK)
-	$(Q)chroot $(ROOTDIR) chown -R logstash:logstash $(LOGSTASH_BUNDLE)/bin \
-		$(foreach e,$(LOGSTASH_GEM_REFRESH),$(LOGSTASH_BUNDLE)/gems/$(call logstash_gem_new,$(e)) \
-		$(LOGSTASH_BUNDLE)/specifications/$(call logstash_gem_new,$(e)).gemspec)
 
 #
 # Beats (filebeat, auditbeat)
