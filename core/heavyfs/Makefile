@@ -321,9 +321,10 @@ PINNED_DNF += 30dcacac3537f4f6bfb31d1986c7dbe54e15e255fadc2f08e26d0b1cfffec98c p
 #
 # dbus, httpd, libtalloc, libwbclient, net-snmp, shadow-utils and sqlite are here for the same
 # reason: Stream's newest build of each has the same upstream version without the fix. Of each source
-# package the list has every rpm the image takes, i686 included. sqlite-devel is not among them, so
-# the split described above cannot recur unless something pulls it in; its Rocky build then belongs
-# here too.
+# package the list has every rpm the build installs, i686 included. That covers sqlite-devel, which
+# the finished image does not have: "dnf builddep python3" below installs it, cube-post.mk removes it
+# at the end, and Stream's, which needs sqlite at its exact release, takes sqlite and sqlite-libs
+# back to Stream's build with it.
 #
 # rocky_rpm_url's second argument takes these from 9.9's tree; the list above stays on ROCKY_PATH,
 # since librabbitmq, python3-tornado and python3-urllib3 are no longer in 9.9's tree at their pinned
@@ -359,6 +360,7 @@ ROCKY_9_9_ERRATA_RPMS := \
 	BaseOS/s/shadow-utils-4.9-17.el9_9.1.x86_64 \
 	BaseOS/s/shadow-utils-subid-4.9-17.el9_9.1.x86_64 \
 	AppStream/s/sqlite-3.34.1-13.el9_9.x86_64 \
+	AppStream/s/sqlite-devel-3.34.1-13.el9_9.x86_64 \
 	BaseOS/s/sqlite-libs-3.34.1-13.el9_9.x86_64 \
 	BaseOS/s/sqlite-libs-3.34.1-13.el9_9.i686
 ROOTFS_DNF_DL_FROM += $(foreach p,$(ROCKY_9_9_ERRATA_RPMS),$(call rocky_rpm_url,$(p),pub/rocky/9.9))
@@ -392,6 +394,7 @@ PINNED_DNF += 413467c64459e6f06438e4abc16c2833fb129b3def9713919f991a0ed80fbf1e n
 PINNED_DNF += 6ceccb970490a29bf367ab42b49b3ca11904b251d76d8426382e8b6b650f1971 shadow-utils-4.9-17.el9_9.1.x86_64.rpm
 PINNED_DNF += 308c31736477a0dd1264a59528446a8fd8306c99d33b6f7f76b206fdaa21c786 shadow-utils-subid-4.9-17.el9_9.1.x86_64.rpm
 PINNED_DNF += dfc982100dfefd008b043c1980763599624cbf1d0ba4c637df621e2cd07f3b18 sqlite-3.34.1-13.el9_9.x86_64.rpm
+PINNED_DNF += 5fde83feb58276335cdce13b76694c529cd86ccc18307154bb64a810a05dde48 sqlite-devel-3.34.1-13.el9_9.x86_64.rpm
 PINNED_DNF += 85b4f7f44e5753f53a7f916655d5c22a91bfa61bad600a23091ec667d7037e54 sqlite-libs-3.34.1-13.el9_9.x86_64.rpm
 PINNED_DNF += e97292f51682c1c2a63b0aaeb8fde763bbe8480d377d3a094147be3a4f6a09b3 sqlite-libs-3.34.1-13.el9_9.i686.rpm
 
