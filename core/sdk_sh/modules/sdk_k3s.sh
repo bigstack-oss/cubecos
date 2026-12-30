@@ -301,6 +301,37 @@ rancher_step()
     fi
 }
 
+# Remove every other version of <image> (<repository>:<tag>) from this node's containerd
+k3s_prune_images()
+{
+    local image=$1 old
+    old=$(k3s crictl images -o json 2>/dev/null |
+          jq -r --arg i "$image" --arg repo "${image%:*}:" \
+              '.images[].repoTags[]? | select(startswith($repo) and . != $i)') || return 1
+    [ -n "$old" ] || return 0
+    k3s crictl --timeout 120s rmi $old >/dev/null
+}
+
+# Drop the rancher images before the one that runs now from the k3s servers <node>...: each
+# takes 3 GB or more of the root filesystem, pulled and unpacked, and a climb that keeps them
+# goes past the 85% where kubelet removes images by itself, close to the 90% where it evicts
+# pods. The node's registry keeps those the image ships. Rancher has moved on by now, so a
+# failure is only logged.
+_rancher_prune_images()
+{
+    local image node self=$(hostname | tr '[:upper:]' '[:lower:]')
+    image=$(k3s kubectl -n $RANCHER_NS get deploy rancher \
+                -o jsonpath='{.spec.template.spec.containers[?(@.name=="rancher")].image}' 2>/dev/null)
+    [ -n "$image" ] || return 0
+    for node in "$@" ; do
+        if [ "$node" = "$self" ] ; then
+            k3s_prune_images $image
+        else
+            ( remote_run $node "$HEX_SDK k3s_prune_images $image" ) </dev/null
+        fi || log_warning "k3s_upgrade_ladder: $node still has rancher images before $image"
+    done
+}
+
 # Bring k3s and rancher up to the releases this image runs, each one minor at a time, and
 # keep each inside the other's support: k3s steps up while the running rancher supports the
 # next minor, and rancher steps up once its next release supports every k3s server. k3s
@@ -484,6 +515,7 @@ _k3s_upgrade_ladder_run()
             fi
             _k3s_ladder_say "rancher $rver -> $nver"
             rancher_step $next || { _k3s_ladder_fail "rancher_step $nver failed" ; return 1 ; }
+            _rancher_prune_images $(awk '{print $1}' <<< "$servers")
             stepped=1
             continue
         fi

@@ -25,7 +25,8 @@ trap 'rm -rf $T' EXIT
 for fn in _k3s_minor _k3s_bin_version _k3s_next_release _k3s_wait_settled k3s_step k3s_upgrade_ladder \
           _k3s_ladder_say _k3s_ladder_fail _k3s_upgrade_ladder_run \
           _rancher_minor _rancher_chart_version _rancher_kube_cap _rancher_final_chart _rancher_chart_for_minor \
-          _rancher_deployed _rancher_downstream_behind _rancher_clear_pending_charts _rancher_settled _rancher_serving _rancher_wait rancher_step ; do
+          _rancher_deployed _rancher_downstream_behind _rancher_clear_pending_charts _rancher_settled _rancher_serving _rancher_wait rancher_step \
+          k3s_prune_images _rancher_prune_images ; do
     body="$(awk -v f="^${fn}\\\\(\\\\)" '$0~f{p=1} p{print} p&&/^}/{exit}' "$SRC")"
     [ -n "$body" ] || { echo "FAIL: $fn not extracted"; exit 1; }
     eval "$body"
@@ -43,6 +44,7 @@ RANCHER_NONE=$T/no-rancher
 RANCHER_DATA_DIR=$RANCHER_NONE
 RANCHER_LADDER_DIR=$RANCHER_NONE/ladder
 RANCHER_NS=cattle-system
+RREPO=localhost:5080/bigstack/rancher
 RANCHER_STEP_TIMEOUT=3
 RANCHER_MANAGED_CHARTS="fleet rancher-webhook rancher-turtles"
 K3S_KUBECONFIG=/etc/rancher/k3s/k3s.yaml
@@ -99,6 +101,13 @@ k3s(){
             printf '{"chart":{"metadata":{"kubeVersion":"< 1.%s.0-0"}}}' $(( $(_rancher_minor $(rver)) + 22 )) |
                 gzip | base64 -w0 | base64 -w0 ;;
         "kubectl -n cattle-system get deploy rancher -o jsonpath={.spec.replicas}") echo 3 ;;
+        "kubectl -n cattle-system get deploy rancher -o jsonpath={.spec.template.spec.containers"*) echo "$RREPO:v$(rver)" ;;
+        "crictl images -o json")
+            # This node's images: every rancher release it has run, by tag, and one of another name
+            jq -Rn '{images: ([inputs | {repoTags: [.]}] + [{repoTags: []}, {repoTags: ["localhost:5080/bigstack/rancher-x:v1"]}])}' $T/images ;;
+        "crictl --timeout 120s rmi "*)
+            echo "rmi ${*:5}" >> "$LOG" ; [ "$RMIFAIL" != y ] || return 1
+            local i ; for i in "${@:5}" ; do sed -i "\\#^$i\$#d" $T/images ; done ;;
         "kubectl -n cattle-system patch deploy/rancher "*) echo "patch deploy/rancher ${*: -1}" >> "$LOG" ;;
         "kubectl -n cattle-system rollout status deploy/rancher --timeout=1s") return 0 ;;
         "kubectl -n cattle-system create secret generic cube-ladder-probe --dry-run=server")
@@ -159,6 +168,7 @@ helm(){
             local v=$(_rancher_chart_version $3)
             echo "helm upgrade $(basename $3) $*" >> "$LOG"
             echo "$v deployed" > $T/rancher
+            echo "$RREPO:v$v" >> $T/images
             trace "R$(_rancher_minor $v)" ;;
         *) echo "unexpected helm $*" >> "$LOG" ; return 1 ;;
     esac
@@ -177,7 +187,8 @@ cluster(){   # <ha> <self-is-vip> <node>=<version>...
     shift 2
     NODES="" STUCK="" FAILSTEP=""
     GITPUSH_RC=0 HASCOMMIT=y
-    LISTFAIL="" FLEETLAG=""
+    LISTFAIL="" FLEETLAG="" RMIFAIL=""
+    echo "$RREPO:v2.11.19" > $T/images
     echo 0 > $T/webhook-down ; echo 0 > $T/helm-busy ; rm -f $T/stuck
     rm -f $T/rancher ; : > $T/downstream ; : > $T/trace
     local nv
@@ -513,6 +524,32 @@ touch $T/stuck ; echo 1000 > $T/helm-busy
 k3s_upgrade_ladder nocommit >$T/out 2>&1 ; rc=$?
 chk "29 rc"                        "$rc" "1"
 chk "29 not cleared"               "$(saw 'cleared\|retry charts')" "n"
+
+# 30. after each rancher step the images before it go, on every server, and no others
+cluster true y cc1=$k133 cc2=$k133 cc3=$k133
+withrancher 2.11.19
+k3s_upgrade_ladder >$T/out 2>&1 ; rc=$?
+chk "30 rc"                        "$rc" "0"
+chk "30 one release at a time"     "$(grep '^rmi' $LOG | tr '\n' ,)" "rmi $RREPO:v2.11.19,rmi $RREPO:v2.12.17,rmi $RREPO:v2.13.13,rmi $RREPO:v2.14.9,rmi $RREPO:v2.15.5,"
+chk "30 the running one stays"     "$(cat $T/images)" "$RREPO:v2.16.0"
+chk "30 the other servers too"     "$(grep -c "remote cc[23] hex_sdk k3s_prune_images $RREPO:v2" $LOG)" "10"
+chk "30 after the upgrade"         "$(grep -e '^rmi\|^helm upgrade' $LOG | head -2 | cut -d' ' -f1 | tr '\n' ' ')" "helm rmi "
+
+# 31. an image that cannot be removed does not stop the climb
+cluster false n cc1=$k133
+withrancher 2.11.19
+RMIFAIL=y
+k3s_upgrade_ladder nocommit >$T/out 2>&1 ; rc=$?
+chk "31 rc"                        "$rc" "0"
+chk "31 order"                     "$(cat $T/trace)" "R12 R13 K34@cc1 R14 K35@cc1 R15 R16 "
+chk "31 says so"                   "$(saw "warning k3s_upgrade_ladder: cc1 still has rancher images before $RREPO:v2.12.17")" "y"
+
+# 32. a server rancher has moved away from gives up its old image too
+cluster false n cc1=$k133
+withrancher 2.11.19
+k3s_prune_images $RREPO:v2.12.17 ; rc=$?
+chk "32 rc"                        "$rc" "0"
+chk "32 removed"                   "$(saw "^rmi $RREPO:v2.11.19$")$(cat $T/images)" "y"
 
 echo "pass=$pass fail=$fail"
 [ $fail -eq 0 ]
