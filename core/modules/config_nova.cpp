@@ -536,10 +536,6 @@ UpdateCfg(std::string domain, std::string region, std::string mcacheconn, std::s
         // nova does not own; it treats a host in no AZ as the default AZ.
         cfg["filter_scheduler"]["enabled_filters"] = "CubeAvailabilityZoneFilter,ComputeFilter,ComputeCapabilitiesFilter,ImagePropertiesFilter,ServerGroupAntiAffinityFilter,ServerGroupAffinityFilter,AggregateInstanceExtraSpecsFilter,PciPassthroughFilter";
 
-        // Unset UpgradeLevelNovaCompute or live migrations fail
-        // https://bugzilla.redhat.com/show_bug.cgi?id=1849235
-        // cfg["upgrade_levels"]["compute"] = "auto";
-
         // randomize_allocation_candidates is a placement option, so it has to go into
         // placement.conf. nova.conf's [placement] is only the client-side adapter group and
         // never registered it, so the copy that used to sit there did nothing -- which is
@@ -661,6 +657,15 @@ UpdateCfg(std::string domain, std::string region, std::string mcacheconn, std::s
         cfg["privsep_osbrick"]["helper_command"] = PRIVSEP_HELPER;
         cfg["vif_plug_ovs_privileged"]["helper_command"] = PRIVSEP_HELPER;
         cfg["vif_plug_linux_bridge_privileged"]["helper_command"] = PRIVSEP_HELPER;
+
+        // Compute RPC 6.5 (gazpacho) sends live_migration and the other calls that finish an
+        // operation to a second queue, compute-alt.<host>. A 3.2.0 nova-compute (epoxy, 6.4)
+        // has no such queue, so in a rolling upgrade from 3.2.0 the cast is dropped and the
+        // migration stays accepted (#2642). Capped at 6.4, nova sends them to compute.<host>,
+        // which both releases serve. Computes call each other too, so every role needs it.
+        // Not "auto": resolving it raises DBNotAllowed in a nova-compute whose nova.conf has
+        // [api_database] connection. Drop the cap once no upgrade starts from epoxy.
+        cfg["upgrade_levels"]["compute"] = "epoxy";
 
         cfg["DEFAULT"]["my_ip"] = myIp;
         cfg["DEFAULT"]["resume_guests_state_on_host_boot"] = "true";
