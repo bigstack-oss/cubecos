@@ -488,7 +488,7 @@ rootfs_install::
 	$(Q)chroot $(ROOTDIR) $(OPENSTACK_HOME_DIR)/bin/pip install --upgrade -c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) setuptools wheel
 
 # NOTE: os-gazpacho-pip-upper-constraints.txt is upstream's stable/2026.1
-# upper-constraints.txt copied down verbatim, save for two local deltas:
+# upper-constraints.txt copied down verbatim, save for three local deltas:
 #   - setuptools, which upstream does not pin: 81.0.0, the newest release below 82
 #     (2026-02-08), which deleted pkg_resources. The epoxy venv needed that ceiling to
 #     build horizon's XStatic sdists against it, and 81.0.0 was also the first release
@@ -498,6 +498,9 @@ rootfs_install::
 #     stays until something shows the ceiling can go.
 #   - Django, 4.2.28 upstream, raised to 4.2.30 (#578): 4.2.29 and 4.2.30 are security
 #     releases of the 4.2 LTS line.
+#   - python-3parclient, 4.2.14 upstream, raised to 4.5 (#2504): the HPE driver in
+#     cinder 28.1.0 calls get_session_key(), which the client only has from 4.4 on.
+#     With 4.2.14 the backend never comes up.
 
 # install the openstack cli inside the python 3.13 virtual environment
 #

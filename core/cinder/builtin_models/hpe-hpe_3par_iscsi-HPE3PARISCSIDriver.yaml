@@ -1,0 +1,85 @@
+driver: "cinder.volume.drivers.hpe.hpe_3par_iscsi.HPE3PARISCSIDriver"
+vendor: "HPE"
+type: "Alletra Storage MP B10000 iSCSI"
+multipath:
+  - section: "devices"
+    attributes: []
+    subSections:
+      - section: "device"
+        attributes:
+          - key: "vendor"
+            value: "3PARdata"
+          - key: "product"
+            value: "VV"
+          - key: "path_grouping_policy"
+            value: "group_by_prio"
+          - key: "path_selector"
+            value: "round-robin 0"
+          - key: "path_checker"
+            value: "tur"
+          - key: "hardware_handler"
+            value: "1 alua"
+          - key: "prio"
+            value: "alua"
+          - key: "detect_prio"
+            value: "yes"
+          - key: "failback"
+            value: "immediate"
+          - key: "rr_weight"
+            value: "uniform"
+          - key: "rr_min_io_rq"
+            value: "1"
+          - key: "no_path_retry"
+            value: "18"
+          - key: "fast_io_fail_tmo"
+            value: "10"
+          - key: "dev_loss_tmo"
+            value: "infinity"
+storage:
+  service:
+    driverSection:
+      # Alletra MP serves REST on 443, not on the 8080 of 3PAR, and the REST account
+      # needs the "edit" role. The san_* values cannot be blank: the driver does not
+      # start without them, although cinder 28.1.0 makes no SSH connection with them.
+      - key: "hpe3par_api_url"
+        value: "https://<array_mgmt_ip>:443/api/v1"
+      - key: "hpe3par_username"
+        value: ""
+      - key: "hpe3par_password"
+        value: ""
+      - key: "san_ip"
+        value: "<array_mgmt_ip>"
+      - key: "san_login"
+        value: ""
+      - key: "san_password"
+        value: ""
+      # hpe3par_cpg_snap is left out: the driver ignores it from array OS 10.x on.
+      - key: "hpe3par_cpg"
+        value: "<cpg_name>"
+      # The IP of every iSCSI port, on both controllers.
+      - key: "hpe3par_iscsi_ips"
+        value: "<iscsi_ip_a,iscsi_ip_b>"
+      - key: "hpe3par_iscsi_chap_enabled"
+        value: "false"
+      - key: "use_multipath_for_image_xfer"
+        value: "true"
+      - key: "enforce_multipath_for_image_xfer"
+        value: "true"
+    extraSettings: []
+    extraConfigFiles: []
+  volumeType:
+    settings:
+      # Alletra MP creates thin volumes (both blank) or deco ones (provisioning dedup
+      # with compression true); any other mix fails.
+      - key: "hpe3par:provisioning"
+        value: ""
+      - key: "hpe3par:compression"
+        value: ""
+      # Blank is "2 - Generic-ALUA". It takes the full string, not the number.
+      - key: "hpe3par:persona"
+        value: ""
+      - key: "multiattach"
+        value: ""
+  image:
+    useMultipath: true
+    forceMultipath: true

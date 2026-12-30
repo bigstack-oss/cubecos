@@ -41,6 +41,8 @@ CINDER_CONFDIR := $(ROOTDIR)/etc/cinder
 #   pure.py imports pypureclient only, so the purestorage this used to install could no
 #   longer load the driver.
 # pywbem: support Fujitsu Eternus DX
+# python-3parclient: support HPE Alletra MP. It declares no dependencies of its own;
+#   the requests, paramiko and eventlet it imports come in with cinder.
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
@@ -53,6 +55,7 @@ rootfs_install::
 			websocket-client \
 			py-pure-client \
 			pywbem \
+			python-3parclient \
 			PyMySQL \
 			\"oslo.messaging[kafka]\" \
 			python-memcached"
@@ -253,6 +256,7 @@ rootfs_install::
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/cinder/builtin_models/nfs-NfsDriver.yaml ./usr/share/cube/cos/cinder/builtin_models
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/cinder/builtin_models/fujitsu-eternus_dx-eternus_dx_fc-FJDXFCDriver.yaml ./usr/share/cube/cos/cinder/builtin_models
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/cinder/builtin_models/fujitsu-eternus_dx-eternus_dx_iscsi-FJDXISCSIDriver.yaml ./usr/share/cube/cos/cinder/builtin_models
+	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/cinder/builtin_models/hpe-hpe_3par_iscsi-HPE3PARISCSIDriver.yaml ./usr/share/cube/cos/cinder/builtin_models
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/cinder/builtin_models/rbd-RBDDriver.yaml ./usr/share/cube/cos/cinder/builtin_models
 	$(Q)chroot $(ROOTDIR) mkdir -p /etc/cube/cos/cinder
 	$(Q)chroot $(ROOTDIR) mkdir -p /etc/cube/cos/cinder/models
