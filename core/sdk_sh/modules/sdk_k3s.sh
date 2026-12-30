@@ -212,6 +212,29 @@ _rancher_downstream_behind()
         | "\(.name) (\(.id)) \(.v) Ready=\(.r)"' <<< "$json"
 }
 
+# Clear what a k3s restart leaves of a chart upgrade rancher was running: the helm release
+# stays pending, and rancher passes over a pending release for good, without a word. Once no
+# helm job of rancher's runs any more, drop the pending revision, which puts the release back
+# on the one before, and touch the chart repo, which makes rancher deploy its charts again.
+_rancher_clear_pending_charts()
+{
+    local names="$RANCHER_MANAGED_CHARTS fleet-crd" pending ns secret
+    pending=$(k3s kubectl get secret -A -l "owner=helm,name in (${names// /,}),status in (pending-install,pending-upgrade,pending-rollback)" \
+                  -o jsonpath='{range .items[*]}{.metadata.namespace} {.metadata.name}{"\n"}{end}' 2>/dev/null) || return 1
+    [ -n "$pending" ] || return 0
+    k3s kubectl -n $RANCHER_NS get pods -o json 2>/dev/null |
+        jq -e '[.items[] | select(.metadata.name | startswith("helm-operation-"))
+                | select(.status.phase == "Pending" or .status.phase == "Running")
+                | select([.status.containerStatuses[]? | select(.name == "helm") | .state.terminated // empty] == [])
+               ] == []' >/dev/null || return 1
+    while read -r ns secret ; do
+        log_warning "rancher left the helm release $ns/$secret pending with no job running, clearing it"
+        k3s kubectl -n $ns delete secret $secret >/dev/null 2>&1 || return 1
+    done <<< "$pending"
+    k3s kubectl annotate --overwrite clusterrepos.catalog.cattle.io rancher-charts \
+        cube.bigstack.co/charts-retried=$(date +%s) >/dev/null 2>&1
+}
+
 # Rancher <version> runs on every replica and has deployed the charts it manages for that
 # release: their helm releases carry the chart versions its settings name.
 _rancher_settled()
@@ -219,6 +242,7 @@ _rancher_settled()
     local want=$1 releases name chart
     k3s kubectl -n $RANCHER_NS rollout status deploy/rancher --timeout=1s >/dev/null 2>&1 || return 1
     [ "$(k3s kubectl get setting server-version -o jsonpath='{.value}' 2>/dev/null)" = "v$want" ] || return 1
+    _rancher_clear_pending_charts || return 1
     releases=$(helm --kubeconfig $K3S_KUBECONFIG list -A -o json 2>/dev/null) || return 1
     for name in $RANCHER_MANAGED_CHARTS ; do
         chart=$(k3s kubectl get setting $name-version -o json 2>/dev/null |

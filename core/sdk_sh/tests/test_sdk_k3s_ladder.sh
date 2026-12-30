@@ -25,7 +25,7 @@ trap 'rm -rf $T' EXIT
 for fn in _k3s_minor _k3s_bin_version _k3s_next_release _k3s_wait_settled k3s_step k3s_upgrade_ladder \
           _k3s_ladder_say _k3s_ladder_fail _k3s_upgrade_ladder_run \
           _rancher_minor _rancher_chart_version _rancher_kube_cap _rancher_final_chart _rancher_chart_for_minor \
-          _rancher_deployed _rancher_downstream_behind _rancher_settled _rancher_serving _rancher_wait rancher_step ; do
+          _rancher_deployed _rancher_downstream_behind _rancher_clear_pending_charts _rancher_settled _rancher_serving _rancher_wait rancher_step ; do
     body="$(awk -v f="^${fn}\\\\(\\\\)" '$0~f{p=1} p{print} p&&/^}/{exit}' "$SRC")"
     [ -n "$body" ] || { echo "FAIL: $fn not extracted"; exit 1; }
     eval "$body"
@@ -108,6 +108,21 @@ k3s(){
             echo $((down - 1)) > $T/webhook-down
             echo "webhook refused" >> "$LOG"
             return 1 ;;
+        "kubectl get secret -A -l owner=helm,name in (fleet,rancher-webhook,rancher-turtles,fleet-crd),status in (pending-"*)
+            [ -e $T/stuck ] && [ -e $T/rancher ] && echo "cattle-fleet-system fleet.v2" ; return 0 ;;
+        "kubectl -n cattle-system get pods -o json")
+            # Of a done job and a proxy left behind, only the helm container counts. The one
+            # that upgrades the chart still runs for the first $T/helm-busy looks.
+            local busy=$(cat $T/helm-busy) state='{"terminated":{"exitCode":255}}'
+            if [ "$busy" -gt 0 ] ; then
+                echo $((busy - 1)) > $T/helm-busy ; echo "helm job runs" >> "$LOG" ; state='{"running":{}}'
+            fi
+            printf '{"items":[{"metadata":{"name":"rancher-1"},"status":{"phase":"Running"}},
+                {"metadata":{"name":"helm-operation-a"},"status":{"phase":"Succeeded"}},
+                {"metadata":{"name":"helm-operation-b"},"status":{"phase":"Running","containerStatuses":[
+                    {"name":"helm","state":%s},{"name":"proxy","state":{"running":{}}}]}}]}' "$state" ;;
+        "kubectl -n cattle-fleet-system delete secret fleet.v2") echo "cleared fleet.v2" >> "$LOG" ; rm -f $T/stuck ;;
+        "kubectl annotate --overwrite clusterrepos.catalog.cattle.io rancher-charts "*) echo "retry charts" >> "$LOG" ;;
         "kubectl get setting server-version -o jsonpath={.value}") echo "v$(rver)" ;;
         "kubectl get setting fleet-version -o json") printf '{"value":"","default":"%s"}' "f$(rver)" ;;
         "kubectl get setting "*) return 1 ;;
@@ -138,7 +153,7 @@ helm(){
         "list -n cattle-system -a -f ^rancher\$ -o json")
             [ -e $T/rancher ] && awk '{printf "[{\"chart\":\"rancher-%s\",\"status\":\"%s\"}]", $1, $2}' $T/rancher || echo "[]" ;;
         "list -A -o json")
-            local f="f$(rver)" ; [ "$FLEETLAG" = y ] && f=fold
+            local f="f$(rver)" ; [ "$FLEETLAG" = y ] || [ -e $T/stuck ] && f=fold
             printf '[{"name":"fleet","chart":"fleet-%s","status":"deployed"}]' "$f" ;;
         "upgrade rancher "*)
             local v=$(_rancher_chart_version $3)
@@ -163,7 +178,7 @@ cluster(){   # <ha> <self-is-vip> <node>=<version>...
     NODES="" STUCK="" FAILSTEP=""
     GITPUSH_RC=0 HASCOMMIT=y
     LISTFAIL="" FLEETLAG=""
-    echo 0 > $T/webhook-down
+    echo 0 > $T/webhook-down ; echo 0 > $T/helm-busy ; rm -f $T/stuck
     rm -f $T/rancher ; : > $T/downstream ; : > $T/trace
     local nv
     for nv in "$@" ; do NODES="$NODES ${nv%%=*}" ; echo "${nv#*=}" > $T/ver/${nv%%=*} ; done
@@ -479,6 +494,25 @@ k3s_upgrade_ladder nocommit >$T/out 2>&1 ; rc=$?
 chk "27 rc"                        "$rc" "1"
 chk "27 nothing moved"             "$(cat $T/trace)$(saw 'helm upgrade')" "n"
 chk "27 says why"                  "$(saw 'the running rancher or its webhook does not answer')" "y"
+
+# 28. a k3s restart killed rancher's helm job, and rancher never retries a pending release:
+# once no job runs, the ladder clears it and has rancher deploy its charts again
+cluster false n cc1=$k133
+withrancher 2.11.19
+touch $T/stuck ; echo 1 > $T/helm-busy
+k3s_upgrade_ladder nocommit >$T/out 2>&1 ; rc=$?
+chk "28 rc"                        "$rc" "0"
+chk "28 job first, once, retried"  "$(grep -e 'helm job runs\|cleared\|retry charts' $LOG | tr '\n' ,)" "helm job runs,cleared fleet.v2,retry charts,"
+chk "28 order"                     "$(cat $T/trace)" "R12 R13 K34@cc1 R14 K35@cc1 R15 R16 "
+chk "28 says so"                   "$(saw 'warning rancher left the helm release cattle-fleet-system/fleet.v2 pending')" "y"
+
+# 29. the helm job keeps running: its release is left alone
+cluster false n cc1=$k133
+withrancher 2.11.19
+touch $T/stuck ; echo 1000 > $T/helm-busy
+k3s_upgrade_ladder nocommit >$T/out 2>&1 ; rc=$?
+chk "29 rc"                        "$rc" "1"
+chk "29 not cleared"               "$(saw 'cleared\|retry charts')" "n"
 
 echo "pass=$pass fail=$fail"
 [ $fail -eq 0 ]
