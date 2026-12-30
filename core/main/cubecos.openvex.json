@@ -2,8 +2,8 @@
   "@context": "https://openvex.dev/ns/v0.2.0",
   "@id": "https://github.com/bigstack-oss/cubecos/blob/develop/core/main/cubecos.openvex.json",
   "author": "Bigstack",
-  "timestamp": "2026-12-14T07:54:13Z",
-  "version": 16,
+  "timestamp": "2026-12-30T08:00:00Z",
+  "version": 17,
   "statements": [
     {
       "vulnerability": {
@@ -2823,48 +2823,6 @@
     },
     {
       "vulnerability": {
-        "name": "CVE-2026-119373"
-      },
-      "products": [
-        {
-          "@id": "pkg:rpm/centos/sqlite"
-        },
-        {
-          "@id": "pkg:rpm/centos/sqlite-libs"
-        }
-      ],
-      "status": "not_affected",
-      "justification": "vulnerable_code_not_in_execute_path",
-      "impact_statement": "Assessed in https://github.com/bigstack-oss/cubecos-private/issues/227#issuecomment-6598456915."
-    },
-    {
-      "vulnerability": {
-        "name": "CVE-2026-119586"
-      },
-      "products": [
-        {
-          "@id": "pkg:rpm/centos/sqlite"
-        }
-      ],
-      "status": "not_affected",
-      "justification": "vulnerable_code_not_in_execute_path",
-      "impact_statement": "Assessed in https://github.com/bigstack-oss/cubecos-private/issues/227#issuecomment-6598457250."
-    },
-    {
-      "vulnerability": {
-        "name": "CVE-2026-119586"
-      },
-      "products": [
-        {
-          "@id": "pkg:rpm/centos/sqlite-libs"
-        }
-      ],
-      "status": "not_affected",
-      "justification": "vulnerable_code_not_present",
-      "impact_statement": "Assessed in https://github.com/bigstack-oss/cubecos-private/issues/227#issuecomment-6598457250."
-    },
-    {
-      "vulnerability": {
         "name": "CVE-2026-93008"
       },
       "products": [
@@ -3018,22 +2976,6 @@
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
       "impact_statement": "Assessed in https://github.com/bigstack-oss/cubecos-private/issues/227#issuecomment-6870988477."
-    },
-    {
-      "vulnerability": {
-        "name": "CVE-2026-119379"
-      },
-      "products": [
-        {
-          "@id": "pkg:rpm/centos/sqlite"
-        },
-        {
-          "@id": "pkg:rpm/centos/sqlite-libs"
-        }
-      ],
-      "status": "not_affected",
-      "justification": "vulnerable_code_not_in_execute_path",
-      "impact_statement": "Assessed in https://github.com/bigstack-oss/cubecos-private/issues/227#issuecomment-6870989008."
     },
     {
       "vulnerability": {
@@ -3817,19 +3759,6 @@
     },
     {
       "vulnerability": {
-        "name": "CVE-2026-33814"
-      },
-      "products": [
-        {
-          "@id": "pkg:rpm/centos/skopeo"
-        }
-      ],
-      "status": "not_affected",
-      "justification": "vulnerable_code_not_present",
-      "impact_statement": "Assessed in https://github.com/bigstack-oss/cubecos-private/issues/227#issuecomment-7691823060."
-    },
-    {
-      "vulnerability": {
         "name": "CVE-2026-134813"
       },
       "products": [
@@ -3895,6 +3824,323 @@
       "status": "not_affected",
       "justification": "vulnerable_code_not_present",
       "impact_statement": "Assessed in https://github.com/bigstack-oss/cubecos-private/issues/227#issuecomment-7691824511."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-137717"
+      },
+      "products": [
+        {
+          "@id": "pkg:rpm/centos/krb5-libs"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "Assessed in https://github.com/bigstack-oss/cubecos-private/issues/227#issuecomment-8213996336."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-144715"
+      },
+      "products": [
+        {
+          "@id": "pkg:rpm/centos/krb5-libs"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "Assessed in https://github.com/bigstack-oss/cubecos-private/issues/227#issuecomment-8213996336."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-144713"
+      },
+      "products": [
+        {
+          "@id": "pkg:rpm/centos/krb5-libs"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Assessed in https://github.com/bigstack-oss/cubecos-private/issues/227#issuecomment-8213996336."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-149590"
+      },
+      "products": [
+        {
+          "@id": "pkg:rpm/centos/emacs-common"
+        },
+        {
+          "@id": "pkg:rpm/centos/emacs-filesystem"
+        },
+        {
+          "@id": "pkg:rpm/centos/emacs-nox"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Assessed in https://github.com/bigstack-oss/cubecos-private/issues/227#issuecomment-8213996686."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-155801"
+      },
+      "products": [
+        {
+          "@id": "pkg:rpm/centos/emacs-common"
+        },
+        {
+          "@id": "pkg:rpm/centos/emacs-filesystem"
+        },
+        {
+          "@id": "pkg:rpm/centos/emacs-nox"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Assessed in https://github.com/bigstack-oss/cubecos-private/issues/227#issuecomment-8213996686."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-158908"
+      },
+      "products": [
+        {
+          "@id": "pkg:rpm/centos/emacs-common"
+        },
+        {
+          "@id": "pkg:rpm/centos/emacs-filesystem"
+        },
+        {
+          "@id": "pkg:rpm/centos/emacs-nox"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Assessed in https://github.com/bigstack-oss/cubecos-private/issues/227#issuecomment-8213996686."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-155333"
+      },
+      "products": [
+        {
+          "@id": "pkg:rpm/centos/vim-common"
+        },
+        {
+          "@id": "pkg:rpm/centos/vim-enhanced"
+        },
+        {
+          "@id": "pkg:rpm/centos/vim-filesystem"
+        },
+        {
+          "@id": "pkg:rpm/centos/vim-minimal"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Assessed in https://github.com/bigstack-oss/cubecos-private/issues/227#issuecomment-8213997028."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-154491"
+      },
+      "products": [
+        {
+          "@id": "pkg:rpm/centos/vim-common"
+        },
+        {
+          "@id": "pkg:rpm/centos/vim-enhanced"
+        },
+        {
+          "@id": "pkg:rpm/centos/vim-filesystem"
+        },
+        {
+          "@id": "pkg:rpm/centos/vim-minimal"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Assessed in https://github.com/bigstack-oss/cubecos-private/issues/227#issuecomment-8213997028."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-136440"
+      },
+      "products": [
+        {
+          "@id": "pkg:rpm/centos/python3-pip"
+        },
+        {
+          "@id": "pkg:rpm/centos/python3-pip-wheel"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Assessed in https://github.com/bigstack-oss/cubecos-private/issues/227#issuecomment-8213997381."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-140009"
+      },
+      "products": [
+        {
+          "@id": "pkg:rpm/centos/ceph-base"
+        },
+        {
+          "@id": "pkg:rpm/centos/ceph-common"
+        },
+        {
+          "@id": "pkg:rpm/centos/ceph-grafana-dashboards"
+        },
+        {
+          "@id": "pkg:rpm/centos/ceph-mds"
+        },
+        {
+          "@id": "pkg:rpm/centos/ceph-mgr"
+        },
+        {
+          "@id": "pkg:rpm/centos/ceph-mgr-dashboard"
+        },
+        {
+          "@id": "pkg:rpm/centos/ceph-mgr-modules-core"
+        },
+        {
+          "@id": "pkg:rpm/centos/ceph-mon"
+        },
+        {
+          "@id": "pkg:rpm/centos/ceph-osd"
+        },
+        {
+          "@id": "pkg:rpm/centos/ceph-prometheus-alerts"
+        },
+        {
+          "@id": "pkg:rpm/centos/ceph-radosgw"
+        },
+        {
+          "@id": "pkg:rpm/centos/ceph-selinux"
+        },
+        {
+          "@id": "pkg:rpm/centos/ceph-volume"
+        },
+        {
+          "@id": "pkg:rpm/centos/cephadm"
+        },
+        {
+          "@id": "pkg:rpm/centos/libcephfs-daemon"
+        },
+        {
+          "@id": "pkg:rpm/centos/libcephfs-proxy2"
+        },
+        {
+          "@id": "pkg:rpm/centos/libcephfs2"
+        },
+        {
+          "@id": "pkg:rpm/centos/libcephsqlite"
+        },
+        {
+          "@id": "pkg:rpm/centos/librados2"
+        },
+        {
+          "@id": "pkg:rpm/centos/libradosstriper1"
+        },
+        {
+          "@id": "pkg:rpm/centos/librbd1"
+        },
+        {
+          "@id": "pkg:rpm/centos/librgw2"
+        },
+        {
+          "@id": "pkg:rpm/centos/python3-ceph-argparse"
+        },
+        {
+          "@id": "pkg:rpm/centos/python3-ceph-common"
+        },
+        {
+          "@id": "pkg:rpm/centos/python3-cephfs"
+        },
+        {
+          "@id": "pkg:rpm/centos/python3-rados"
+        },
+        {
+          "@id": "pkg:rpm/centos/python3-rbd"
+        },
+        {
+          "@id": "pkg:rpm/centos/python3-rgw"
+        },
+        {
+          "@id": "pkg:rpm/centos/rbd-mirror"
+        },
+        {
+          "@id": "pkg:rpm/centos/pcs"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "Assessed in https://github.com/bigstack-oss/cubecos-private/issues/227#issuecomment-8213997807."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-97044"
+      },
+      "products": [
+        {
+          "@id": "pkg:rpm/centos/skopeo"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "Assessed in https://github.com/bigstack-oss/cubecos-private/issues/227#issuecomment-8213998153."
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-7cfq-22r6-qp73",
+        "aliases": [
+          "CVE-2026-92543"
+        ]
+      },
+      "products": [
+        {
+          "@id": "pkg:golang/github.com/docker/docker"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "Assessed in https://github.com/bigstack-oss/cubecos-private/issues/227#issuecomment-8213998153."
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-58mf-c3jj-277p",
+        "aliases": [
+          "CVE-2026-142592"
+        ]
+      },
+      "products": [
+        {
+          "@id": "pkg:gem/rack"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Assessed in https://github.com/bigstack-oss/cubecos-private/issues/227#issuecomment-8213998512."
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-6gx8-r37x-4vw8",
+        "aliases": [
+          "CVE-2026-37236"
+        ]
+      },
+      "products": [
+        {
+          "@id": "pkg:golang/github.com/grpc-ecosystem/grpc-gateway"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Assessed in https://github.com/bigstack-oss/cubecos-private/issues/227#issuecomment-8213998846."
     }
   ]
 }
