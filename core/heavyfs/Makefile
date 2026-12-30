@@ -318,6 +318,13 @@ PINNED_DNF += 30dcacac3537f4f6bfb31d1986c7dbe54e15e255fadc2f08e26d0b1cfffec98c p
 # installs libzstd-devel and Stream's requires its own build's libzstd. Each comes out once Stream
 # ships a build with all of the Rocky build's fixes, as nginx did: it was here at
 # 1.20.1-32.el9_9.2.rocky.0.1 until Stream's 1.20.1-33.el9, which carries that build's fixes.
+#
+# dbus, httpd, libtalloc, libwbclient, net-snmp, shadow-utils and sqlite are here for the same
+# reason: Stream's newest build of each has the same upstream version without the fix. Of each source
+# package the list has every rpm the image takes, i686 included. sqlite-devel is not among them, so
+# the split described above cannot recur unless something pulls it in; its Rocky build then belongs
+# here too.
+#
 # rocky_rpm_url's second argument takes these from 9.9's tree; the list above stays on ROCKY_PATH,
 # since librabbitmq, python3-tornado and python3-urllib3 are no longer in 9.9's tree at their pinned
 # builds. Rocky keeps the i686 copy of python3 in CRB.
@@ -335,7 +342,25 @@ ROCKY_9_9_ERRATA_RPMS := \
 	BaseOS/l/libzstd-1.5.5-1.el9_9.1.x86_64 \
 	AppStream/l/libzstd-devel-1.5.5-1.el9_9.1.x86_64 \
 	AppStream/p/perl-HTTP-Date-6.05-7.el9_9.1.noarch \
-	BaseOS/p/python3-urwid-2.1.2-6.el9_9.x86_64
+	BaseOS/p/python3-urwid-2.1.2-6.el9_9.x86_64 \
+	BaseOS/d/dbus-1.12.20-10.el9_9.1.x86_64 \
+	BaseOS/d/dbus-common-1.12.20-10.el9_9.1.noarch \
+	BaseOS/d/dbus-libs-1.12.20-10.el9_9.1.x86_64 \
+	AppStream/h/httpd-2.4.62-18.el9_9.1.x86_64 \
+	AppStream/h/httpd-core-2.4.62-18.el9_9.1.x86_64 \
+	AppStream/h/httpd-filesystem-2.4.62-18.el9_9.1.noarch \
+	AppStream/h/httpd-tools-2.4.62-18.el9_9.1.x86_64 \
+	AppStream/m/mod_lua-2.4.62-18.el9_9.1.x86_64 \
+	AppStream/m/mod_ssl-2.4.62-18.el9_9.1.x86_64 \
+	BaseOS/l/libtalloc-2.4.4-2.el9_9.x86_64 \
+	BaseOS/l/libwbclient-4.24.5-3.el9_9.x86_64 \
+	AppStream/n/net-snmp-libs-5.9.1-22.el9_9.1.x86_64 \
+	AppStream/n/net-snmp-agent-libs-5.9.1-22.el9_9.1.x86_64 \
+	BaseOS/s/shadow-utils-4.9-17.el9_9.1.x86_64 \
+	BaseOS/s/shadow-utils-subid-4.9-17.el9_9.1.x86_64 \
+	AppStream/s/sqlite-3.34.1-13.el9_9.x86_64 \
+	BaseOS/s/sqlite-libs-3.34.1-13.el9_9.x86_64 \
+	BaseOS/s/sqlite-libs-3.34.1-13.el9_9.i686
 ROOTFS_DNF_DL_FROM += $(foreach p,$(ROCKY_9_9_ERRATA_RPMS),$(call rocky_rpm_url,$(p),pub/rocky/9.9))
 PINNED_DNF += 31aaeeeeb9247dae1da4476c4ef6660d5c0c014b520535d6e015e52482f1dfd4 java-25-openjdk-headless-25.0.5.1.2-1.1.el9.x86_64.rpm
 PINNED_DNF += 698d50e47a46c002a4b5373ac8ce6fbc1bf041432d7eb8c809037361f9424294 java-25-openjdk-crypto-adapter-25.0.5.1.2-1.1.el9.x86_64.rpm
@@ -351,6 +376,24 @@ PINNED_DNF += fc5fa7ff31187ea93efd6876438495cbdc39f476426acfcdb3f1b5dc2b3ffdf6 l
 PINNED_DNF += a4e0e5770e669f7629b8cd7f9fba9d9e6df06093662fd850b762b18fbb14c7b1 libzstd-devel-1.5.5-1.el9_9.1.x86_64.rpm
 PINNED_DNF += 5c66f5ac580c41220ae1460afdb898dc77d7da97e06732846fbcf27c085cf862 perl-HTTP-Date-6.05-7.el9_9.1.noarch.rpm
 PINNED_DNF += a631f2b53db87fde053906512f35be272b0ce0602f801934373035c114091086 python3-urwid-2.1.2-6.el9_9.x86_64.rpm
+PINNED_DNF += 74020934878611545f6cfdbd8707d912120f1db8501b74cdcca99279f9474121 dbus-1.12.20-10.el9_9.1.x86_64.rpm
+PINNED_DNF += 71e11a6e412b39d83c0b37ab825e95f3dbe4b63c55c99bb133601e314c08c29e dbus-common-1.12.20-10.el9_9.1.noarch.rpm
+PINNED_DNF += 108e8ce1f9f69c5d4795a4803df4aecdcb44c330567daeb812f96bb52a5c8cb3 dbus-libs-1.12.20-10.el9_9.1.x86_64.rpm
+PINNED_DNF += 016e03887aeba2d6bdcf8b1b360d607e319e5b952a3b7f0c86387d4db29a6017 httpd-2.4.62-18.el9_9.1.x86_64.rpm
+PINNED_DNF += 1b2e68944cf65d454c9f1d9bab5d36f0aab2477b179d63ce9aabc05e461a3914 httpd-core-2.4.62-18.el9_9.1.x86_64.rpm
+PINNED_DNF += ead42a6255be68e29db553210606ccc9e673e79e8f9a5931cc8cf27dad05bbc9 httpd-filesystem-2.4.62-18.el9_9.1.noarch.rpm
+PINNED_DNF += 889cda62679e55a5ccc2b333b61b693862f37e9f643202b782152db775b110b7 httpd-tools-2.4.62-18.el9_9.1.x86_64.rpm
+PINNED_DNF += dc9c2f042112d7763ff86b3973b3f46a03b501fd08681dcfb70f11faa063e3f3 mod_lua-2.4.62-18.el9_9.1.x86_64.rpm
+PINNED_DNF += 5d6084000a6d8257724cef99a118120d48ca5a2be3b81086e7131233a098699f mod_ssl-2.4.62-18.el9_9.1.x86_64.rpm
+PINNED_DNF += 33aa5813d55f273c8deb28a3a04bbdbf52b47c6ec92f057cecd951b72ef5ce60 libtalloc-2.4.4-2.el9_9.x86_64.rpm
+PINNED_DNF += 21fbd20e5cd3063f617d5bff172fc83ccecbe9bbab86ee84fffad22bf7ad9c08 libwbclient-4.24.5-3.el9_9.x86_64.rpm
+PINNED_DNF += ff9b4901ec1ec77e13fe99ff31c6115efb329f01c2542d321a051af427af55ec net-snmp-libs-5.9.1-22.el9_9.1.x86_64.rpm
+PINNED_DNF += 413467c64459e6f06438e4abc16c2833fb129b3def9713919f991a0ed80fbf1e net-snmp-agent-libs-5.9.1-22.el9_9.1.x86_64.rpm
+PINNED_DNF += 6ceccb970490a29bf367ab42b49b3ca11904b251d76d8426382e8b6b650f1971 shadow-utils-4.9-17.el9_9.1.x86_64.rpm
+PINNED_DNF += 308c31736477a0dd1264a59528446a8fd8306c99d33b6f7f76b206fdaa21c786 shadow-utils-subid-4.9-17.el9_9.1.x86_64.rpm
+PINNED_DNF += dfc982100dfefd008b043c1980763599624cbf1d0ba4c637df621e2cd07f3b18 sqlite-3.34.1-13.el9_9.x86_64.rpm
+PINNED_DNF += 85b4f7f44e5753f53a7f916655d5c22a91bfa61bad600a23091ec667d7037e54 sqlite-libs-3.34.1-13.el9_9.x86_64.rpm
+PINNED_DNF += e97292f51682c1c2a63b0aaeb8fde763bbe8480d377d3a094147be3a4f6a09b3 sqlite-libs-3.34.1-13.el9_9.i686.rpm
 
 $(call PROJ_INSTALL_DNF_NOARCH,,$(LOCKED_DNF))
 
