@@ -2,15 +2,17 @@
 # thanos installation
 
 THANOS_VER := 0.42.4
-# Built from the release tag rather than taken from the release tarball: the release is built with a
-# Go older than the December 2026 security release (1.27.5 / 1.26.12), and links an x/net, x/text,
-# x/crypto, grpc, klauspost/compress and go-jose older than their fixes. The jail's Go and
-# THANOS_GO_GET cover both. Return to the tarball on the condition core/exporters/Makefile gives.
-# The web UI is the React build the repo commits under pkg/ui/static, embedded as the release does,
-# and the tags and version ldflags are the release's own (.promu.yml). The tag is cloned shallow,
-# and the modules come from proxy.golang.org, checked against sum.golang.org.
+# Built from the release tag rather than taken from the release tarball: the release is built with
+# a Go older than the December 2026 security release (1.27.5 / 1.26.12), and links an x/net,
+# x/text, x/crypto, grpc, klauspost/compress, go-jose, grpc-gateway and go-openapi's yamlutils
+# older than their fixes. The jail's Go and THANOS_GO_GET cover both. Return to the tarball on the
+# condition core/exporters/Makefile gives. The web UI is the React build the repo commits under
+# pkg/ui/static, embedded as the release does, and the tags and version ldflags are the release's
+# own (.promu.yml). The tag is cloned shallow, and the modules come from proxy.golang.org, checked
+# against sum.golang.org.
 THANOS_GO_GET := golang.org/x/crypto@v0.62.0 golang.org/x/net@v0.65.0 golang.org/x/text@v0.45.0 \
-	google.golang.org/grpc@v1.84.0 github.com/klauspost/compress@v1.20.3 github.com/go-jose/go-jose/v4@v4.1.6
+	google.golang.org/grpc@v1.84.0 github.com/klauspost/compress@v1.20.3 github.com/go-jose/go-jose/v4@v4.1.6 \
+	github.com/grpc-ecosystem/grpc-gateway/v2@v2.29.0 github.com/go-openapi/swag/yamlutils@v0.27.1
 THANOS_GO_DIR := $(ARCS_DIR)/thanos-go
 THANOS_SRC := $(THANOS_GO_DIR)/thanos-$(THANOS_VER)-src
 THANOS_BIN := $(THANOS_GO_DIR)/bin/thanos
