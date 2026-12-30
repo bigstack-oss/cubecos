@@ -174,6 +174,31 @@ frameworkListMain(int argc, const char** argv)
 }
 
 static int
+frameworkUpgradeMain(int argc, const char** argv)
+{
+    if (argc > 2 /* [1]="FRAMEWORK NAME" */) {
+        return CLI_INVALID_ARGS;
+    }
+
+    std::string name;
+    if (!CliReadInputStr(argc, argv, 1, "Input name to upgrade framework: ", &name) || name.length() <= 0) {
+        CliPrint("framework name is required");
+        return CLI_INVALID_ARGS;
+    }
+
+    CliPrintf("This moves the framework up one RKE2 minor release, one node at a time, and cannot be undone.");
+    if (!CliReadConfirmation())
+        return CLI_SUCCESS;
+
+    int result = HexSystemF(0, "appctl upgrade framework --name=%s", HexBuildShellArg(name).c_str());
+    if (result != 0) {
+        return CLI_FAILURE;
+    }
+
+    return CLI_SUCCESS;
+}
+
+static int
 frameworkDeleteMain(int argc, const char** argv)
 {
     if (argc > 2 /* [1]="FRAMEWORK NAME" */) {
@@ -216,6 +241,10 @@ CLI_MODE_COMMAND("app", "framework_create", frameworkCreateMain, NULL,
 CLI_MODE_COMMAND("app", "framework_list", frameworkListMain, NULL,
                  "List app-framework.",
                  "framework_list");
+
+CLI_MODE_COMMAND("app", "framework_upgrade", frameworkUpgradeMain, NULL,
+                 "Upgrade app-framework to the next RKE2 minor release.",
+                 "framework_upgrade FRAMEWORK_NAME");
 
 CLI_MODE_COMMAND("app", "framework_delete", frameworkDeleteMain, NULL,
                  "Delete app-framework.",
