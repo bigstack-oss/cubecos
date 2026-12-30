@@ -10,5 +10,4 @@ docker.io/rancher/k3s-upgrade:v1.35.12-k3s1
 docker.io/rancher/cluster-api-controller:v1.14.4_turtles.3
 docker.io/rancher/turtles:v0.28.0
 docker.io/rancher/machine:v0.15.0-rancher146
-docker.io/rancher/system-agent-installer-rke2:v1.32.4-rke2r1
 docker.io/rancher/system-agent:v0.16.0-suc

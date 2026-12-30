@@ -21,7 +21,10 @@ CLI_VERSION := 2.16.1
 CLI_TGZ     := rancher-linux-amd64-v$(CLI_VERSION).tar.gz
 CLI_SHA256  := 9f7a8004a34afce78f474014f77cb42fdb6db45543b59c062d430e8c64b6291e
 
-IMG_LIST := $(shell cat $(SRCDIR)/images.txt $(SRCDIR)/ladder-images.txt)
+# rke2-images.txt is what App Framework's nodes install RKE2 from, which on an offline site is
+# this registry: the release new frameworks get, one release per minor on the way to it for
+# "appctl upgrade framework", and v1.32.4, so that a framework still on it can add nodes.
+IMG_LIST := $(shell cat $(SRCDIR)/images.txt $(SRCDIR)/ladder-images.txt $(SRCDIR)/rke2-images.txt)
 
 # The VM image App Framework boots its nodes from. No part of the build: "make cluster-image"
 # makes it on a host with guestfish and /dev/kvm, and it goes to the NAS by hand with its .md5,

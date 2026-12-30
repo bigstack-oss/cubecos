@@ -1,0 +1,11 @@
+docker.io/rancher/system-agent-installer-rke2:v1.32.4-rke2r1
+docker.io/rancher/system-agent-installer-rke2:v1.33.13-rke2r2
+docker.io/rancher/rke2-runtime:v1.33.13-rke2r2
+docker.io/rancher/system-agent-installer-rke2:v1.34.13-rke2r1
+docker.io/rancher/rke2-runtime:v1.34.13-rke2r1
+docker.io/rancher/system-agent-installer-rke2:v1.35.11-rke2r1
+docker.io/rancher/rke2-runtime:v1.35.11-rke2r1
+docker.io/rancher/system-agent-installer-rke2:v1.36.7-rke2r1
+docker.io/rancher/rke2-runtime:v1.36.7-rke2r1
+docker.io/rancher/system-agent-installer-rke2:v1.37.3-rke2r1
+docker.io/rancher/rke2-runtime:v1.37.3-rke2r1
