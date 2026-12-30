@@ -1488,6 +1488,29 @@ os_endpoint_update()
     fi
 }
 
+# A node reinstalled and joined back (PXE restore, then control_rejoin) has no
+# /var/lib/nova/compute_id while nova still has its compute node, and nova-compute refuses to
+# start: "No local node identity found" (#2356). Write the node's own UUID back first, only when
+# exactly one hypervisor has this hostname and its service host is this host. 2.88: below it,
+# hypervisor show also asks the compute service for its uptime and fails while it is down.
+# Runs as nova-compute's ExecStartPre; when nothing is written, nova-compute starts as it did.
+os_nova_compute_id_restore()
+{
+    local f=/var/lib/nova/compute_id
+    local id
+    [ -e $f ] && return 0
+    id=$($OPENSTACK --os-compute-api-version 2.88 hypervisor list -f json 2>/dev/null |
+         jq -r --arg h "$HOSTNAME" '[.[] | select(."Hypervisor Hostname" == $h)] | if length == 1 then .[0].ID else empty end' 2>/dev/null)
+    [[ $id =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || return 0
+    [ "$($OPENSTACK --os-compute-api-version 2.88 hypervisor show $id -f value -c service_host 2>/dev/null)" = "$HOSTNAME" ] || return 0
+    # as nova: /var/lib/nova is nova's, root must not write through what nova put there
+    if su -s /bin/sh -c "umask 022 && printf '%s' $id > $f.new && mv $f.new $f" nova ; then
+        echo "nova: wrote compute node $id of $HOSTNAME to $f"
+    fi
+    rm -f $f.new
+    return 0
+}
+
 os_nova_service_remove()
 {
     local host=$1

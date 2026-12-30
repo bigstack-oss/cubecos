@@ -9,6 +9,8 @@ Type=notify
 NotifyAccess=all
 Restart=always
 User=nova
+# Write back /var/lib/nova/compute_id when a reinstalled node lost it (root; never blocks start)
+ExecStartPre=-+/usr/sbin/hex_sdk os_nova_compute_id_restore
 ExecStart=/usr/bin/nova-compute --config-file /etc/nova/nova.conf --config-dir /etc/nova/nova.d --config-file /etc/nova/nova-no-manager-wait.conf
 # graceful_shutdown_timeout, as openstack-nova-conductor.service
 TimeoutStopSec=190
