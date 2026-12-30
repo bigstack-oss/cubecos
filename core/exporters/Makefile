@@ -15,18 +15,18 @@ include ../../build.mk
 # Source rather than the release tarballs (or, for node_exporter, EPEL's node-exporter rpm) only
 # to clear scanner findings (cubecos#978). Every High and Critical finding on what 3.2.0 shipped
 # sits in the Go standard library, x/crypto, x/net or x/text, and no release is yet built with
-# the October 2026 Go security release (1.27.2 / 1.26.9). The jail's Go and EXPORTER_GO_GET
+# the December 2026 Go security release (1.27.5 / 1.26.12). The jail's Go and EXPORTER_GO_GET
 # cover both halves. blackbox_exporter also links andybalholm/brotli 1.2.5, older than its fix,
 # and EXPORTER_GO_GET raises it too; the others do not link it, and go mod tidy drops it again.
-# Return an exporter to its upstream artifact once `go version -m` on it shows go >= 1.27.2,
-# x/net >= 0.62.0, x/text >= 0.41.0, x/crypto >= 0.56.0 and, where linked, brotli >= 1.2.7.
+# Return an exporter to its upstream artifact once `go version -m` on it shows go >= 1.27.5,
+# x/net >= 0.64.0, x/text >= 0.41.0, x/crypto >= 0.56.0 and, where linked, brotli >= 1.2.7.
 BLACKBOX_VER := 0.29.0
 IPMI_VER := 1.10.1
 MEMCACHED_VER := 0.17.0
 APACHE_VER := 1.1.1
 NODE_VER := 1.12.1
 
-EXPORTER_GO_GET := golang.org/x/crypto@v0.58.0 golang.org/x/net@v0.62.0 golang.org/x/text@v0.43.0 \
+EXPORTER_GO_GET := golang.org/x/crypto@v0.62.0 golang.org/x/net@v0.65.0 golang.org/x/text@v0.45.0 \
 	github.com/andybalholm/brotli@v1.2.7
 EXPORTER_VERSION_PKG := github.com/prometheus/common/version
 # $(1) version. Run in the clone, so git rev-parse names the tag's commit.

@@ -60,8 +60,8 @@ $(BIN):
 # the server links: it sits in the data archive the k3s binary embeds, which the SBOM's scan does
 # not open, so no report shows it. cache-key.sh hashes these lines, so a change here builds a new
 # binary instead of restoring the old one from the cache.
-K3S_GO_REPLACE := golang.org/x/net=golang.org/x/net@v0.62.0 golang.org/x/crypto=golang.org/x/crypto@v0.58.0 golang.org/x/sys=golang.org/x/sys@v0.49.0
-K3S_GO_GET := golang.org/x/text@v0.43.0 github.com/klauspost/compress@v1.20.3 github.com/go-jose/go-jose/v4@v4.1.6
+K3S_GO_REPLACE := golang.org/x/net=golang.org/x/net@v0.65.0 golang.org/x/crypto=golang.org/x/crypto@v0.62.0 golang.org/x/sys=golang.org/x/sys@v0.51.0
+K3S_GO_GET := golang.org/x/text@v0.45.0 github.com/klauspost/compress@v1.20.3 github.com/go-jose/go-jose/v4@v4.1.6
 
 # k3s refuses to start unless runtime.Version() equals the UpstreamGolang it was linked with,
 # which version.sh takes from kubernetes' build/dependencies.yaml (go1.24.13 for 1.32.13, a
@@ -144,7 +144,7 @@ $(LADDER_DIR):
 # there. The tag is cloned shallow, and the modules come from proxy.golang.org, checked against
 # sum.golang.org. The clone is not named helm*.
 HELM_VERSION := v3.22.1
-HELM_GO_GET := golang.org/x/crypto@v0.58.0 golang.org/x/net@v0.62.0 golang.org/x/text@v0.43.0
+HELM_GO_GET := golang.org/x/crypto@v0.62.0 golang.org/x/net@v0.65.0 golang.org/x/text@v0.45.0
 HELM_SRC := src-helm-$(HELM_VERSION)
 HELM_PKG := helm.sh/helm/v3
 

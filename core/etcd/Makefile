@@ -6,14 +6,14 @@ APP := etcd etcdctl
 VERSION := v3.5.34
 
 # Built from the release tag rather than taken from the release tarball: the release is built with
-# a Go older than the October 2026 security release (1.27.2 / 1.26.9), and links an x/crypto older
+# a Go older than the December 2026 security release (1.27.5 / 1.26.12), and links an x/crypto older
 # than its fix. The jail's Go and ETCD_GO_GET cover both, with grpc at the latest release. Return to
 # the tarball on the condition core/exporters/Makefile gives. The flags and the GitSHA ldflag are
 # those of etcd's own build.sh with the release's GO_LDFLAGS="-s -w". server/ and etcdctl/ are
 # modules of their own, each raised before it is built. The tag is cloned shallow, and the modules
 # come from proxy.golang.org, checked against sum.golang.org. The clone is not named etcd*:
 # etcd.mk installs every etcd* in this directory.
-ETCD_GO_GET := golang.org/x/crypto@v0.58.0 golang.org/x/net@v0.62.0 golang.org/x/text@v0.43.0 \
+ETCD_GO_GET := golang.org/x/crypto@v0.62.0 golang.org/x/net@v0.65.0 golang.org/x/text@v0.45.0 \
 	google.golang.org/grpc@v1.84.0
 ETCD_SRC := src-$(VERSION)
 
