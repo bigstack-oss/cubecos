@@ -15,9 +15,9 @@ NAS := $(TOP_BLDDIR)/nas
 
 AMPHORA := $(TOP_BLDDIR)/../amphora-x64-haproxy_gazpacho.qcow2
 MANILA  := $(TOP_BLDDIR)/../manila-service-image_gazpacho.qcow2
-RANCHER_SRC := app-image/yoga/rancher-cluster-image-rke2-v1.32.4.raw
+RANCHER_SRC := app-image/gazpacho/rancher-cluster-image-rke2-v1.37.3.raw
 # The "_<ver>" suffix is what os_extpack_image_import strips to name the glance image.
-RANCHER := $(TOP_BLDDIR)/../rancher-cluster-image-rke2-v1.32.4_v1.32.4-rke2r1.qcow2
+RANCHER := $(TOP_BLDDIR)/../rancher-cluster-image-rke2-v1.37.3_v1.37.3-rke2r1.qcow2
 EXTPACK_MD5 := $(AMPHORA).md5 $(MANILA).md5 $(RANCHER).md5
 EXTPACK := $(AMPHORA) $(MANILA) $(RANCHER)
 
@@ -68,9 +68,9 @@ $(MANILA): $(NAS)
 $(MANILA).md5: $(MANILA)
 	$(Q)diff $@ $(NAS)/app-image/gazpacho/manila-service-image_gazpacho.qcow2.md5 2>/dev/null || ( cp -f $(NAS)/app-image/gazpacho/manila-service-image_gazpacho.qcow2 $< && md5sum $< | awk '{print $$1}' > $@ )
 
-# The NAS raw is a fully allocated 40 GiB disk; ship it as compressed qcow2 (~4.3 GiB),
-# which the import converts back to raw. Here the .md5 holds the NAS raw's hash, so the
-# conversion reruns only when the source changes.
+# The NAS raw is a 10 GiB disk that "make cluster-image" in core/rancher builds; ship it as
+# compressed qcow2 (~2 GiB), which the import converts back to raw. Here the .md5 holds the
+# NAS raw's hash, so the conversion reruns only when the source changes.
 .PHONY: $(RANCHER).md5
 $(RANCHER).md5: $(NAS)
 	$(Q)( [ -s $(RANCHER) ] && diff -q $@ $(NAS)/$(RANCHER_SRC).md5 >/dev/null 2>&1 ) || \
