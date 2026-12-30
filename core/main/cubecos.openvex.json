@@ -2,8 +2,8 @@
   "@context": "https://openvex.dev/ns/v0.2.0",
   "@id": "https://github.com/bigstack-oss/cubecos/blob/develop/core/main/cubecos.openvex.json",
   "author": "Bigstack",
-  "timestamp": "2026-12-30T08:00:00Z",
-  "version": 17,
+  "timestamp": "2026-12-30T14:15:00Z",
+  "version": 18,
   "statements": [
     {
       "vulnerability": {
@@ -1584,38 +1584,6 @@
     },
     {
       "vulnerability": {
-        "name": "GHSA-76qh-xr7q-h39m",
-        "aliases": [
-          "CVE-2026-44393"
-        ]
-      },
-      "products": [
-        {
-          "@id": "pkg:pypi/oslo-messaging"
-        }
-      ],
-      "status": "not_affected",
-      "justification": "vulnerable_code_not_in_execute_path",
-      "impact_statement": "Assessed in https://github.com/bigstack-oss/cubecos-private/issues/227#issuecomment-6262975445."
-    },
-    {
-      "vulnerability": {
-        "name": "GHSA-82w8-qh3p-5jfq",
-        "aliases": [
-          "CVE-2026-54283"
-        ]
-      },
-      "products": [
-        {
-          "@id": "pkg:pypi/starlette"
-        }
-      ],
-      "status": "not_affected",
-      "justification": "vulnerable_code_not_in_execute_path",
-      "impact_statement": "Assessed in https://github.com/bigstack-oss/cubecos-private/issues/227#issuecomment-6262975445."
-    },
-    {
-      "vulnerability": {
         "name": "GHSA-8988-9cw3-xx77",
         "aliases": [
           "CVE-2026-97687"
@@ -1677,22 +1645,6 @@
       "status": "not_affected",
       "justification": "vulnerable_code_not_present",
       "impact_statement": "Assessed in https://github.com/bigstack-oss/cubecos-private/issues/227#issuecomment-6262993240."
-    },
-    {
-      "vulnerability": {
-        "name": "GHSA-mm7j-mhhj-hj36",
-        "aliases": [
-          "CVE-2026-40213"
-        ]
-      },
-      "products": [
-        {
-          "@id": "pkg:pypi/openstack-cyborg"
-        }
-      ],
-      "status": "not_affected",
-      "justification": "vulnerable_code_not_present",
-      "impact_statement": "Assessed in https://github.com/bigstack-oss/cubecos-private/issues/227#issuecomment-6262975445."
     },
     {
       "vulnerability": {
@@ -1832,22 +1784,6 @@
       "products": [
         {
           "@id": "pkg:pypi/ecdsa"
-        }
-      ],
-      "status": "not_affected",
-      "justification": "vulnerable_code_not_in_execute_path",
-      "impact_statement": "Assessed in https://github.com/bigstack-oss/cubecos-private/issues/227#issuecomment-6262975445."
-    },
-    {
-      "vulnerability": {
-        "name": "GHSA-wqp7-x3pw-xc5r",
-        "aliases": [
-          "CVE-2026-48818"
-        ]
-      },
-      "products": [
-        {
-          "@id": "pkg:pypi/starlette"
         }
       ],
       "status": "not_affected",
@@ -2097,19 +2033,6 @@
       "status": "not_affected",
       "justification": "vulnerable_code_not_present",
       "impact_statement": "Assessed in https://github.com/bigstack-oss/cubecos-private/issues/227#issuecomment-6264055879."
-    },
-    {
-      "vulnerability": {
-        "name": "CVE-2026-94453"
-      },
-      "products": [
-        {
-          "@id": "pkg:rpm/centos/libreswan"
-        }
-      ],
-      "status": "not_affected",
-      "justification": "vulnerable_code_not_in_execute_path",
-      "impact_statement": "Assessed in https://github.com/bigstack-oss/cubecos-private/issues/227#issuecomment-6264058603."
     },
     {
       "vulnerability": {
@@ -2864,19 +2787,6 @@
     },
     {
       "vulnerability": {
-        "name": "CVE-2026-120194"
-      },
-      "products": [
-        {
-          "@id": "pkg:rpm/centos/json-glib"
-        }
-      ],
-      "status": "not_affected",
-      "justification": "vulnerable_code_not_in_execute_path",
-      "impact_statement": "Assessed in https://github.com/bigstack-oss/cubecos-private/issues/227#issuecomment-6598459424."
-    },
-    {
-      "vulnerability": {
         "name": "CVE-2026-116591"
       },
       "products": [
@@ -3063,71 +2973,6 @@
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
       "impact_statement": "Assessed in https://github.com/bigstack-oss/cubecos-private/issues/227#issuecomment-7059660163."
-    },
-    {
-      "vulnerability": {
-        "name": "CVE-2026-63772"
-      },
-      "products": [
-        {
-          "@id": "pkg:golang/github.com/apache/thrift"
-        }
-      ],
-      "status": "not_affected",
-      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
-      "impact_statement": "Assessed in https://github.com/bigstack-oss/cubecos-private/issues/227#issuecomment-7059660589."
-    },
-    {
-      "vulnerability": {
-        "name": "CVE-2026-66055"
-      },
-      "products": [
-        {
-          "@id": "pkg:golang/github.com/apache/thrift"
-        }
-      ],
-      "status": "not_affected",
-      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
-      "impact_statement": "Assessed in https://github.com/bigstack-oss/cubecos-private/issues/227#issuecomment-7059660589."
-    },
-    {
-      "vulnerability": {
-        "name": "CVE-2026-82458"
-      },
-      "products": [
-        {
-          "@id": "pkg:golang/github.com/apache/thrift"
-        }
-      ],
-      "status": "not_affected",
-      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
-      "impact_statement": "Assessed in https://github.com/bigstack-oss/cubecos-private/issues/227#issuecomment-7059660589."
-    },
-    {
-      "vulnerability": {
-        "name": "CVE-2026-83663"
-      },
-      "products": [
-        {
-          "@id": "pkg:golang/github.com/apache/thrift"
-        }
-      ],
-      "status": "not_affected",
-      "justification": "vulnerable_code_not_in_execute_path",
-      "impact_statement": "Assessed in https://github.com/bigstack-oss/cubecos-private/issues/227#issuecomment-7059660589."
-    },
-    {
-      "vulnerability": {
-        "name": "CVE-2026-94637"
-      },
-      "products": [
-        {
-          "@id": "pkg:golang/github.com/apache/thrift"
-        }
-      ],
-      "status": "not_affected",
-      "justification": "vulnerable_code_not_in_execute_path",
-      "impact_statement": "Assessed in https://github.com/bigstack-oss/cubecos-private/issues/227#issuecomment-7059660589."
     },
     {
       "vulnerability": {
