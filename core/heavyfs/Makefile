@@ -488,7 +488,7 @@ rootfs_install::
 	$(Q)chroot $(ROOTDIR) $(OPENSTACK_HOME_DIR)/bin/pip install --upgrade -c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) setuptools wheel
 
 # NOTE: os-gazpacho-pip-upper-constraints.txt is upstream's stable/2026.1
-# upper-constraints.txt copied down verbatim, save for three local deltas:
+# upper-constraints.txt copied down verbatim, save for these local deltas:
 #   - setuptools, which upstream does not pin: 81.0.0, the newest release below 82
 #     (2026-02-08), which deleted pkg_resources. The epoxy venv needed that ceiling to
 #     build horizon's XStatic sdists against it, and 81.0.0 was also the first release
@@ -501,6 +501,14 @@ rootfs_install::
 #   - python-3parclient, 4.2.14 upstream, raised to 4.5 (#2504): the HPE driver in
 #     cinder 28.1.0 calls get_session_key(), which the client only has from 4.4 on.
 #     With 4.2.14 the backend never comes up.
+#   - Pillow, cryptography, pyOpenSSL, PyJWT, urllib3, msgpack, ujson, pyasn1, sqlparse,
+#     Mako, httplib2, anyio, dnspython and oauthlib, raised past known vulnerabilities
+#     (#578). Most were raised in the epoxy file too, and went back to upstream's pins
+#     when this file replaced it.
+#   - lxml, cursive, pysaml2, cffi and typing_extensions, raised so that the set above
+#     resolves: the older cursive and pysaml2, for one, do not take this cryptography.
+# When this file moves to another release's, carry over every raise that release's pin is
+# still older than.
 
 # install the openstack cli inside the python 3.13 virtual environment
 #

@@ -32,13 +32,13 @@ os-resource-classes===1.1.0
 mypy_extensions===1.1.0
 tabulate===0.9.0
 python-ironic-inspector-client===5.4.0
-lxml===6.0.2
+lxml===6.1.3
 vintage===0.4.1
 rst2txt===1.1.0
 setproctitle===1.3.7
 pytest===9.0.2
 python-slugify===8.0.4
-cursive===0.2.3
+cursive===0.3.1
 oslo.service===4.5.1
 django-appconf===1.2.0
 ntc_templates===9.0.0
@@ -72,7 +72,7 @@ nose===1.3.7
 waitress===3.0.2
 os-refresh-config===14.0.1
 pysnmp===7.1.22
-Mako===1.3.10
+Mako===1.4.3
 sphinxcontrib-htmlhelp===2.1.0
 XStatic-jQuery===3.7.1.1
 ddt===1.7.2
@@ -94,7 +94,7 @@ google-api-core===2.30.0
 requests-toolbelt===1.0.0
 simplejson===3.20.2
 python-swiftclient===4.10.0
-pyOpenSSL===24.2.1
+pyOpenSSL===26.4.0
 typing-inspection===0.4.2
 monasca-common===3.8.0
 hyperframe===6.1.0
@@ -119,7 +119,7 @@ doc8===2.0.0
 pymongo===4.16.0
 python-cloudkittyclient===6.1.0
 soupsieve===2.8.3
-sqlparse===0.5.5
+sqlparse===0.6.1
 oslotest===6.0.0
 jsonpointer===3.0.0
 defusedxml===0.7.1
@@ -152,8 +152,8 @@ eventlet===0.40.4
 openstack-doc-tools===4.0.1
 oslo.messaging===17.3.2
 jira===3.10.5
-PyJWT===2.11.0
-typing_extensions===4.15.0
+PyJWT===2.15.1
+typing_extensions===4.16.0
 zVMCloudConnector===1.6.3
 paramiko===4.0.0
 ifaddr===0.2.0
@@ -161,7 +161,7 @@ reno===4.1.0
 ncclient===0.7.0
 imagesize===1.4.1
 pydot===4.0.1
-urllib3===2.6.3
+urllib3===2.8.0
 graphviz===0.21
 PyKMIP===0.10.0
 python-observabilityclient===1.3.0
@@ -174,7 +174,7 @@ mock===5.2.0
 PyYAML===6.0.3
 beautifulsoup4===4.14.3
 ovs===3.7.0
-cryptography===43.0.3
+cryptography===50.0.2
 httpcore===1.0.9
 URLObject===3.0.0
 psycopg2-binary===2.9.11
@@ -278,7 +278,7 @@ uritemplate===4.2.0
 docutils===0.21.2
 threadpoolctl===3.6.0
 os-ken===4.1.2
-ujson===5.11.0
+ujson===6.0.0
 selenium===4.41.0
 pytest-subtests===0.15.0
 mistral-lib===3.5.1
@@ -294,7 +294,7 @@ pydotplus===2.0.2
 boto3===1.35.99
 jeepney===0.9.0
 stestr===4.2.1
-pillow===12.1.1
+pillow===13.0.0
 infoblox-client===0.6.2
 pysmi-lextudio===1.4.3
 oslo.serialization===5.9.1
@@ -359,7 +359,7 @@ WebTest===3.0.7
 os-collect-config===14.0.1
 edgegrid-python===2.0.5
 python-octaviaclient===3.13.0
-pysaml2===7.5.4
+pysaml2===7.5.5
 requests-oauthlib===2.0.0
 oslo.reports===3.7.0
 pysnmp-lextudio===6.1.2
@@ -376,7 +376,7 @@ more-itertools===10.8.0
 seqdiag===3.0.0
 numpy===2.2.6;python_version<"3.11"
 numpy===2.3.5;python_version>="3.11"
-msgpack===1.1.2
+msgpack===1.2.3
 Sphinx===8.1.3
 oslo.config===10.3.0
 openstackdocstheme===3.5.0
@@ -390,7 +390,7 @@ krb5===0.9.0
 PyMySQL===1.1.2
 uhashring===2.4
 kubernetes===35.0.0
-httplib2===0.31.2
+httplib2===0.32.0
 betamax===0.9.0
 construct===2.10.70
 pytest-metadata===3.1.1
@@ -411,7 +411,7 @@ sherlock===0.4.1
 stevedore===5.7.0
 botocore===1.35.99
 xmltodict===1.0.3
-pyasn1===0.6.0
+pyasn1===0.6.5
 oslo.rootwrap===7.9.0
 Django===4.2.30
 pexpect===4.9.0
@@ -498,7 +498,7 @@ heat-translator===3.4.0
 python-magnumclient===4.10.0
 docker===7.1.0
 storops===1.2.11
-anyio===4.12.1
+anyio===4.15.1
 XStatic-Angular-lrdragndrop===1.0.2.7
 ovsdbapp===2.16.1
 aniso8601===10.0.1
@@ -507,7 +507,7 @@ icalendar===7.0.1
 configparser===7.2.0
 decorator===5.2.1
 DateTimeRange===2.3.2
-cffi===2.0.0
+cffi===2.1.1
 python-cyborgclient===2.7.0
 futurist===3.2.1
 jsonschema===4.26.0
@@ -517,8 +517,8 @@ alembic===1.18.4
 execnet===2.1.2
 sphinxcontrib-programoutput===0.19
 storpool.spopenstack===3.2.0
-dnspython===2.8.0
-oauthlib===3.3.1
+dnspython===2.9.2
+oauthlib===4.0.1
 zipp===3.23.0
 greenlet===3.3.2
 XStatic-Angular-Vis===4.16.0.1
