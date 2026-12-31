@@ -21,9 +21,13 @@ CLI_VERSION := 2.16.1
 CLI_TGZ     := rancher-linux-amd64-v$(CLI_VERSION).tar.gz
 CLI_SHA256  := 9f7a8004a34afce78f474014f77cb42fdb6db45543b59c062d430e8c64b6291e
 
-# rke2-images.txt is what App Framework's nodes install RKE2 from, which on an offline site is
-# this registry: the release new frameworks get, one release per minor on the way to it for
-# "appctl upgrade framework", and v1.32.4, so that a framework still on it can add nodes.
+# rke2-images.txt is what App Framework's nodes install RKE2 from and run on it, which on an
+# offline site comes from this registry: the release new frameworks get, one release per minor
+# on the way to it for "appctl upgrade framework", and the installer of v1.32.4, so that a
+# framework still on it can add nodes (its node image has the rest). Per release that is
+# system-agent-installer-rke2 and the release's own rke2-images-core and rke2-images-cilium
+# lists, less cilium's AWS and Azure operators, which no node runs here. An image two releases
+# share is listed under both, and copied once.
 IMG_LIST := $(shell cat $(SRCDIR)/images.txt $(SRCDIR)/ladder-images.txt $(SRCDIR)/rke2-images.txt)
 
 # The VM image App Framework boots its nodes from. No part of the build: "make cluster-image"
