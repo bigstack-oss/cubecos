@@ -25,7 +25,8 @@ trap 'rm -rf $T' EXIT
 for fn in _k3s_minor _k3s_bin_version _k3s_next_release _k3s_wait_settled k3s_step k3s_upgrade_ladder \
           _k3s_ladder_say _k3s_ladder_fail _k3s_upgrade_ladder_run \
           _rancher_minor _rancher_chart_version _rancher_kube_cap _rancher_final_chart _rancher_chart_for_minor \
-          _rancher_deployed _rancher_downstream_behind _rancher_clear_pending_charts _rancher_settled _rancher_serving _rancher_wait rancher_step \
+          _rancher_deployed _rancher_downstream_behind _rancher_clear_pending_charts \
+          _rancher_rolled_out _rancher_charts_deployed _rancher_settled _rancher_serving _rancher_wait rancher_step \
           k3s_prune_images _rancher_prune_images ; do
     body="$(awk -v f="^${fn}\\\\(\\\\)" '$0~f{p=1} p{print} p&&/^}/{exit}' "$SRC")"
     [ -n "$body" ] || { echo "FAIL: $fn not extracted"; exit 1; }
@@ -587,6 +588,37 @@ REPLICASFAIL=y
 k3s_upgrade_ladder >$T/out 2>&1 ; rc=$?
 chk "33 replicas rc"               "$rc" "1"
 chk "33 replicas nothing moved"    "$(cat $T/trace)" ""
+
+# 34. the last rancher step timed out: a rerun waits for rancher there too, and then runs the
+#     closing commits that run never got to
+cluster true y cc1=$FINAL cc2=$FINAL cc3=$FINAL
+withrancher 2.16.0
+FLEETLAG=y
+k3s_upgrade_ladder plan >$T/out 2>&1 ; rc=$?
+chk "34 plan rc"                   "$rc" "0"
+chk "34 plan says so"              "$(tail -1 $T/out)" "next: wait for rancher 2.16.0 to finish rolling out with its charts"
+k3s_upgrade_ladder >$T/out 2>&1 ; rc=$?
+chk "34 rc"                        "$rc" "1"
+chk "34 says why"                  "$(saw 'error k3s_upgrade_ladder: rancher not settled on 2.16.0')" "y"
+chk "34 no commit"                 "$(saw 'cubectl')" "n"
+cluster true y cc1=$FINAL cc2=$FINAL cc3=$FINAL
+withrancher 2.16.0
+touch $T/stuck
+k3s_upgrade_ladder plan >$T/out 2>&1
+chk "34 plan clears nothing"       "$(saw 'cleared')" "n"
+echo 1 > $T/helm-busy
+k3s_upgrade_ladder >$T/out 2>&1 ; rc=$?
+chk "34 settles rc"                "$rc" "0"
+chk "34 cleared"                   "$(saw 'cleared fleet.v2')" "y"
+chk "34 moves nothing"             "$(cat $T/trace)" ""
+chk "34 commits"                   "$(tail -2 $LOG | tr '\n' ';')" "cubectl config commit k3s;cubectl config commit rancher --force;"
+# A boot does not wait for it
+cluster false n cc1=$FINAL
+withrancher 2.16.0
+FLEETLAG=y
+k3s_upgrade_ladder nocommit >$T/out 2>&1 ; rc=$?
+chk "34 boot rc"                   "$rc" "0"
+chk "34 boot does not wait"        "$(outsaw 'waiting for rancher')" "n"
 
 echo "pass=$pass fail=$fail"
 [ $fail -eq 0 ]

@@ -238,14 +238,18 @@ _rancher_clear_pending_charts()
         cube.bigstack.co/charts-retried=$(date +%s) >/dev/null 2>&1
 }
 
-# Rancher <version> runs on every replica and has deployed the charts it manages for that
-# release: their helm releases carry the chart versions its settings name.
-_rancher_settled()
+# Rancher <version> runs on every replica
+_rancher_rolled_out()
 {
-    local want=$1 releases name setting chart
     k3s kubectl -n $RANCHER_NS rollout status deploy/rancher --timeout=1s >/dev/null 2>&1 || return 1
-    [ "$(k3s kubectl get setting server-version -o jsonpath='{.value}' 2>/dev/null)" = "v$want" ] || return 1
-    _rancher_clear_pending_charts || return 1
+    [ "$(k3s kubectl get setting server-version -o jsonpath='{.value}' 2>/dev/null)" = "v$1" ]
+}
+
+# Rancher has deployed the charts it manages for the release it runs: their helm releases
+# carry the chart versions its settings name.
+_rancher_charts_deployed()
+{
+    local releases name setting chart
     releases=$(helm --kubeconfig $K3S_KUBECONFIG list -A -o json 2>/dev/null) || return 1
     for name in $RANCHER_MANAGED_CHARTS ; do
         setting=$(k3s kubectl get setting $name-version --ignore-not-found -o json 2>/dev/null) || return 1
@@ -254,6 +258,13 @@ _rancher_settled()
         jq -e --arg n $name --arg c "$name-$chart" \
             'any(.[]; .name == $n and .chart == $c and .status == "deployed")' <<< "$releases" >/dev/null || return 1
     done
+}
+
+# Rancher <version> runs on every replica with the charts of that release, after clearing
+# what would keep it from deploying them
+_rancher_settled()
+{
+    _rancher_rolled_out $1 && _rancher_clear_pending_charts && _rancher_charts_deployed
 }
 
 # Rancher serves: its pods are up, and so is the webhook it puts in front of every secret,
@@ -530,6 +541,23 @@ _k3s_upgrade_ladder_run()
         fi
         break
     done
+
+    # A run that timed out in the last rancher step leaves the release on its final version,
+    # so nothing above is behind any more: wait here until rancher has settled on it, and run
+    # the closing commits that run never got to. Not at a boot, which cannot wait for it.
+    if [ -n "$rcap" ] && [ $plan -eq 1 ] ; then
+        if ! _rancher_rolled_out $rver || ! _rancher_charts_deployed ; then
+            echo "next: wait for rancher $rver to finish rolling out with its charts"
+            return 0
+        fi
+    elif [ -n "$rcap" ] && [ $nocommit -eq 0 ] && ! _rancher_settled $rver ; then
+        _k3s_ladder_say "waiting for rancher $rver to settle"
+        if ! _rancher_wait _rancher_settled $rver ; then
+            _k3s_ladder_fail "rancher not settled on $rver within ${RANCHER_STEP_TIMEOUT}s"
+            return 1
+        fi
+        stepped=1
+    fi
 
     if [ $plan -eq 1 ] ; then
         echo "nothing to do"
