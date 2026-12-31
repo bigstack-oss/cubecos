@@ -188,11 +188,13 @@ _rancher_chart_for_minor()
     return 1
 }
 
-# The rancher release: "<version> <status>", e.g. "2.12.17 deployed"; nothing if none
+# The rancher release: "<version> <status>", e.g. "2.12.17 deployed"; nothing if none.
+# Returns non-zero when helm cannot tell, which is not the same as none.
 _rancher_deployed()
 {
-    helm --kubeconfig $K3S_KUBECONFIG list -n $RANCHER_NS -a -f '^rancher$' -o json 2>/dev/null |
-        jq -r '.[0] // empty | (.chart | sub("^rancher-"; "")) + " " + .status'
+    local json
+    json=$(helm --kubeconfig $K3S_KUBECONFIG list -n $RANCHER_NS -a -f '^rancher$' -o json 2>/dev/null) || return 1
+    jq -r '.[0] // empty | (.chart | sub("^rancher-"; "")) + " " + .status' <<< "$json"
 }
 
 # The downstream clusters rancher would leave behind on a release that supports Kubernetes
@@ -218,15 +220,16 @@ _rancher_downstream_behind()
 # on the one before, and touch the chart repo, which makes rancher deploy its charts again.
 _rancher_clear_pending_charts()
 {
-    local names="$RANCHER_MANAGED_CHARTS fleet-crd" pending ns secret
+    local names="$RANCHER_MANAGED_CHARTS fleet-crd" pending pods ns secret
     pending=$(k3s kubectl get secret -A -l "owner=helm,name in (${names// /,}),status in (pending-install,pending-upgrade,pending-rollback)" \
                   -o jsonpath='{range .items[*]}{.metadata.namespace} {.metadata.name}{"\n"}{end}' 2>/dev/null) || return 1
     [ -n "$pending" ] || return 0
-    k3s kubectl -n $RANCHER_NS get pods -o json 2>/dev/null |
-        jq -e '[.items[] | select(.metadata.name | startswith("helm-operation-"))
-                | select(.status.phase == "Pending" or .status.phase == "Running")
-                | select([.status.containerStatuses[]? | select(.name == "helm") | .state.terminated // empty] == [])
-               ] == []' >/dev/null || return 1
+    # Not piped into jq: jq 1.6 -e returns 0 on no input, so a failed query would read as no job
+    pods=$(k3s kubectl -n $RANCHER_NS get pods -o json 2>/dev/null) || return 1
+    jq -e '[.items[] | select(.metadata.name | startswith("helm-operation-"))
+            | select(.status.phase == "Pending" or .status.phase == "Running")
+            | select([.status.containerStatuses[]? | select(.name == "helm") | .state.terminated // empty] == [])
+           ] == []' <<< "$pods" >/dev/null || return 1
     while read -r ns secret ; do
         log_warning "rancher left the helm release $ns/$secret pending with no job running, clearing it"
         k3s kubectl -n $ns delete secret $secret >/dev/null 2>&1 || return 1
@@ -239,14 +242,14 @@ _rancher_clear_pending_charts()
 # release: their helm releases carry the chart versions its settings name.
 _rancher_settled()
 {
-    local want=$1 releases name chart
+    local want=$1 releases name setting chart
     k3s kubectl -n $RANCHER_NS rollout status deploy/rancher --timeout=1s >/dev/null 2>&1 || return 1
     [ "$(k3s kubectl get setting server-version -o jsonpath='{.value}' 2>/dev/null)" = "v$want" ] || return 1
     _rancher_clear_pending_charts || return 1
     releases=$(helm --kubeconfig $K3S_KUBECONFIG list -A -o json 2>/dev/null) || return 1
     for name in $RANCHER_MANAGED_CHARTS ; do
-        chart=$(k3s kubectl get setting $name-version -o json 2>/dev/null |
-                jq -r 'if (.value // "") != "" then .value else (.default // "") end')
+        setting=$(k3s kubectl get setting $name-version --ignore-not-found -o json 2>/dev/null) || return 1
+        chart=$(jq -r 'if (.value // "") != "" then .value else (.default // "") end' <<< "$setting") || return 1
         [ -n "$chart" ] || continue
         jq -e --arg n $name --arg c "$name-$chart" \
             'any(.[]; .name == $n and .chart == $c and .status == "deployed")' <<< "$releases" >/dev/null || return 1
@@ -287,7 +290,8 @@ rancher_step()
         log_error "rancher_step: the running rancher or its webhook does not answer after ${RANCHER_STEP_TIMEOUT}s"
         return 1
     fi
-    replicas=$(k3s kubectl -n $RANCHER_NS get deploy rancher -o jsonpath='{.spec.replicas}' 2>/dev/null)
+    replicas=$(k3s kubectl -n $RANCHER_NS get deploy rancher -o jsonpath='{.spec.replicas}' 2>/dev/null) ||
+        { log_error "rancher_step: cannot read how many replicas rancher runs" ; return 1 ; }
     timeout 900 helm --kubeconfig $K3S_KUBECONFIG upgrade rancher $chart -n $RANCHER_NS \
         -f $RANCHER_DATA_DIR/chart-values.yaml --set replicas=${replicas:-1} >/dev/null || return 1
     # The chart surges a pod, and its required anti-affinity keeps that pod off every node
@@ -427,7 +431,7 @@ _k3s_upgrade_ladder_run()
 
         # No rancher release, or none shipped: k3s alone, as far as the image goes
         rancher_behind=0 rcap=""
-        deployed=$(_rancher_deployed)
+        deployed=$(_rancher_deployed) || { _k3s_ladder_fail "cannot read the rancher release" ; return 1 ; }
         if [ -n "$deployed" ] && [ -n "$rfinal" ] ; then
             rver=${deployed% *} rstatus=${deployed#* }
             rminor=$(_rancher_minor $rver)

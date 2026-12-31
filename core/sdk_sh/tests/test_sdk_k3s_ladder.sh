@@ -100,7 +100,7 @@ k3s(){
             [ -e $T/rancher ] || return 0
             printf '{"chart":{"metadata":{"kubeVersion":"< 1.%s.0-0"}}}' $(( $(_rancher_minor $(rver)) + 22 )) |
                 gzip | base64 -w0 | base64 -w0 ;;
-        "kubectl -n cattle-system get deploy rancher -o jsonpath={.spec.replicas}") echo 3 ;;
+        "kubectl -n cattle-system get deploy rancher -o jsonpath={.spec.replicas}") [ "$REPLICASFAIL" != y ] && echo 3 ;;
         "kubectl -n cattle-system get deploy rancher -o jsonpath={.spec.template.spec.containers"*) echo "$RREPO:v$(rver)" ;;
         "crictl images -o json")
             # This node's images: every rancher release it has run, by tag, and one of another name
@@ -122,6 +122,7 @@ k3s(){
         "kubectl -n cattle-system get pods -o json")
             # Of a done job and a proxy left behind, only the helm container counts. The one
             # that upgrades the chart still runs for the first $T/helm-busy looks.
+            [ "$PODSFAIL" != y ] || return 1
             local busy=$(cat $T/helm-busy) state='{"terminated":{"exitCode":255}}'
             if [ "$busy" -gt 0 ] ; then
                 echo $((busy - 1)) > $T/helm-busy ; echo "helm job runs" >> "$LOG" ; state='{"running":{}}'
@@ -133,8 +134,10 @@ k3s(){
         "kubectl -n cattle-fleet-system delete secret fleet.v2") echo "cleared fleet.v2" >> "$LOG" ; rm -f $T/stuck ;;
         "kubectl annotate --overwrite clusterrepos.catalog.cattle.io rancher-charts "*) echo "retry charts" >> "$LOG" ;;
         "kubectl get setting server-version -o jsonpath={.value}") echo "v$(rver)" ;;
-        "kubectl get setting fleet-version -o json") printf '{"value":"","default":"%s"}' "f$(rver)" ;;
-        "kubectl get setting "*) return 1 ;;
+        "kubectl get setting fleet-version --ignore-not-found -o json")
+            [ "$SETTINGFAIL" != y ] || return 1
+            printf '{"value":"","default":"%s"}' "f$(rver)" ;;
+        "kubectl get setting "*" --ignore-not-found -o json") return 0 ;;
         "kubectl get clusters.management.cattle.io -o json")
             [ "$LISTFAIL" = y ] && return 1
             { echo "local local v0 True" ; cat $T/downstream ; } |
@@ -160,6 +163,7 @@ helm(){
     shift 2   # --kubeconfig <file>
     case "$*" in
         "list -n cattle-system -a -f ^rancher\$ -o json")
+            [ "$HELMFAIL" != y ] || return 1
             [ -e $T/rancher ] && awk '{printf "[{\"chart\":\"rancher-%s\",\"status\":\"%s\"}]", $1, $2}' $T/rancher || echo "[]" ;;
         "list -A -o json")
             local f="f$(rver)" ; [ "$FLEETLAG" = y ] || [ -e $T/stuck ] && f=fold
@@ -187,7 +191,7 @@ cluster(){   # <ha> <self-is-vip> <node>=<version>...
     shift 2
     NODES="" STUCK="" FAILSTEP=""
     GITPUSH_RC=0 HASCOMMIT=y
-    LISTFAIL="" FLEETLAG="" RMIFAIL=""
+    LISTFAIL="" FLEETLAG="" RMIFAIL="" PODSFAIL="" SETTINGFAIL="" HELMFAIL="" REPLICASFAIL=""
     echo "$RREPO:v2.11.19" > $T/images
     echo 0 > $T/webhook-down ; echo 0 > $T/helm-busy ; rm -f $T/stuck
     rm -f $T/rancher ; : > $T/downstream ; : > $T/trace
@@ -550,6 +554,39 @@ withrancher 2.11.19
 k3s_prune_images $RREPO:v2.12.17 ; rc=$?
 chk "32 rc"                        "$rc" "0"
 chk "32 removed"                   "$(saw "^rmi $RREPO:v2.11.19$")$(cat $T/images)" "y"
+
+# 33. a query that fails says nothing about what it asked for. The pods: a helm job may run,
+#     so its pending release stays
+cluster false n cc1=$k133
+withrancher 2.11.19
+touch $T/stuck ; PODSFAIL=y
+k3s_upgrade_ladder nocommit >$T/out 2>&1 ; rc=$?
+chk "33 pods rc"                   "$rc" "1"
+chk "33 pods not cleared"          "$(saw 'cleared\|retry charts')" "n"
+# The rancher release: not "no rancher", which would take k3s past what it supports
+cluster true y cc1=$k133 cc2=$k133 cc3=$k133
+withrancher 2.11.19
+HELMFAIL=y
+k3s_upgrade_ladder >$T/out 2>&1 ; rc=$?
+chk "33 release rc"                "$rc" "1"
+chk "33 release nothing moved"     "$(cat $T/trace)$(saw 'cubectl')" "n"
+chk "33 release says why"          "$(saw 'error k3s_upgrade_ladder: cannot read the rancher release')" "y"
+k3s_upgrade_ladder plan >$T/out 2>&1 ; rc=$?
+chk "33 release plan rc"           "$rc" "1"
+# A chart setting: not "no such chart"
+cluster true y cc1=$k133 cc2=$k133 cc3=$k133
+withrancher 2.11.19
+SETTINGFAIL=y
+k3s_upgrade_ladder >$T/out 2>&1 ; rc=$?
+chk "33 setting rc"                "$rc" "1"
+chk "33 setting stops there"       "$(cat $T/trace)" "R12 "
+# The replicas: not one
+cluster true y cc1=$k133 cc2=$k133 cc3=$k133
+withrancher 2.11.19
+REPLICASFAIL=y
+k3s_upgrade_ladder >$T/out 2>&1 ; rc=$?
+chk "33 replicas rc"               "$rc" "1"
+chk "33 replicas nothing moved"    "$(cat $T/trace)" ""
 
 echo "pass=$pass fail=$fail"
 [ $fail -eq 0 ]
