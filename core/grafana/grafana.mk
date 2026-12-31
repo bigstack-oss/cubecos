@@ -6,9 +6,9 @@
 # (1.23.0); 13.3.3, the newest patch of 13.3, still links 1.18.3. 13.3 was the first to link
 # go-jose and klauspost/compress past theirs (4.1.6 and 1.20.3). An ordinary minor is supported for
 # 9 months and the final minor of a major for 15, so 13.4, released 2026-12-08, is supported to
-# about 2027-09-08. 13.4.0 is the newest patch: its grafana-server is go1.27.4 and links go-jose
-# 4.1.9, klauspost/compress 1.20.5, andybalholm/brotli 1.2.8 and golang.org/x/net 0.63.0.
-ROOTFS_DNF_DL_FROM += https://dl.grafana.com/enterprise/release/grafana-enterprise-13.4.0-1.x86_64.rpm
+# about 2027-09-08. 13.4.1 is the newest patch: its grafana-server is go1.27.5 and links go-jose
+# 4.1.9, klauspost/compress 1.20.5, andybalholm/brotli 1.2.8 and golang.org/x/net 0.65.0.
+ROOTFS_DNF_DL_FROM += https://dl.grafana.com/enterprise/release/grafana-enterprise-13.4.1-1.x86_64.rpm
 # Grafana Labs' rpm signing key, which expires 2027-08-22; a release signed with its successor
 # fails installdnf's check, naming the new key ID
 GPGKEY_DNF += $(COREDIR)/grafana/RPM-GPG-KEY-grafana B53AE77BADB630A683046005963FA27710458545
@@ -19,11 +19,11 @@ GPGKEY_DNF += $(COREDIR)/grafana/RPM-GPG-KEY-grafana B53AE77BADB630A683046005963
 # the image carries the plugins once. Of the datasources, only the two the provisioned ones use
 # stay, influxdb and prometheus: with the login form and basic auth off, no one can add another,
 # and most of the others link a Go or golang.org/x/net older than its fixes. canvas, a panel with no
-# binary, stays too, since grafana logs an error at every start without it. 13.4.0 bundles
+# binary, stays too, since grafana logs an error at every start without it. 13.4.1 bundles
 # prometheus 13.3.2, the newest release, which links klauspost/compress 1.20.3, andybalholm/brotli
 # 1.2.8 and x/net 0.63.0, past their fixes, so it stays as bundled. influxdb is replaced by its
 # newest release, pinned by the sha256 grafana.com publishes: 13.2.0, which links compress 1.20.4
-# and x/net 0.63.0. 13.4.0 bundles that release too, so for now the swap changes nothing; it stays
+# and x/net 0.63.0. 13.4.1 bundles that release too, so for now the swap changes nothing; it stays
 # for the next minor. It takes Grafana 12.3 or newer.
 # config_grafana keeps grafana from fetching newer releases itself.
 # Fields: plugin, version, sha256 of its linux-amd64 zip.

@@ -235,32 +235,24 @@ QEMU_LOCKED_RPMS := $(foreach p,$(QEMU_PKGS),$(p)$(QEMU_VER))
 LOCKED_DNF += $(QEMU_LOCKED_RPMS)
 $(foreach p,$(QEMU_PKGS),$(eval ROOTFS_DNF_DL_FROM += $(QEMU_URL)/$(p)-$(QEMU_NVR).x86_64.rpm))
 
-# rsync is Rocky 9's build, not Stream's. RHEL 9.8 fixed sixteen Important CVEs by rebasing to
-# 3.2.7 (rsync-3.2.7-1.el9_8); Stream 9 has not shipped that rebase -- its newest build is
-# 3.2.5-9, and the 3.2.5-10 draft fixes a different one. Rocky rebuilds the errata from the same
-# source rpm. Fetched here, it sits beside the 3.2.5-9 that the plain "rsync" in ROOTFS_DNF pulls,
-# and installdnf's duplicate pass keeps the higher version, so Stream's own build takes over the
-# day one sorts above it. No Rocky key goes into the image, since a node has no other reason to trust
-# it: each Rocky download is pinned by its sha256 instead, taken from a copy that verified against
-# Rocky 9's release key (21CB256AE16FC54C6E652949702D426D350D275D).
-#
 # ROCKY_PATH is where the Rocky downloads in this file come from, but for the 9.9 entries below.
 # Rocky keeps only its current minor release under pub/: 9.9 has shipped, and 9.8's tree has moved
 # to vault/rocky/9.8, with the same files and so the same pins. The entries stay on 9.8's builds
 # until they are taken from 9.9 or Stream catches up.
 ROCKY_PATH := vault/rocky/9.8
-RSYNC_NVR := 3.2.7-1.el9_8
-ROOTFS_DNF_DL_FROM += $(ROCKY_DL_HOST)/$(ROCKY_PATH)/BaseOS/x86_64/os/Packages/r/rsync-$(RSYNC_NVR).x86_64.rpm
-PINNED_DNF += c10dd298e3d664a0dcc18fc3aeb3273745ef55d9745f1b73e8f35e5a90c6e245 rsync-$(RSYNC_NVR).x86_64.rpm
 
-# pcre2, librabbitmq, python3-tornado, libevent, gnupg2, protobuf, python3-urllib3 and
-# python3-lxml come from Rocky 9 the same way. RHEL fixed a known vulnerability in each in a
-# z-stream build -- el9_8 (el9_8.1 for librabbitmq, python3-tornado and python3-lxml), or el9_7 for
-# gnupg2 and protobuf -- and Stream's newest builds carry the same version and release without that
-# suffix (pcre2 10.40-7.el9 against 10.40-7.el9_8), which sorts below it. Every installed
-# subpackage moves together, i686 copies included, since they require each other's exact version,
-# the -devel packages the build has until cube-post.mk removes them included. protobuf-compiler is
-# in Rocky's CRB. Entries are <repo>/<first letter>/<rpm>.
+# pcre2, librabbitmq, python3-tornado, libevent, protobuf and python3-lxml are Rocky 9's builds, not
+# Stream's. RHEL fixed a known vulnerability in each in a z-stream build -- el9_8 (el9_8.1 for
+# librabbitmq, python3-tornado and python3-lxml), or el9_7 for protobuf -- and Stream's newest builds
+# carry the same version and release without that suffix (pcre2 10.40-7.el9 against 10.40-7.el9_8),
+# which sorts below it. Rocky rebuilds the errata from the same source rpms. No Rocky key goes into
+# the image, since a node has no other reason to trust it: each Rocky download is pinned by its
+# sha256 instead, taken from a copy that verified against Rocky 9's release key
+# (21CB256AE16FC54C6E652949702D426D350D275D).
+#
+# Every installed subpackage moves together, i686 copies included, since they require each other's
+# exact version, the -devel packages the build has until cube-post.mk removes them included.
+# protobuf-compiler is in Rocky's CRB. Entries are <repo>/<first letter>/<rpm>.
 #
 # Stream's own build takes over once its release passes RHEL's: installdnf's duplicate pass keeps
 # the higher of the copies in the download directory, and drops a downloaded copy older than the
@@ -274,7 +266,9 @@ PINNED_DNF += c10dd298e3d664a0dcc18fc3aeb3273745ef55d9745f1b73e8f35e5a90c6e245 r
 # Stream's 3.34.1-12.el9, which carries both of its fixes (CVE-2026-11822 and CVE-2026-11824): with
 # Stream's sqlite and sqlite-libs already in the rootfs, Rocky's were dropped and Rocky's
 # sqlite-devel, which needs sqlite at its exact release, kept, so heavy_base's localinstall failed.
-# Each entry has its PINNED_DNF line below, as rsync has.
+# rsync, gnupg2 and python3-urllib3 were here until Stream's 3.2.7-4.el9, 2.3.3-6.el9 and
+# 1.26.5-11.el9, and python3, taken from Rocky 9.9's 3.9.25-17.el9_9.1, until Stream's 3.9.25-18.el9,
+# each with all of the fixes of the Rocky build it replaced. Each entry has its PINNED_DNF line below.
 ROCKY_ERRATA_RPMS := \
 	BaseOS/p/pcre2-10.40-7.el9_8.x86_64 \
 	BaseOS/p/pcre2-syntax-10.40-7.el9_8.noarch \
@@ -284,11 +278,9 @@ ROCKY_ERRATA_RPMS := \
 	AppStream/l/librabbitmq-0.11.0-7.el9_8.1.x86_64 \
 	AppStream/p/python3-tornado-6.5.10-1.el9_8.1.x86_64 \
 	BaseOS/l/libevent-2.1.13-1.el9_8.x86_64 \
-	BaseOS/g/gnupg2-2.3.3-5.el9_7.x86_64 \
 	AppStream/p/protobuf-3.14.0-17.el9_7.x86_64 \
 	CRB/p/protobuf-compiler-3.14.0-17.el9_7.x86_64 \
 	AppStream/p/python3-protobuf-3.14.0-17.el9_7.noarch \
-	BaseOS/p/python3-urllib3-1.26.5-8.el9_8.noarch \
 	AppStream/p/python3-lxml-4.6.5-3.el9_8.1.x86_64
 rocky_rpm_url = $(ROCKY_DL_HOST)/$(or $(2),$(ROCKY_PATH))/$(word 1,$(subst /, ,$(1)))/x86_64/os/Packages/$(word 2,$(subst /, ,$(1)))/$(word 3,$(subst /, ,$(1))).rpm
 ROOTFS_DNF_DL_FROM += $(foreach p,$(ROCKY_ERRATA_RPMS),$(call rocky_rpm_url,$(p)))
@@ -300,57 +292,85 @@ PINNED_DNF += 892b094be072d15dab5f2f29c16586730b918b5d3bf52d94d09e7341643febd0 p
 PINNED_DNF += 4bfe6fa6d1834f712db7343a26abc74919fb76db5820624ab741f43bc7db9988 librabbitmq-0.11.0-7.el9_8.1.x86_64.rpm
 PINNED_DNF += 9c8562e43c43ccc35cd614ab5f63342e4cbfa97f53a1d2d824d19d7db7cf8630 python3-tornado-6.5.10-1.el9_8.1.x86_64.rpm
 PINNED_DNF += 3f5dec4cb901f21e0cd20bdca2a7a30cf2cc1973faa79896c19676dcb75e563b libevent-2.1.13-1.el9_8.x86_64.rpm
-PINNED_DNF += 47ecef51db73418e387d06247eb44e440f62d65e193673f3d2712d73bc569fa4 gnupg2-2.3.3-5.el9_7.x86_64.rpm
 PINNED_DNF += fa56a95f91886936b60bbf3264f2374ffe991efa16963c63eb6be949ee5c552f protobuf-3.14.0-17.el9_7.x86_64.rpm
 PINNED_DNF += d5f5a321ef0334332542a8c527eef85a7a2cbe382c8a7a4f131142e0d4cf3ff4 protobuf-compiler-3.14.0-17.el9_7.x86_64.rpm
 PINNED_DNF += 6390cb4e53898aa27737bd0bb6a100cd8d3526bc77b074a8faa9f31b9bff2477 python3-protobuf-3.14.0-17.el9_7.noarch.rpm
-PINNED_DNF += 25d9b56cfee5643e1057c014cf6e7182647b84656821af837ad99c8f87c20ae0 python3-urllib3-1.26.5-8.el9_8.noarch.rpm
 PINNED_DNF += 30dcacac3537f4f6bfb31d1986c7dbe54e15e255fadc2f08e26d0b1cfffec98c python3-lxml-4.6.5-3.el9_8.1.x86_64.rpm
 
-# java-25-openjdk, python3, zstd, perl-HTTP-Date and python3-urwid come from Rocky 9.9 the same way.
+# java-25-openjdk, zstd, perl-HTTP-Date and python3-urwid come from Rocky 9.9 the same way.
 # RHEL fixed known vulnerabilities in each in a 9.9 z-stream build, which 9.8's tree does not carry:
-# java-25-openjdk in 25.0.5.1.2-1.1.el9, against Stream's newest 25.0.4.1.1-2.1.el9, and python3 in
-# 3.9.25-17.el9_9.1, zstd in 1.5.5-1.el9_9.1, perl-HTTP-Date in 6.05-7.el9_9.1 and python3-urwid in
-# 2.1.2-6.el9_9, where Stream's newest builds carry the same version and release without the suffix.
-# Each set moves together, as above: java-25's crypto-adapter needs headless at its exact release;
-# python3, python3-libs, python3-devel (x86_64 and i686) and python-unversioned-command require each
-# other's exact build; libzstd moves with zstd, and libzstd-devel with libzstd, since the image also
-# installs libzstd-devel and Stream's requires its own build's libzstd. Each comes out once Stream
-# ships a build with all of the Rocky build's fixes, as nginx did: it was here at
-# 1.20.1-32.el9_9.2.rocky.0.1 until Stream's 1.20.1-33.el9, which carries that build's fixes.
+# java-25-openjdk in 25.0.5.1.2-1.1.el9, against Stream's newest 25.0.4.1.1-2.1.el9, and zstd in
+# 1.5.5-1.el9_9.1, perl-HTTP-Date in 6.05-7.el9_9.1 and python3-urwid in 2.1.2-6.el9_9, where
+# Stream's newest builds carry the same version and release without the suffix. Each set moves
+# together, as above: java-25's crypto-adapter needs headless at its exact release; libzstd moves
+# with zstd, and libzstd-devel with libzstd, since the image also installs libzstd-devel and
+# Stream's requires its own build's libzstd. Each comes out once Stream ships a build with all of
+# the Rocky build's fixes, as nginx did: it was here at 1.20.1-32.el9_9.2.rocky.0.1 until Stream's
+# 1.20.1-33.el9, which carries that build's fixes.
+#
+# dbus, httpd, libtalloc, libwbclient, net-snmp, shadow-utils and sqlite are here for the same
+# reason: Stream's newest build of each has the same upstream version without the fix. Of each source
+# package the list has every rpm the build installs, i686 included. That covers sqlite-devel, which
+# the finished image does not have: "dnf builddep python3" below installs it, cube-post.mk removes it
+# at the end, and Stream's, which needs sqlite at its exact release, takes sqlite and sqlite-libs
+# back to Stream's build with it.
+#
 # rocky_rpm_url's second argument takes these from 9.9's tree; the list above stays on ROCKY_PATH,
-# since librabbitmq, python3-tornado and python3-urllib3 are no longer in 9.9's tree at their pinned
-# builds. Rocky keeps the i686 copy of python3 in CRB.
+# since librabbitmq and python3-tornado are no longer in 9.9's tree at their pinned builds.
 ROCKY_9_9_ERRATA_RPMS := \
 	AppStream/j/java-25-openjdk-headless-25.0.5.1.2-1.1.el9.x86_64 \
 	AppStream/j/java-25-openjdk-crypto-adapter-25.0.5.1.2-1.1.el9.x86_64 \
-	BaseOS/p/python3-3.9.25-17.el9_9.1.x86_64 \
-	CRB/p/python3-3.9.25-17.el9_9.1.i686 \
-	BaseOS/p/python3-libs-3.9.25-17.el9_9.1.x86_64 \
-	BaseOS/p/python3-libs-3.9.25-17.el9_9.1.i686 \
-	AppStream/p/python3-devel-3.9.25-17.el9_9.1.x86_64 \
-	AppStream/p/python3-devel-3.9.25-17.el9_9.1.i686 \
-	AppStream/p/python-unversioned-command-3.9.25-17.el9_9.1.noarch \
 	BaseOS/z/zstd-1.5.5-1.el9_9.1.x86_64 \
 	BaseOS/l/libzstd-1.5.5-1.el9_9.1.x86_64 \
 	AppStream/l/libzstd-devel-1.5.5-1.el9_9.1.x86_64 \
 	AppStream/p/perl-HTTP-Date-6.05-7.el9_9.1.noarch \
-	BaseOS/p/python3-urwid-2.1.2-6.el9_9.x86_64
+	BaseOS/p/python3-urwid-2.1.2-6.el9_9.x86_64 \
+	BaseOS/d/dbus-1.12.20-10.el9_9.1.x86_64 \
+	BaseOS/d/dbus-common-1.12.20-10.el9_9.1.noarch \
+	BaseOS/d/dbus-libs-1.12.20-10.el9_9.1.x86_64 \
+	AppStream/h/httpd-2.4.62-18.el9_9.1.x86_64 \
+	AppStream/h/httpd-core-2.4.62-18.el9_9.1.x86_64 \
+	AppStream/h/httpd-filesystem-2.4.62-18.el9_9.1.noarch \
+	AppStream/h/httpd-tools-2.4.62-18.el9_9.1.x86_64 \
+	AppStream/m/mod_lua-2.4.62-18.el9_9.1.x86_64 \
+	AppStream/m/mod_ssl-2.4.62-18.el9_9.1.x86_64 \
+	BaseOS/l/libtalloc-2.4.4-2.el9_9.x86_64 \
+	BaseOS/l/libwbclient-4.24.5-3.el9_9.x86_64 \
+	AppStream/n/net-snmp-libs-5.9.1-22.el9_9.1.x86_64 \
+	AppStream/n/net-snmp-agent-libs-5.9.1-22.el9_9.1.x86_64 \
+	BaseOS/s/shadow-utils-4.9-17.el9_9.1.x86_64 \
+	BaseOS/s/shadow-utils-subid-4.9-17.el9_9.1.x86_64 \
+	AppStream/s/sqlite-3.34.1-13.el9_9.x86_64 \
+	AppStream/s/sqlite-devel-3.34.1-13.el9_9.x86_64 \
+	BaseOS/s/sqlite-libs-3.34.1-13.el9_9.x86_64 \
+	BaseOS/s/sqlite-libs-3.34.1-13.el9_9.i686
 ROOTFS_DNF_DL_FROM += $(foreach p,$(ROCKY_9_9_ERRATA_RPMS),$(call rocky_rpm_url,$(p),pub/rocky/9.9))
 PINNED_DNF += 31aaeeeeb9247dae1da4476c4ef6660d5c0c014b520535d6e015e52482f1dfd4 java-25-openjdk-headless-25.0.5.1.2-1.1.el9.x86_64.rpm
 PINNED_DNF += 698d50e47a46c002a4b5373ac8ce6fbc1bf041432d7eb8c809037361f9424294 java-25-openjdk-crypto-adapter-25.0.5.1.2-1.1.el9.x86_64.rpm
-PINNED_DNF += e2b625af56b4506609eab12d096895dcd5878134e67f01ea21dc301a5385b829 python3-3.9.25-17.el9_9.1.x86_64.rpm
-PINNED_DNF += 52f1f824a6c763aa6c29bef06a63cf7856b592d7aa97c40444ca78c7d9d8e706 python3-3.9.25-17.el9_9.1.i686.rpm
-PINNED_DNF += f7d96c6fdde3270212e7d1a46e0172d1263e3762b51d99f5284eea1389abaf78 python3-libs-3.9.25-17.el9_9.1.x86_64.rpm
-PINNED_DNF += 8300e2082f5b2cff360536728ec95f18cd36676735437cd27784467237c48b77 python3-libs-3.9.25-17.el9_9.1.i686.rpm
-PINNED_DNF += 36e7ca29ca04f7b65b61f9704ccd0c208c728ba077492a7211c9cfce922c7e49 python3-devel-3.9.25-17.el9_9.1.x86_64.rpm
-PINNED_DNF += daff49276bf777b07688d4c7a52978de60c5837dde46302d84f728464696223e python3-devel-3.9.25-17.el9_9.1.i686.rpm
-PINNED_DNF += 35ca882facc43e652cdaedbf67e30544078657f885435845690d36adef7f3b79 python-unversioned-command-3.9.25-17.el9_9.1.noarch.rpm
 PINNED_DNF += 959006ab921605413f7d7e285c3c605c4c4775d624acfe0736daf323877224f6 zstd-1.5.5-1.el9_9.1.x86_64.rpm
 PINNED_DNF += fc5fa7ff31187ea93efd6876438495cbdc39f476426acfcdb3f1b5dc2b3ffdf6 libzstd-1.5.5-1.el9_9.1.x86_64.rpm
 PINNED_DNF += a4e0e5770e669f7629b8cd7f9fba9d9e6df06093662fd850b762b18fbb14c7b1 libzstd-devel-1.5.5-1.el9_9.1.x86_64.rpm
 PINNED_DNF += 5c66f5ac580c41220ae1460afdb898dc77d7da97e06732846fbcf27c085cf862 perl-HTTP-Date-6.05-7.el9_9.1.noarch.rpm
 PINNED_DNF += a631f2b53db87fde053906512f35be272b0ce0602f801934373035c114091086 python3-urwid-2.1.2-6.el9_9.x86_64.rpm
+PINNED_DNF += 74020934878611545f6cfdbd8707d912120f1db8501b74cdcca99279f9474121 dbus-1.12.20-10.el9_9.1.x86_64.rpm
+PINNED_DNF += 71e11a6e412b39d83c0b37ab825e95f3dbe4b63c55c99bb133601e314c08c29e dbus-common-1.12.20-10.el9_9.1.noarch.rpm
+PINNED_DNF += 108e8ce1f9f69c5d4795a4803df4aecdcb44c330567daeb812f96bb52a5c8cb3 dbus-libs-1.12.20-10.el9_9.1.x86_64.rpm
+PINNED_DNF += 016e03887aeba2d6bdcf8b1b360d607e319e5b952a3b7f0c86387d4db29a6017 httpd-2.4.62-18.el9_9.1.x86_64.rpm
+PINNED_DNF += 1b2e68944cf65d454c9f1d9bab5d36f0aab2477b179d63ce9aabc05e461a3914 httpd-core-2.4.62-18.el9_9.1.x86_64.rpm
+PINNED_DNF += ead42a6255be68e29db553210606ccc9e673e79e8f9a5931cc8cf27dad05bbc9 httpd-filesystem-2.4.62-18.el9_9.1.noarch.rpm
+PINNED_DNF += 889cda62679e55a5ccc2b333b61b693862f37e9f643202b782152db775b110b7 httpd-tools-2.4.62-18.el9_9.1.x86_64.rpm
+PINNED_DNF += dc9c2f042112d7763ff86b3973b3f46a03b501fd08681dcfb70f11faa063e3f3 mod_lua-2.4.62-18.el9_9.1.x86_64.rpm
+PINNED_DNF += 5d6084000a6d8257724cef99a118120d48ca5a2be3b81086e7131233a098699f mod_ssl-2.4.62-18.el9_9.1.x86_64.rpm
+PINNED_DNF += 33aa5813d55f273c8deb28a3a04bbdbf52b47c6ec92f057cecd951b72ef5ce60 libtalloc-2.4.4-2.el9_9.x86_64.rpm
+PINNED_DNF += 21fbd20e5cd3063f617d5bff172fc83ccecbe9bbab86ee84fffad22bf7ad9c08 libwbclient-4.24.5-3.el9_9.x86_64.rpm
+PINNED_DNF += ff9b4901ec1ec77e13fe99ff31c6115efb329f01c2542d321a051af427af55ec net-snmp-libs-5.9.1-22.el9_9.1.x86_64.rpm
+PINNED_DNF += 413467c64459e6f06438e4abc16c2833fb129b3def9713919f991a0ed80fbf1e net-snmp-agent-libs-5.9.1-22.el9_9.1.x86_64.rpm
+PINNED_DNF += 6ceccb970490a29bf367ab42b49b3ca11904b251d76d8426382e8b6b650f1971 shadow-utils-4.9-17.el9_9.1.x86_64.rpm
+PINNED_DNF += 308c31736477a0dd1264a59528446a8fd8306c99d33b6f7f76b206fdaa21c786 shadow-utils-subid-4.9-17.el9_9.1.x86_64.rpm
+PINNED_DNF += dfc982100dfefd008b043c1980763599624cbf1d0ba4c637df621e2cd07f3b18 sqlite-3.34.1-13.el9_9.x86_64.rpm
+PINNED_DNF += 5fde83feb58276335cdce13b76694c529cd86ccc18307154bb64a810a05dde48 sqlite-devel-3.34.1-13.el9_9.x86_64.rpm
+PINNED_DNF += 85b4f7f44e5753f53a7f916655d5c22a91bfa61bad600a23091ec667d7037e54 sqlite-libs-3.34.1-13.el9_9.x86_64.rpm
+PINNED_DNF += e97292f51682c1c2a63b0aaeb8fde763bbe8480d377d3a094147be3a4f6a09b3 sqlite-libs-3.34.1-13.el9_9.i686.rpm
 
 $(call PROJ_INSTALL_DNF_NOARCH,,$(LOCKED_DNF))
 
@@ -488,7 +508,7 @@ rootfs_install::
 	$(Q)chroot $(ROOTDIR) $(OPENSTACK_HOME_DIR)/bin/pip install --upgrade -c $(OPENSTACK_INSTALLED_PIP_CONSTRAINT) setuptools wheel
 
 # NOTE: os-gazpacho-pip-upper-constraints.txt is upstream's stable/2026.1
-# upper-constraints.txt copied down verbatim, save for three local deltas:
+# upper-constraints.txt copied down verbatim, save for these local deltas:
 #   - setuptools, which upstream does not pin: 81.0.0, the newest release below 82
 #     (2026-02-08), which deleted pkg_resources. The epoxy venv needed that ceiling to
 #     build horizon's XStatic sdists against it, and 81.0.0 was also the first release
@@ -501,6 +521,14 @@ rootfs_install::
 #   - python-3parclient, 4.2.14 upstream, raised to 4.5 (#2504): the HPE driver in
 #     cinder 28.1.0 calls get_session_key(), which the client only has from 4.4 on.
 #     With 4.2.14 the backend never comes up.
+#   - Pillow, cryptography, pyOpenSSL, PyJWT, urllib3, msgpack, ujson, pyasn1, sqlparse,
+#     Mako, httplib2, anyio, dnspython and oauthlib, raised past known vulnerabilities
+#     (#578). Most were raised in the epoxy file too, and went back to upstream's pins
+#     when this file replaced it.
+#   - lxml, cursive, pysaml2, cffi and typing_extensions, raised so that the set above
+#     resolves: the older cursive and pysaml2, for one, do not take this cryptography.
+# When this file moves to another release's, carry over every raise that release's pin is
+# still older than.
 
 # install the openstack cli inside the python 3.13 virtual environment
 #

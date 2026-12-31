@@ -16,15 +16,15 @@ GPGKEY_DNF += $(COREDIR)/docker/RPM-GPG-KEY-docker 060A61C51B558A7F742B77AAC52FE
 # The Go binaries of containerd.io (containerd, ctr, gen-manpages, the runc shim and the runc it
 # bundles), docker-compose-plugin, docker-buildx-plugin and skopeo are rebuilt here from each
 # vendor's release tag, at the version the package installs, and installed over the package's
-# copies. Every vendor build is still made with a Go older than the October 2026 security release
-# (1.27.2 / 1.26.9), or links an x/net older than its fix; the jail's Go and DOCKER_GO_GET cover
+# copies. Every vendor build is still made with a Go older than the December 2026 security release
+# (1.27.5 / 1.26.12), or links an x/net older than its fix; the jail's Go and DOCKER_GO_GET cover
 # both. DOCKER_GO_GET also raises go-jose and klauspost/compress to their fixed releases: containerd
 # and skopeo link go-jose, and every binary here but runc links compress. The packages stay for
 # their units, config and dependencies, and name the version in the SBOM. Return a binary to its
 # vendor's on the condition core/exporters/Makefile gives. The packages float, so rootfs_install
 # stops the build when one has moved past the version rebuilt here, rather than put an older binary
 # under a newer package: bump the version below to the package's.
-DOCKER_GO_GET := golang.org/x/crypto@v0.58.0 golang.org/x/net@v0.62.0 golang.org/x/text@v0.43.0 \
+DOCKER_GO_GET := golang.org/x/crypto@v0.62.0 golang.org/x/net@v0.65.0 golang.org/x/text@v0.45.0 \
 	github.com/go-jose/go-jose/v4@v4.1.7 github.com/klauspost/compress@v1.20.5
 CONTAINERD_VER := 2.4.3
 RUNC_VER := 1.5.3

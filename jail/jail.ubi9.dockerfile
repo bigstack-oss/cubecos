@@ -10,7 +10,7 @@ ENV HEX_VER=hex2.0
 # 1.26.0, lachesis 1.25.3. Below that, GOTOOLCHAIN=auto quietly downloads exactly the go.mod
 # minimum, a .0 release, and builds with it instead: that is how the 1.25.12 jail shipped
 # both of them on go1.26.0. Bumping recompiles every Go component.
-ENV GOLANG_VER=1.27.3
+ENV GOLANG_VER=1.27.5
 ENV HEX_ARCH=x86_64
 ENV DEVOPS_ENV=__JAIL__
 ENV TZ=Asia/Taipei
@@ -130,7 +130,7 @@ FROM tier2_weak_dep_${WEAK_DEP} AS tier3
 # them within weeks (6.12.69 did). CBS keeps a build's rpms unsigned at the top of its directory
 # and the copies the SIG signed under data/signed/<key ID>; the signed ones are fetched and checked
 # against the Kmods SIG's key, here and again when core/heavyfs installs them into the image.
-ARG KER_VER="7.3.10"
+ARG KER_VER="7.3.11"
 ARG KER_REL="1.el9"
 ARG KER_ARC="x86_64"
 ARG KER_SIGNED="data/signed/7ae06d54"
