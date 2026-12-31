@@ -21,7 +21,22 @@ CLI_VERSION := 2.16.1
 CLI_TGZ     := rancher-linux-amd64-v$(CLI_VERSION).tar.gz
 CLI_SHA256  := 9f7a8004a34afce78f474014f77cb42fdb6db45543b59c062d430e8c64b6291e
 
-IMG_LIST := $(shell cat $(SRCDIR)/images.txt $(SRCDIR)/ladder-images.txt)
+# rke2-images.txt is what App Framework's nodes install RKE2 from and run on it, which on an
+# offline site comes from this registry: the release new frameworks get, one release per minor
+# on the way to it for "appctl upgrade framework", and the installer of v1.32.4, so that a
+# framework still on it can add nodes (its node image has the rest). Per release that is
+# system-agent-installer-rke2 and the release's own rke2-images-core and rke2-images-cilium
+# lists, less cilium's AWS and Azure operators, which no node runs here. An image two releases
+# share is listed under both, and copied once.
+IMG_LIST := $(shell cat $(SRCDIR)/images.txt $(SRCDIR)/ladder-images.txt $(SRCDIR)/rke2-images.txt)
+
+# The VM image App Framework boots its nodes from. No part of the build: "make cluster-image"
+# makes it on a host with guestfish and /dev/kvm, and it goes to the NAS by hand with its .md5,
+# to where core/extpacks/Makefile takes it from. CLUSTER_RKE2 is the release appctl defaults to.
+CLUSTER_RKE2          := v1.37.3+rke2r1
+CLUSTER_UBUNTU        := 20261212
+CLUSTER_UBUNTU_SHA256 := 3deac6366b7ab3a2f0c60e96292362ec707ea245c8a5d3cbdff02f5afaa6f1c0
+CLUSTER_IMAGE         := rancher-cluster-image-rke2-$(firstword $(subst +, ,$(CLUSTER_RKE2))).raw
 
 CLI_BIN := rancher
 CHART   := rancher-$(APP_VERSION).tgz
@@ -104,6 +119,10 @@ copy-image: build-image
 		sh -x $(COREDIR)/docker/copy-images.sh $(IMG_LIST) && \
 		for dir in $(SUBDIRS); do make copy-image -C $$dir/ || exit 1; done \
 		,"  COPY    rancher image")
+
+.PHONY: cluster-image
+cluster-image:
+	$(Q)$(SRCDIR)/build/build-cluster-image.sh $(CLUSTER_RKE2) $(CLUSTER_UBUNTU) $(CLUSTER_UBUNTU_SHA256) $(CURDIR)/$(CLUSTER_IMAGE)
 
 install: $(CLI_BIN) $(CHART) $(LADDER_DIR)
 	$(Q)cp -f $(CLI_BIN) /usr/local/bin/

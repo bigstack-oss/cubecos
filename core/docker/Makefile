@@ -19,6 +19,7 @@ $(REGISTRY_STAMP): $(REGISTRY_TAR) \
                    $(COREDIR)/appctl/images/list.txt \
                    $(COREDIR)/rancher/images.txt \
                    $(COREDIR)/rancher/ladder-images.txt \
+                   $(COREDIR)/rancher/rke2-images.txt \
                    $(COREDIR)/k3s/images.txt \
                    $(COREDIR)/k3s/ladder-images.txt
 	$(Q)make build-image -C ../k3s
