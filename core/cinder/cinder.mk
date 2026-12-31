@@ -6,6 +6,8 @@ ROOTFS_DNF_NOARCH += nvmetcli targetcli
 
 CINDER_SRCDIR := $(ROOTDIR)$(OPENSTACK_HOME_DIR)/lib/python$(PYTHON_VER)/site-packages/cinder
 CINDER_PATCHDIR := $(COREDIR)/cinder/$(OPENSTACK_RELEASE)_patch
+STOROPS_SRCDIR := $(ROOTDIR)$(OPENSTACK_HOME_DIR)/lib/python$(PYTHON_VER)/site-packages/storops
+STOROPS_PATCHDIR := $(COREDIR)/cinder/storops_patch
 
 CINDER_CONFDIR := $(ROOTDIR)/etc/cinder
 
@@ -43,6 +45,8 @@ CINDER_CONFDIR := $(ROOTDIR)/etc/cinder
 # pywbem: support Fujitsu Eternus DX
 # python-3parclient: support HPE Alletra MP. It declares no dependencies of its own;
 #   the requests, paramiko and eventlet it imports come in with cinder.
+# storops: support Dell Unity. The constraints pin 1.2.11, which imports the pipes
+#   module Python 3.13 removed; storops_patch below carries the fix.
 rootfs_install::
 	$(Q)# enable dns in the rootfs for downloading packages
 	$(Q)cp -f /etc/resolv.conf $(ROOTDIR)/etc/
@@ -56,6 +60,7 @@ rootfs_install::
 			py-pure-client \
 			pywbem \
 			python-3parclient \
+			storops \
 			PyMySQL \
 			\"oslo.messaging[kafka]\" \
 			python-memcached"
@@ -236,6 +241,20 @@ rootfs_install::
 		! -name '*.pyc' ! -path '*/__pycache__/*' | \
 		while read f; do install -D -m 644 "$$f" $(CINDER_SRCDIR)/"$$f"; done; }
 
+# storops_patch, applied to the installed storops:
+# connection/connector.py.patch: storops 1.2.11 imports pipes, gone in Python 3.13, so
+#   cinder's Unity driver finds no storops and the backend never starts. Uses
+#   shlex.quote instead, as upstream emc-openstack/storops de20ad45 does. That commit
+#   is in v1.2.13, which is not on PyPI; drop the patch once the constraints pin a
+#   release carrying it.
+rootfs_install::
+	$(Q)set -e; for p in $$(find $(STOROPS_PATCHDIR) -name '*.py.patch' | sort); do \
+		rel=$${p#$(STOROPS_PATCHDIR)/}; tgt=$(STOROPS_SRCDIR)/$${rel%.patch}; \
+		echo "  PATCH storops/$${rel%.patch}"; \
+		patch --forward --no-backup-if-mismatch -r - "$$tgt" < "$$p" \
+			|| { echo "storops: failed to apply $$p to $$tgt" >&2; exit 1; }; \
+	done
+
 rootfs_install::
 	$(Q)# /var/lock is on tmpfs, so the shared os-brick lock dir is recreated at every boot
 	$(Q)$(INSTALL_DATA) -f $(ROOTDIR) $(COREDIR)/cinder/os-brick.tmpfiles ./usr/lib/tmpfiles.d/os-brick.conf
@@ -257,6 +276,7 @@ rootfs_install::
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/cinder/builtin_models/fujitsu-eternus_dx-eternus_dx_fc-FJDXFCDriver.yaml ./usr/share/cube/cos/cinder/builtin_models
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/cinder/builtin_models/fujitsu-eternus_dx-eternus_dx_iscsi-FJDXISCSIDriver.yaml ./usr/share/cube/cos/cinder/builtin_models
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/cinder/builtin_models/hpe-hpe_3par_iscsi-HPE3PARISCSIDriver.yaml ./usr/share/cube/cos/cinder/builtin_models
+	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/cinder/builtin_models/dell_emc-unity-Driver.yaml ./usr/share/cube/cos/cinder/builtin_models
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/cinder/builtin_models/rbd-RBDDriver.yaml ./usr/share/cube/cos/cinder/builtin_models
 	$(Q)chroot $(ROOTDIR) mkdir -p /etc/cube/cos/cinder
 	$(Q)chroot $(ROOTDIR) mkdir -p /etc/cube/cos/cinder/models

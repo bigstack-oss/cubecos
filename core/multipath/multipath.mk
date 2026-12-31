@@ -15,4 +15,5 @@ rootfs_install::
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/cinder/builtin_models/multipath/fujitsu-eternus_dx-eternus_dx_fc-FJDXFCDriver.conf ./etc/multipath/conf.d
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/cinder/builtin_models/multipath/fujitsu-eternus_dx-eternus_dx_iscsi-FJDXISCSIDriver.conf ./etc/multipath/conf.d
 	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/cinder/builtin_models/multipath/hpe-hpe_3par_iscsi-HPE3PARISCSIDriver.conf ./etc/multipath/conf.d
+	$(Q)$(INSTALL_DATA) $(ROOTDIR) $(COREDIR)/cinder/builtin_models/multipath/dell_emc-unity-Driver.conf ./etc/multipath/conf.d
 	$(Q)chroot $(ROOTDIR) systemctl disable multipathd

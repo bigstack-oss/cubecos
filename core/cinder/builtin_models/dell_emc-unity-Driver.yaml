@@ -1,0 +1,73 @@
+driver: "cinder.volume.drivers.dell_emc.unity.Driver"
+vendor: "Dell EMC"
+type: "Unity"
+multipath:
+  - section: "devices"
+    attributes: []
+    subSections:
+      - section: "device"
+        attributes:
+          - key: "vendor"
+            value: "DGC"
+          - key: "product"
+            value: ".*"
+          - key: "product_blacklist"
+            value: "LUNZ"
+          - key: "path_grouping_policy"
+            value: "group_by_prio"
+          - key: "path_selector"
+            value: "round-robin 0"
+          - key: "path_checker"
+            value: "emc_clariion"
+          - key: "features"
+            value: "0"
+          - key: "no_path_retry"
+            value: "12"
+          - key: "hardware_handler"
+            value: "1 alua"
+          - key: "prio"
+            value: "alua"
+          - key: "failback"
+            value: "immediate"
+          - key: "flush_on_last_del"
+            value: "yes"
+storage:
+  service:
+    driverSection:
+      - key: "san_ip"
+        value: ""
+      - key: "san_login"
+        value: ""
+      - key: "san_password"
+        value: ""
+      - key: "storage_protocol"
+        value: "<FC|iSCSI>"
+      - key: "unity_storage_pool_names"
+        value: ""
+      - key: "unity_io_ports"
+        value: "<port_a,port_b> or blank"
+      - key: "driver_ssl_cert_verify"
+        value: "false"
+      - key: "driver_ssl_cert_path"
+        value: ""
+    extraSettings: []
+    extraConfigFiles: []
+  volumeType:
+    settings:
+      - key: "provisioning:type"
+        value: ""
+      - key: "thick_provisioning_support"
+        value: ""
+      - key: "compression_support"
+        value: ""
+      - key: "storagetype:tiering"
+        value: ""
+      - key: "fast_support"
+        value: ""
+      - key: "replication_enabled"
+        value: ""
+      - key: "multiattach"
+        value: ""
+  image:
+    useMultipath: true
+    forceMultipath: true
