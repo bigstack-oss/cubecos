@@ -50,7 +50,10 @@ centos9-jail: $(TOP_JAILDIR)/jail.ubi9.dockerfile ubi9-base
 	$(Q)sudo rm -rf $(TOP_SRCDIR)/../$${PROJECT:-$(@F)}
 	$(Q)cp $(TOP_SRCDIR)/core/horizon/theme/static/images/cube-icon.png $(TOP_JAILDIR)/vnc/
 	$(Q)cp $(TOP_SRCDIR)/hex/scripts/importrpmkeys $(TOP_SRCDIR)/hex/scripts/checkrpms $(TOP_JAILDIR)/rpm-gpg/
-	$(Q)DOCKER_BUILDKIT=1 $(DOCKER_BIN) build $(DOCKER_BLD_FLG) --progress=plain --build-arg BLDDIR=$${BLDDIR:-/root/workspace/$${PROJECT:-$(@F)}} --build-arg PASSPHRASE=$(PASSPHRASE) --build-arg PRIVATE_PEM=$(PRIVATE_PEM) --build-arg PUBLIC_PEM=$(PUBLIC_PEM) --build-arg DIST=$(subst -jail,,$@) --build-arg WEAK_DEP=$(WEAK_DEP) --build-arg IPT_LEGACY=$(IPT_LEGACY) -t $(DOCKER_REG)/$(@F) -f $< $(TOP_JAILDIR) # --target tier1
+# triangle#450: resolve the newest Kmods SIG kernel on the tracked 7.3 stable line and pass it as
+# KER_VER/KER_REL. Empty output keeps jail.ubi9.dockerfile's pinned default. The build-arg is ARG-keyed,
+# so BuildKit busts the kernel layers when the version changes and reuses them otherwise (no --no-cache).
+	$(Q)KBLD=""; KL=$$($(TOP_JAILDIR)/latest-kernel.sh 2>/dev/null) && [ -n "$$KL" ] && KBLD="--build-arg KER_VER=$${KL%% *} --build-arg KER_REL=$${KL##* }"; DOCKER_BUILDKIT=1 $(DOCKER_BIN) build $(DOCKER_BLD_FLG) --progress=plain --build-arg BLDDIR=$${BLDDIR:-/root/workspace/$${PROJECT:-$(@F)}} --build-arg PASSPHRASE=$(PASSPHRASE) --build-arg PRIVATE_PEM=$(PRIVATE_PEM) --build-arg PUBLIC_PEM=$(PUBLIC_PEM) --build-arg DIST=$(subst -jail,,$@) --build-arg WEAK_DEP=$(WEAK_DEP) --build-arg IPT_LEGACY=$(IPT_LEGACY) $$KBLD -t $(DOCKER_REG)/$(@F) -f $< $(TOP_JAILDIR) # --target tier1
 	$(Q)$(DOCKER_BIN) run -P $(DOCKER_FLG) -h $@ --name $${PROJECT:-$@} -e PROJECT=$${PROJECT:-$@} -v $(TOP_DIR):$(TOP_WORKDIR) -v /usr/lib/modules/$$(uname -r):/usr/lib/modules/$$(uname -r) $(JAIL_CACHE_FLG) $(DOCKER_GITCFG_FLG) $(DOCKER_EXTRA) $(DOCKER_REG)/$@
 	$(Q)$(DOCKER_BIN) exec $${PROJECT:-$(filter centos%-jail,$(MAKECMDGOALS))} bash -c "git config --global --add safe.directory \$${PWD%/*}/cubecos"
 	$(Q)rm -f $(TOP_JAILDIR)/vnc/cube-icon.png $(TOP_JAILDIR)/rpm-gpg/importrpmkeys $(TOP_JAILDIR)/rpm-gpg/checkrpms
