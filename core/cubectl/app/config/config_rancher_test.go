@@ -238,3 +238,19 @@ func TestRancherLeavesUpgradeToLadder(t *testing.T) {
 		assert.Equal(t, c.want, rancherLeavesUpgradeToLadder(c.deployed, c.shipped), "%s -> %s", c.deployed, c.shipped)
 	}
 }
+
+func TestRancherChartOf(t *testing.T) {
+	for _, c := range []struct {
+		list, want string
+		wantErr    bool
+	}{
+		{`[{"name":"rancher","chart":"rancher-2.11.19","status":"failed"}]`, "rancher-2.11.19", false},
+		{"[]", "", false}, // no release: a fresh install
+		{"", "", true},    // no answer is not a fresh install
+		{"Error: Kubernetes cluster unreachable", "", true},
+	} {
+		got, err := rancherChartOf(c.list)
+		assert.Equal(t, c.want, got, "%q", c.list)
+		assert.Equal(t, c.wantErr, err != nil, "%q", c.list)
+	}
+}

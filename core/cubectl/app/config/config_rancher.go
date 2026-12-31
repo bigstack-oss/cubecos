@@ -597,7 +597,20 @@ func commitRancher() error {
 			return errors.WithStack(err)
 		}
 
-		if deployed, shipped := rancherDeployedChart(), rancherShippedChart(); rancherLeavesUpgradeToLadder(deployed, shipped) {
+		// Without knowing the deployed release, going on could take rancher past the minors
+		// between it and the shipped chart
+		var deployed string
+		if err := util.Retry(
+			func() (err error) {
+				deployed, err = rancherDeployedChart()
+				return err
+			},
+			3,
+		); err != nil {
+			return errors.WithStack(err)
+		}
+
+		if shipped := rancherShippedChart(); rancherLeavesUpgradeToLadder(deployed, shipped) {
 			zap.L().Info("Rancher release left to k3s_upgrade_ladder", zap.String("deployed", deployed), zap.String("shipped", shipped))
 		} else {
 			if err := util.Retry(
@@ -667,19 +680,28 @@ func commitRancher() error {
 }
 
 // rancherDeployedChart returns the rancher release's chart as helm names it, e.g.
-// rancher-2.11.19, whatever its status; "" with no release
-func rancherDeployedChart() string {
-	out, _, err := util.ExecCmd("helm", "--kubeconfig", k3sConfigFile, "list", "-n", rancherNamespace, "-a", "-f", "^rancher$", "-o", "json")
+// rancher-2.11.19, whatever its status; "" with no release. A query that fails is an error,
+// not a missing release.
+func rancherDeployedChart() (string, error) {
+	out, outErr, err := util.ExecCmd("helm", "--kubeconfig", k3sConfigFile, "list", "-n", rancherNamespace, "-a", "-f", "^rancher$", "-o", "json")
 	if err != nil {
-		return ""
+		return "", errors.Wrap(err, outErr)
 	}
+	return rancherChartOf(out)
+}
+
+// rancherChartOf returns the chart in helm list's JSON of the rancher release, "" if it lists none
+func rancherChartOf(list string) (string, error) {
 	var rels []struct {
 		Chart string `json:"chart"`
 	}
-	if json.Unmarshal([]byte(out), &rels) != nil || len(rels) == 0 {
-		return ""
+	if err := json.Unmarshal([]byte(list), &rels); err != nil {
+		return "", errors.Wrapf(err, "helm list: %q", list)
 	}
-	return rels[0].Chart
+	if len(rels) == 0 {
+		return "", nil
+	}
+	return rels[0].Chart, nil
 }
 
 // rancherShippedChart returns the chart this image runs rancher at, e.g. rancher-2.16.0
