@@ -16,7 +16,10 @@ BASE_IMAGE=${BASE_IMAGE:-localhost/bigstack/rancher-upstream:$TAG}
 
 ctr=$(buildah from $BASE_IMAGE)
 
-buildah copy $ctr $SRCDIR/build/ui/assets/images/logos/ /usr/share/rancher/ui/assets/images/logos/
+# 2.15 dropped the Ember UI; copying its logos would only create a dead directory.
+if buildah run $ctr -- test -d /usr/share/rancher/ui; then
+    buildah copy $ctr $SRCDIR/build/ui/assets/images/logos/ /usr/share/rancher/ui/assets/images/logos/
+fi
 buildah copy $ctr $SRCDIR/build/ui-dashboard/dashboard/_nuxt/static/* /usr/share/rancher/ui-dashboard/dashboard/
 
 buildah commit $ctr localhost/bigstack/rancher:$TAG

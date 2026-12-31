@@ -7,6 +7,8 @@ import (
 	"io/ioutil"
 	"net/http"
 	"os"
+	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -595,26 +597,43 @@ func commitRancher() error {
 			return errors.WithStack(err)
 		}
 
+		// Without knowing the deployed release, going on could take rancher past the minors
+		// between it and the shipped chart
+		var deployed string
 		if err := util.Retry(
-			func() error {
-				if _, outErr, err := util.ExecShf("helm --kubeconfig /etc/rancher/k3s/k3s.yaml upgrade --install rancher %s -n cattle-system --create-namespace -f %s --set replicas=%d",
-					rancherDataDir+"/rancher-*.tgz", rancherDataDir+"/chart-values.yaml", nodeCount,
-				); err != nil {
-					return errors.Wrap(err, outErr)
-				}
-
-				skipOrResyncRancherReplicaSet()
-				zap.L().Info("Rancher release upgraded")
-
-				return nil
+			func() (err error) {
+				deployed, err = rancherDeployedChart()
+				return err
 			},
 			3,
 		); err != nil {
 			return errors.WithStack(err)
 		}
 
-		if err := k3sWatchRollOut("deployment.apps/rancher", rancherNamespace, "3m"); err != nil {
-			zap.S().Warn(errors.WithStack(err))
+		if shipped := rancherShippedChart(); rancherLeavesUpgradeToLadder(deployed, shipped) {
+			zap.L().Info("Rancher release left to k3s_upgrade_ladder", zap.String("deployed", deployed), zap.String("shipped", shipped))
+		} else {
+			if err := util.Retry(
+				func() error {
+					if _, outErr, err := util.ExecShf("helm --kubeconfig /etc/rancher/k3s/k3s.yaml upgrade --install rancher %s -n cattle-system --create-namespace -f %s --set replicas=%d",
+						rancherDataDir+"/rancher-*.tgz", rancherDataDir+"/chart-values.yaml", nodeCount,
+					); err != nil {
+						return errors.Wrap(err, outErr)
+					}
+
+					skipOrResyncRancherReplicaSet()
+					zap.L().Info("Rancher release upgraded")
+
+					return nil
+				},
+				3,
+			); err != nil {
+				return errors.WithStack(err)
+			}
+
+			if err := k3sWatchRollOut("deployment.apps/rancher", rancherNamespace, "3m"); err != nil {
+				zap.S().Warn(errors.WithStack(err))
+			}
 		}
 
 		// Create token and eanble keycloak auth. Its SAML SP and its keycloak client are
@@ -658,6 +677,63 @@ func commitRancher() error {
 	}
 
 	return nil
+}
+
+// rancherDeployedChart returns the rancher release's chart as helm names it, e.g.
+// rancher-2.11.19, whatever its status; "" with no release. A query that fails is an error,
+// not a missing release.
+func rancherDeployedChart() (string, error) {
+	out, outErr, err := util.ExecCmd("helm", "--kubeconfig", k3sConfigFile, "list", "-n", rancherNamespace, "-a", "-f", "^rancher$", "-o", "json")
+	if err != nil {
+		return "", errors.Wrap(err, outErr)
+	}
+	return rancherChartOf(out)
+}
+
+// rancherChartOf returns the chart in helm list's JSON of the rancher release, "" if it lists none
+func rancherChartOf(list string) (string, error) {
+	var rels []struct {
+		Chart string `json:"chart"`
+	}
+	if err := json.Unmarshal([]byte(list), &rels); err != nil {
+		return "", errors.Wrapf(err, "helm list: %q", list)
+	}
+	if len(rels) == 0 {
+		return "", nil
+	}
+	return rels[0].Chart, nil
+}
+
+// rancherShippedChart returns the chart this image runs rancher at, e.g. rancher-2.16.0
+func rancherShippedChart() string {
+	m, _ := filepath.Glob(rancherDataDir + "rancher-*.tgz")
+	if len(m) == 0 {
+		return ""
+	}
+	return strings.TrimSuffix(filepath.Base(m[0]), ".tgz")
+}
+
+var rancherChartMinorRe = regexp.MustCompile(`^rancher-2\.(\d+)\.`)
+
+func rancherChartMinor(chart string) (int, bool) {
+	m := rancherChartMinorRe.FindStringSubmatch(chart)
+	if m == nil {
+		return 0, false
+	}
+	n, err := strconv.Atoi(m[1])
+	return n, err == nil
+}
+
+// rancherLeavesUpgradeToLadder decides whether the rancher commit keeps the deployed release
+// rather than upgrade it to the shipped chart: it does when that release is on an older
+// minor. Rancher moves one minor at a time, each inside the Kubernetes it supports, and only
+// as far as its downstream clusters allow; k3s_upgrade_ladder (sdk_k3s.sh) takes it there
+// through the charts the image ships for the minors between, and commits rancher once it
+// runs the shipped one. A patch release on the same minor upgrades here, as before.
+func rancherLeavesUpgradeToLadder(deployed, shipped string) bool {
+	d, dok := rancherChartMinor(deployed)
+	s, sok := rancherChartMinor(shipped)
+	return dok && sok && d < s
 }
 
 func skipOrResyncRancherReplicaSet() {

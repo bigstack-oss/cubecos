@@ -547,6 +547,23 @@ func k3sWaitNodeRegistered(name string, timeout time.Duration) error {
 	}
 }
 
+// k3sFunctioning tells whether k3s works on node <name>: its API server answers ready and the
+// node is Ready
+func k3sFunctioning(name string) error {
+	if _, outErr, err := util.ExecCmd(k3sBinPath, "kubectl", "get", "--raw=/readyz"); err != nil {
+		return errors.Wrap(err, outErr)
+	}
+	out, outErr, err := util.ExecCmd(k3sBinPath, "kubectl", "get", "node", name,
+		"-o", `jsonpath={.status.conditions[?(@.type=="Ready")].status}`)
+	if err != nil {
+		return errors.Wrap(err, outErr)
+	}
+	if strings.TrimSpace(out) != "True" {
+		return errors.Errorf("node %s not Ready", name)
+	}
+	return nil
+}
+
 func k3sCreateControllerIpService(ip string) error {
 	const contentFmt = `
 kind: Service
@@ -799,13 +816,18 @@ func k3sMinor(v string) (int, bool) {
 
 // k3sPickBinary returns the k3s binary a server installs. Outside a migration it is the
 // release this image runs. At a migration it is the next minor up from <recorded>, the version
-// the server last ran, among the <ladder> releases, or the final release past the last of
-// them: k3s upgrades one minor at a time, and k3s_upgrade_ladder (sdk_k3s.sh) takes the rest
-// of the way. A record that does not parse counts as k3sShippedVersion.
-func k3sPickBinary(migration bool, recorded string, ladder []string) string {
-	final := k3sDataDir + K3sBin
+// the server last ran, among the <ladder> releases, or the final release, <final>, past the
+// last of them: k3s upgrades one minor at a time, and k3s_upgrade_ladder (sdk_k3s.sh) takes the
+// rest of the way. A record that does not parse counts as k3sShippedVersion.
+//
+// It refuses a pick more than one minor above <recorded>, which would skip a minor: the image
+// ships no release in between. The firmware update's precheck (k3s/upgrade-precheck.sh) refuses
+// to stage such an image in the first place; this stops a server that got past it before its
+// binary is replaced.
+func k3sPickBinary(migration bool, recorded string, ladder []string, final string) (string, error) {
+	finalBin := k3sDataDir + K3sBin
 	if !migration {
-		return final
+		return finalBin, nil
 	}
 
 	from, ok := k3sMinor(recorded)
@@ -813,13 +835,22 @@ func k3sPickBinary(migration bool, recorded string, ladder []string) string {
 		from, _ = k3sMinor(k3sShippedVersion)
 	}
 
-	pick, pickMinor := final, 0
+	pick, pickMinor := finalBin, 0
 	for _, v := range ladder {
 		if m, ok := k3sMinor(v); ok && m > from && (pickMinor == 0 || m < pickMinor) {
 			pick, pickMinor = k3sLadderDir+v+"/"+K3sBin, m
 		}
 	}
-	return pick
+	if pickMinor == 0 {
+		if pickMinor, ok = k3sMinor(final); !ok {
+			return "", errors.Errorf("k3s: cannot read the version of %s", finalBin)
+		}
+	}
+	if pickMinor > from+1 {
+		return "", errors.Errorf("k3s: this server last ran v1.%d, and the image ships no v1.%d to step to "+
+			"before v1.%d: k3s upgrades one minor version at a time", from, from+1, pickMinor)
+	}
+	return pick, nil
 }
 
 func k3sLadderVersions() []string {
@@ -913,7 +944,14 @@ func commitK3s() error {
 	etcdExists := err == nil
 	migration := isMigration()
 	if !etcdExists || commitOpts.force || migration || !k3sIsInstalled() {
-		bin := k3sPickBinary(migration && etcdExists, k3sRecordedVersion(), k3sLadderVersions())
+		final := ""
+		if migration && etcdExists {
+			final = k3sBinVersion(k3sDataDir + K3sBin)
+		}
+		bin, err := k3sPickBinary(migration && etcdExists, k3sRecordedVersion(), k3sLadderVersions(), final)
+		if err != nil {
+			return errors.WithStack(err)
+		}
 		zap.L().Info("K3s binary", zap.String("path", bin))
 		util.ExecCmd("cp", "-f", bin, k3sBinPath)
 
@@ -1009,11 +1047,18 @@ func commitK3s() error {
 		}
 
 		// The migration boot moved k3s one minor up. A single node has no other server to
-		// wait for, so take the rest of the way now; the ingress below then sees the final
-		// release. On HA the roll's end does it (power_roll_advance).
+		// wait for, so take the rest of the way now, rancher's with it as far as its
+		// downstream clusters allow; the ingress below upgrades if k3s got to the final
+		// release. On HA the roll's end does it (power_roll_advance). A step that does not
+		// settle stops it midway, k3s and rancher still inside each other's support, and
+		// the CLI's k3s upgrade_continue carries on from there: only a k3s that no longer
+		// works fails the commit.
 		if migration && !cubeSettings.IsHA() {
 			if _, outErr, err := util.ExecCmd("hex_sdk", "k3s_upgrade_ladder", "nocommit"); err != nil {
-				return errors.Wrap(err, outErr)
+				if kErr := k3sFunctioning(strings.ToLower(cubeSettings.GetHostname())); kErr != nil {
+					return errors.Wrapf(err, "%s; k3s not functioning: %v", outErr, kErr)
+				}
+				zap.S().Warnf("k3s upgrade stopped midway, k3s works; carry on with the CLI's k3s upgrade_continue: %v: %s", err, outErr)
 			}
 		}
 	}
