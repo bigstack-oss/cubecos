@@ -2,6 +2,10 @@
 export BOOTSTRAP_CUBE_MARKER=/run/cube_commit_done
 export BOOTSTRAP_CUBE_MODE=/etc/appliance/state/boot_mode
 export BOOTSTRAP_CUBE_LOG=/run/cube_bootstrap.log
+# same lines, kept across reboots: this boot plus the last BOOTSTRAP_HISTORY_BOOTS
+export BOOTSTRAP_CUBE_HISTORY=/var/log/cube_bootstrap.log
+BOOTSTRAP_HISTORY_BOOTS=5
+BOOTSTRAP_HISTORY_LINES=10000
 source /usr/sbin/hex_tuning /etc/settings.txt
 # adopt a master override (boot_mode master_override) still in effect on a peer
 [ ! -e /etc/appliance/state/configured ] || hex_sdk power_master_override_adopt
@@ -31,10 +35,36 @@ bootstrap_console_write()
     done
     return 0
 }
-# console: blank, home, print, home (one write); log: plain line per status.
+# Shift the kept logs by one on the first run of a boot (/run is still empty).
+bootstrap_log_rotate()
+{
+    local i
+    [ ! -e $BOOTSTRAP_CUBE_LOG ] || return 0
+    [ -e $BOOTSTRAP_CUBE_HISTORY ] || return 0
+    for ((i = BOOTSTRAP_HISTORY_BOOTS - 1; i > 0; i--)) ; do
+        [ ! -e $BOOTSTRAP_CUBE_HISTORY.$i ] || mv -f $BOOTSTRAP_CUBE_HISTORY.$i $BOOTSTRAP_CUBE_HISTORY.$((i + 1))
+    done
+    mv -f $BOOTSTRAP_CUBE_HISTORY $BOOTSTRAP_CUBE_HISTORY.1
+    return 0
+}
+# Append $1 to the logs, each line timestamped (printf %()T: no fork per line).
+# Written as it happens, so a boot that dies half way keeps its record. The kept
+# copy stops after BOOTSTRAP_HISTORY_LINES calls, counted per (sub)shell.
+bootstrap_log()
+{
+    local now text
+    printf -v now '%(%FT%T%z)T' -1
+    text="$now ${1//$'\n'/$'\n'$now }"
+    printf '%s\n' "$text" >> $BOOTSTRAP_CUBE_LOG
+    [ ${bootstrap_history_count:-0} -lt $BOOTSTRAP_HISTORY_LINES ] || return 0
+    bootstrap_history_count=$((${bootstrap_history_count:-0} + 1))
+    printf '%s\n' "$text" 2>/dev/null >> $BOOTSTRAP_CUBE_HISTORY
+    return 0
+}
+# console: blank, home, print, home (one write); log: timestamped line per status.
 bootstrap_status()
 {
-    echo "$1" >> $BOOTSTRAP_CUBE_LOG
+    bootstrap_log "$1"
     bootstrap_console_write "$space_filler"$'\r'"$1"$'\r'
 }
 # Run a long bootstrap step, logging and echoing each line, without letting a
@@ -44,7 +74,7 @@ bootstrap_run_logged()
 {
     local line
     "$@" 2>&1 | while IFS= read -r line ; do
-        echo "$line" >> $BOOTSTRAP_CUBE_LOG
+        bootstrap_log "$line"
         bootstrap_console_write "$line"$'\n'
     done
     return 0
@@ -185,6 +215,7 @@ MasterBringUp()
 [ -e $BOOTSTRAP_CUBE_MODE ] || touch $BOOTSTRAP_CUBE_MODE
 
 if [ -e /etc/appliance/state/configured -a "x$HOSTNAME" != "xunconfigured" ] ; then
+    bootstrap_log_rotate
     bootstrap_console_write "$space_filler"$'\r'
     if grep -q manual $BOOTSTRAP_CUBE_MODE ; then
         bootstrap_status "Auto bootstrap is disabled"

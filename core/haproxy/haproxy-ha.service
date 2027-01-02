@@ -6,6 +6,8 @@ After=network.target
 Environment="CONFIG=/etc/haproxy/haproxy-ha.cfg" "PIDFILE=/run/haproxy-ha.pid"
 ExecStartPre=/usr/sbin/haproxy -f $CONFIG -c -q
 ExecStart=/usr/sbin/haproxy -Ws -f $CONFIG -p $PIDFILE
+# taking the VIP over in a roll: keep the rebooting node out here too
+ExecStartPost=-/bin/sh -c '[ ! -d /run/cube_haproxy_drain ] || timeout 20 /usr/sbin/hex_sdk haproxy_node_reapply'
 ExecReload=/usr/sbin/haproxy -f $CONFIG -c -q
 ExecReload=/bin/kill -USR2 $MAINPID
 SuccessExitStatus=143

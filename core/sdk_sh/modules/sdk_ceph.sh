@@ -536,9 +536,6 @@ ceph_leave_maintenance()
     nohup bash -c "$HEX_SDK ceph_finish_maintenance" >/dev/null 2>&1 &
 }
 
-# rolling-op guard: raise mon_osd_down_out_interval so a rebooting node's OSDs
-# stay 'in' (no re-replication churn, I/O keeps flowing). Config value, not
-# 'noout' -- ceph_leave_maintenance on every boot would clear noout mid-roll.
 # hand the active MDS to a standby before the node goes down; the co-located
 # mon dying otherwise defers failover ~60s (a multi-minute cephfs stall)
 ceph_mds_evacuate_host()
@@ -563,21 +560,103 @@ ceph_mds_evacuate_host()
     return 0
 }
 
+# mon_osd_down_out_interval: the usual value and the roll's. Kept only in the
+# central config (section global); a ceph.conf line would beat it.
+CEPH_DOWN_OUT_USUAL=20
+CEPH_DOWN_OUT_ROLL=3600
+
+# The central (global) value, empty when unset; rc 1 when the mons do not answer.
+_ceph_down_out_central()
+{
+    local dump
+    dump=$($CEPH config dump -f json 2>/dev/null) && [ -n "$dump" ] || return 1
+    echo "$dump" | jq -r 'first(.[] | select(.section == "global" and .name == "mon_osd_down_out_interval") | .value) // empty' 2>/dev/null
+}
+
+_ceph_quorum_mons() { $CEPH quorum_status -f json 2>/dev/null | jq -r '.quorum_names[]?' 2>/dev/null ; }
+
+# The value mon.$1 runs with, asked from the mon itself ("ceph config get" shows
+# only the central one, "config show" the mgr's copy).
+_ceph_down_out_effective()
+{
+    $CEPH tell mon.$1 config get mon_osd_down_out_interval 2>/dev/null | jq -r '.mon_osd_down_out_interval // empty' 2>/dev/null
+}
+
+# True unless it is certain that no roll holds the interval.
+_ceph_down_out_roll_held()
+{
+    [ -e "${ROLLING_RECOVER_MARKER:-/store/rolling_recover}" ] && return 0
+    timeout -k 5 5 mountpoint -q /mnt/cephfs || return 0
+    local job=${ROLLING_JOB:-/mnt/cephfs/rolling/job.json} state
+    timeout -k 5 5 test -e "$job" || return 1
+    state=$(timeout -k 5 5 jq -r '.state // ""' "$job" 2>/dev/null) || return 0
+    [ "$state" = running ]
+}
+
+# Seed the usual interval where none is set (fresh install, upgrade from a
+# release that kept it in ceph.conf) and drop a roll value no roll holds any
+# more. A running roll's value and an operator's own are left alone.
+ceph_down_out_interval_sync()
+{
+    local cur
+    cur=$(_ceph_down_out_central) || return 1
+    case "$cur" in
+        "") ;;
+        $CEPH_DOWN_OUT_ROLL)
+            _ceph_down_out_roll_held && return 0
+            log_warning "ceph: mon_osd_down_out_interval=$cur with no active roll, restoring $CEPH_DOWN_OUT_USUAL" ;;
+        *) return 0 ;;
+    esac
+    Quiet $CEPH config set global mon_osd_down_out_interval $CEPH_DOWN_OUT_USUAL
+}
+
+# Make every mon in quorum run the roll's interval. A mon started with an older
+# ceph.conf keeps that file's 20: override it at runtime, which lasts until its
+# node reboots into a release without the line.
+_ceph_down_out_roll_verify()
+{
+    local m v try=0 mons=$(_ceph_quorum_mons)
+    [ -n "$mons" ] || log_warning "ceph: no mon quorum, cannot verify mon_osd_down_out_interval for the roll"
+    for m in $mons ; do
+        v=$(_ceph_down_out_effective $m)
+        # the central value takes a moment to reach the peons
+        while [ "$v" != "$CEPH_DOWN_OUT_ROLL" ] && [ $try -lt 3 ] ; do
+            try=$((try+1)) ; sleep 1
+            v=$(_ceph_down_out_effective $m)
+        done
+        [ "$v" = "$CEPH_DOWN_OUT_ROLL" ] && continue
+        Quiet -n $CEPH tell mon.$m config set mon_osd_down_out_interval $CEPH_DOWN_OUT_ROLL
+        log_info "ceph: mon.$m ran mon_osd_down_out_interval=${v:-unknown}, overridden for the roll"
+        v=$(_ceph_down_out_effective $m)
+        [ "$v" = "$CEPH_DOWN_OUT_ROLL" ] ||
+            log_warning "ceph: mon.$m uses mon_osd_down_out_interval=${v:-unknown}, not $CEPH_DOWN_OUT_ROLL; OSDs of a rebooting node may be marked out"
+    done
+    return 0
+}
+
+# rolling-op guard: raise mon_osd_down_out_interval so a rebooting node's OSDs
+# stay 'in' (no re-replication churn, I/O keeps flowing). Config value, not
+# 'noout' -- ceph_leave_maintenance on every boot would clear noout mid-roll.
 ceph_enter_rolling()
 {
-    Quiet $CEPH config set global mon_osd_down_out_interval 3600
+    Quiet -n $CEPH config set global mon_osd_down_out_interval $CEPH_DOWN_OUT_ROLL
+    _ceph_down_out_roll_verify
     # Mark the cluster as rolling so background auto-repair stands down; the roll
     # owns service state while it runs. Idempotent, re-set at each relay step.
     cluster_rolling_marker_set
 }
 
-# Lift the rolling guard -- revert to the ceph default (600s). Instant (no wait),
-# so it's safe to call on completion, pause or abort; the relay re-sets it on
-# resume.
+# Lift the rolling guard -- back to the usual interval (removing the key would
+# give ceph's 600s). Instant (no wait), so it's safe to call on completion, pause
+# or abort; the relay re-sets it on resume.
 ceph_leave_rolling()
 {
     cluster_rolling_marker_clear
-    Quiet $CEPH config rm global mon_osd_down_out_interval
+    local m
+    Quiet -n $CEPH config set global mon_osd_down_out_interval $CEPH_DOWN_OUT_USUAL
+    for m in $(_ceph_quorum_mons) ; do
+        Quiet -n $CEPH tell mon.$m config unset mon_osd_down_out_interval
+    done
     # No release finalization here. It belongs to config_ceph.cpp's Commit(), which is
     # the only caller that runs on *every* node -- and on a web-scale cluster the node
     # holding the last old-release OSDs is a storage node, which never drives a roll.

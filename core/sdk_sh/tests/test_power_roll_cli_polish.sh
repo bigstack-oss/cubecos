@@ -68,7 +68,7 @@ chk "never-started pending" "$(phase_row n1 | awk '{print $2, $NF}')" "- -"
 rm -f $ROLLING_JOB
 log_info(){ :; }; Quiet(){ [ "$1" = -n ] && shift; "$@" >/dev/null 2>&1; }
 cluster_rolling_marker_set(){ :; }
-HEX_SDK=hexsdk; hexsdk(){ return 0; }
+GUARD=$(mktemp); HEX_SDK=hexsdk; hexsdk(){ echo "$1" >> $GUARD; return 0; }
 _power_roll_master(){ echo n1; }; _power_roll_cli_verb(){ [ "${1:-}" = upgrade ] && echo update || echo restart; }
 _power_roll_watchdog_arm(){ :; }
 /usr/sbin/hex_log_event(){ echo "event $*" >> $CALLS; }
@@ -78,15 +78,17 @@ chk "event logged" "$(grep -c '^event -e CLU00001I' $CALLS)" "1"
 chk "event before first drain" "$(head -1 $CALLS | cut -d' ' -f1)" "event"
 chk "event attrs" "$(grep CLU00001I $CALLS | cut -d' ' -f4-)" \
     "interface=cli,host=n1,user=root,category=cluster,sub=rolling_restart,action=start,scope=n2"
+chk "start takes the osd guard" "$(grep -c ceph_enter_rolling $GUARD)" "1"
 # no CLI attrs (direct hex_sdk call): system attrs, whole cluster
 : > $CALLS; rm -f $ROLLING_JOB
 power_roll_start restart >/dev/null
 chk "default attrs" "$(grep CLU00001I $CALLS | cut -d' ' -f4-)" \
     "interface=system,host=n1,category=cluster,sub=rolling_restart,action=start,scope=all"
 # refused start (roll already running): no event
-: > $CALLS; jq -n '{state:"running",kind:"restart",nodes:[]}' > $ROLLING_JOB
+: > $CALLS; jq -n '{state:"running",kind:"restart",nodes:[]}' > $ROLLING_JOB; : > $GUARD
 power_roll_start restart >/dev/null 2>&1; chk "refused start rc" "$?" "1"
 chk "refused start no event" "$(grep -c CLU00001I $CALLS)" "0"
+chk "refused start no osd guard" "$(grep -c ceph_enter_rolling $GUARD)" "0"; rm -f $GUARD
 # unknown node at start: no event
 : > $CALLS; rm -f $ROLLING_JOB
 power_roll_start restart nope >/dev/null 2>&1; chk "unknown node no event" "$(grep -c CLU00001I $CALLS)" "0"

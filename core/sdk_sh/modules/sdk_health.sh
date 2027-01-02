@@ -2728,7 +2728,17 @@ _health_nova_auto_repair()
         for entry in "${entry_array[@]}" ; do
             local srv=$(echo $entry | awk '{print $1}')
             local host=$(echo $entry | awk '{print $2}')
+            local moving
             if [ -n "$host" ] ; then
+                # restarted while nova records a migrating VM, nova-compute can start a second
+                # copy of it (resume_guests_state_on_host_boot)
+                if [ "$srv" == "nova-compute" ] ; then
+                    moving=$($OPENSTACK server list --all-projects --status MIGRATING -f value -c ID 2>/dev/null) || moving="unknown"
+                    if [ -n "$moving" ] ; then
+                        echo "$srv on $host not restarted: migrating VMs:" $moving >> /var/log/health_nova_error.log
+                        continue
+                    fi
+                fi
                 remote_systemd_restart $host openstack-$srv
             fi
         done

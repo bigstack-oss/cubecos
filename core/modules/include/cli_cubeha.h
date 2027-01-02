@@ -9,9 +9,11 @@
 
 #include <arpa/inet.h>
 #include "role_cubesys.h"
+#include "cli_cubesys.h"
 
 // Messages
 static const char* HA_MSG_INVALID_IPV4_ADDR = "The value entered, %s, is not an IPv4 address.";
+static const char* HA_MSG_SEED_JOIN = "This node (%s) joins the cluster of %s: the generated secret seed cannot be used here.";
 static const char* MSG_INVALID_GROUP = "Hostname and Ip Address number mis-matched.";
 
 // Labels
@@ -35,8 +37,8 @@ public:
 
     ~CliCubeHaChanger() {}
 
-    // Run the role change operation.
-    bool configure(CubeSysConfig *config)
+    // Run the role change operation. hostname: this node, given in first-time setup.
+    bool configure(CubeSysConfig *config, const std::string& hostname = "")
     {
         CliPrintf(LABEL_CONFIG_HA);
         CliList enabledList;
@@ -68,6 +70,16 @@ public:
 
             if(!setControlGroup(config)) {
                 return false;
+            }
+
+            // only the first control may use the seed it generated
+            if (hostname.length() && SeedIsGenerated(config->seed) &&
+                SeedFromPeer(roleId, config->ha, config->controlHosts, hostname)) {
+                CliPrintf(HA_MSG_SEED_JOIN, hostname.c_str(),
+                          config->controlHosts.substr(0, config->controlHosts.find(',')).c_str());
+                if (!CliCubeSysChanger::readSecretSeed(*config)) {
+                    return false;
+                }
             }
         }
 

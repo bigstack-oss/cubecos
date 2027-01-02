@@ -23,6 +23,8 @@ LICENSE_BADSIG=254
 LICENSE_BADHW=253
 LICENSE_NOEXIST=252
 LICENSE_EXPIRED=251
+# not a license_check result: the node gave no answer
+LICENSE_NOANSWER=250
 
 host_local_run()
 {
@@ -39,6 +41,18 @@ host_remote_run()
     else
         # quoted: a glob in the command expands on $host, not on this node (#2528)
         ssh root@$host "$@" 2>/dev/null
+    fi
+}
+
+# host_remote_run for a query: gives up on a node that does not answer
+license_node_query()
+{
+    local host=$1
+    shift 1
+    if [ "$host" == "$HOSTNAME" ] ; then
+        host_remote_run $host "$@"
+    else
+        timeout 15 ssh -o ConnectTimeout=3 root@$host "$@" 2>/dev/null
     fi
 }
 
@@ -76,6 +90,8 @@ license_error_string()
         echo "License files are not installed"
     elif [ $err -eq $LICENSE_EXPIRED ] ; then
         echo "License files have expired"
+    elif [ $err -eq $LICENSE_NOANSWER ] ; then
+        echo "Node did not answer, license state is unknown"
     fi
 }
 
@@ -286,10 +302,12 @@ license_cluster_check()
     declare -p node_array > /dev/null
     for node_entry in "${node_array[@]}" ; do
         local node=$(echo $node_entry | head -c -1)
-        if [ "$node" == "$(hostname)" ] ; then
-            $HEX_SDK -v license_check $app
+        [ -n "$node" ] || continue
+        local item=$(license_node_query $node $HEX_SDK -v license_check $app)
+        if [ -n "$item" ] ; then
+            printf "%s\n\n" "$item"
         else
-            host_remote_run $node $HEX_SDK -v license_check $app
+            printf "hostname: %s\n%s\n\n" "$node" "$(license_error_string $LICENSE_NOANSWER)"
         fi
     done
 }
@@ -307,17 +325,23 @@ license_cluster_show()
     declare -p node_array > /dev/null
     for node_entry in "${node_array[@]}" ; do
         local node=$(echo $node_entry | head -c -1)
-        if ping -c 1 -w 1 $node >/dev/null ; then
-            local item=$(host_remote_run $node $HEX_SDK $opts license_show $app)
-            if [ "$FORMAT" == "json" ] ; then
-                if [ -n "$output" ] ; then
-                    output="$output, $item"
-                else
-                    output=$item
-                fi
-            else
-                printf "%s\n\n" "$item"
+        [ -n "$node" ] || continue
+        local item=$(license_node_query $node $HEX_SDK $opts license_show $app)
+        if [ "$FORMAT" == "json" ] ; then
+            # one bad item would make the whole list unreadable
+            if ! echo "$item" | jq -es 'length == 1 and (.[0] | type == "object")' >/dev/null 2>&1 ; then
+                # no "date": cube-cos-api takes the row as a node without a license
+                item="{ \"hostname\": \"$node\", \"serial\": \"\", \"check\": $LICENSE_NOANSWER, \"error\": \"$(license_error_string $LICENSE_NOANSWER)\" }"
             fi
+            if [ -n "$output" ] ; then
+                output="$output, $item"
+            else
+                output=$item
+            fi
+        elif [ -n "$item" ] ; then
+            printf "%s\n\n" "$item"
+        else
+            printf "hostname: %s\nstate: %s\n\n" "$node" "$(license_error_string $LICENSE_NOANSWER)"
         fi
     done
     if [ "$FORMAT" == "json" ] ; then
@@ -325,11 +349,30 @@ license_cluster_show()
     fi
 }
 
+# Have cube-cos-api on every control re-read the licenses of all nodes. It watches
+# $LICENSE_DIR for names with "license"; the rename is one such event.
+license_sync_notify()
+{
+    local tmp=$LICENSE_DIR/.sync.$$
+    local cmd="mkdir -p $LICENSE_DIR && : > $tmp && mv -f $tmp $LICENSE_DIR/.license_changed"
+    local node=
+
+    for node in $(cubectl node list -r control -j | jq -r .[].hostname) ; do
+        if [ "$node" == "$(hostname)" ] ; then
+            sh -c "$cmd"
+        else
+            license_node_query $node "$cmd"
+        fi
+    done
+    return 0
+}
+
 license_cluster_import()
 {
     local dir=$1
     local name=$2
     local ret=$LICENSE_VALID
+    local imported=0
 
     if license_import_stage "$dir" "$name" ; then
         local app="def"
@@ -355,6 +398,7 @@ license_cluster_import()
                     cp -f "$LICENSE_STAGE.sig" $LICENSE_DIR/license$suffix.sig 2>/dev/null
                     echo "Imported $product license files for $node"
                     ret=0
+                    imported=1
                 else
                     echo "Not a valid $product license for $node"
                 fi
@@ -369,6 +413,7 @@ license_cluster_import()
                     scp "$LICENSE_STAGE.sig" root@$node:$LICENSE_DIR/license$suffix.sig 2>/dev/null
                     echo "Imported $product license files for $node"
                     ret=0
+                    imported=1
                 else
                     echo "Not a valid $product license for $node"
                 fi
@@ -380,6 +425,8 @@ license_cluster_import()
             local node=$(echo $node_entry | head -c -1)
             [ "$node" == "$(hostname)" ] || host_remote_run $node $HEX_SDK license_import_unstage
         done
+
+        [ $imported -eq 0 ] || license_sync_notify
     else
         echo "license files .license is missing or malformed: $dir/$name.license"
         ret=$LICENSE_BADSOURCE

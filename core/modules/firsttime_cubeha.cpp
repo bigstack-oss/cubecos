@@ -5,10 +5,12 @@
 
 #include <hex/cli_util.h>
 #include <hex/yml_util.h>
+#include <hex/string_util.h>
 
 #include <hex/firsttime_module.h>
 #include <hex/firsttime_impl.h>
 
+#include "include/policy_network.h"
 #include "include/cli_cubeha.h"
 #include "include/policy_cubesys.h"
 
@@ -93,11 +95,16 @@ protected:
         CubeSysConfig cfg;
         m_policy.getConfig(&cfg);
 
+        NetworkPolicy netPolicy;
+        std::string hostname;
+        if (PolicyManager()->load(netPolicy))
+            hostname = netPolicy.getHostname();
+
         switch(index)
         {
             case 0:
                 // Invoke the role menu item builder
-                if (m_cubehaChanger.configure(&cfg)) {
+                if (m_cubehaChanger.configure(&cfg, hostname)) {
                     if (!m_policy.setConfig(cfg))
                         return false;
 
